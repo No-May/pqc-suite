@@ -1,0 +1,24 @@
+[package]
+name = "pqc-rules"
+description = "Algorithm knowledge base and scoring rules for the PQC-Suite tooling"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# Version explicite en plus du chemin. `cargo deny` traite une dependance sans
+# version comme un joker `*`, et deny.toml declare `wildcards = "deny"` pour
+# empecher d'accepter n'importe quelle version d'une crate tierce. La regle ne
+# distingue pas les crates internes : on donne donc la version, quitte a la
+# tenir alignee sur [workspace.package].
+pqc-core = { path = "../pqc-core", version = "0.1.0" }
+
+[features]
+default = []
+network = []

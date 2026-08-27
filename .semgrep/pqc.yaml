@@ -19,12 +19,20 @@ rules:
       `unwrap`/`expect` interdit hors tests. Retourner un Result avec un code
       d'erreur PQC-xxxx (voir docs/ARCHITECTURE.md).
     paths:
+      # Tests d'integration, dans le repertoire tests/ de chaque crate.
       exclude:
-        - "*/tests/*"
-        - "*_test.rs"
-    pattern-either:
-      - pattern: $X.unwrap()
-      - pattern: $X.expect(...)
+        - "**/tests/**"
+        - "**/*_test.rs"
+    patterns:
+      - pattern-either:
+          - pattern: $X.unwrap()
+          - pattern: $X.expect(...)
+      # Les tests unitaires Rust vivent dans le fichier source, sous
+      # `#[cfg(test)] mod tests`. Une exclusion par chemin ne les atteint pas.
+      # D'ou la convention : un module de test se nomme `tests`, et rien
+      # d'autre ne porte ce nom.
+      - pattern-not-inside: |
+          mod tests { ... }
 
   - id: pqc-no-file-logging
     languages: [rust]

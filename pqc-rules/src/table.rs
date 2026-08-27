@@ -1,0 +1,220 @@
+//! The algorithm knowledge base, as compile-time data.
+//!
+//! Every row cites the publication it comes from. Adding or changing a row is a
+//! reviewed change like any other: the reference is what a reader checks the
+//! entry against, not the commit message.
+//!
+//! Identifiers are parameterless where the parameter does not change the
+//! post-quantum verdict. Shor's algorithm breaks RSA-2048 and RSA-4096 alike,
+//! so a single `RSA-ENCRYPTION` entry covers both and the detector reports the
+//! observed key size as evidence. AES is the exception: 128 and 256 bits land
+//! on opposite sides of the Grover margin, so they are separate rows.
+
+use pqc_core::algorithm::{AnssiStatus, NistStandard, Primitive, QuantumRisk};
+
+/// One row of the knowledge base.
+pub(crate) struct Entry {
+    /// Normalised identifier, unique across the table.
+    pub(crate) id: &'static str,
+    /// Other spellings that resolve to this row, already normalised.
+    pub(crate) aliases: &'static [&'static str],
+    /// Function the primitive performs.
+    pub(crate) primitive: Primitive,
+    /// Exposure to quantum attack.
+    pub(crate) risk: QuantumRisk,
+    /// ANSSI position on this primitive.
+    pub(crate) status: AnssiStatus,
+    /// Recommended replacement: target identifier and its standard.
+    pub(crate) replacement: Option<(&'static str, NistStandard)>,
+    /// Publication or clause the row is drawn from.
+    pub(crate) reference: &'static str,
+}
+
+/// The knowledge base.
+pub(crate) const ENTRIES: &[Entry] = &[
+    // --- Primitives cassees par Shor -------------------------------------
+    // Classe en `KeyExchange` et non en `Encryption` : dans les artefacts que
+    // cet outil examine (suites TLS, certificats, configurations), rsaEncryption
+    // designe du transport de cle. C'est exactement ce qu'un KEM remplace, et
+    // c'est ce qui rend la cible ML-KEM coherente en famille. Le cas du
+    // chiffrement de charge utile par RSA-OAEP migre vers la meme cible, en
+    // construction KEM-DEM.
+    Entry {
+        id: "RSA-KEY-TRANSPORT",
+        aliases: &[
+            "RSA",
+            "RSA-ENCRYPTION",
+            "RSA-1024",
+            "RSA-2048",
+            "RSA-3072",
+            "RSA-4096",
+            "RSAENCRYPTION",
+            "RSA-OAEP",
+            "RSAES-OAEP",
+            "RSA-PKCS1",
+            "1.2.840.113549.1.1.1",
+        ],
+        primitive: Primitive::KeyExchange,
+        risk: QuantumRisk::Broken,
+        status: AnssiStatus::Deprecated,
+        replacement: Some(("ML-KEM-768", NistStandard::Fips203)),
+        reference: "ANSSI, avis sur la migration post-quantique",
+    },
+    Entry {
+        id: "RSA-SIGNATURE",
+        aliases: &[
+            "RSA-PSS",
+            "RSASSA-PSS",
+            "SHA1WITHRSA",
+            "SHA1WITHRSAENCRYPTION",
+            "SHA256WITHRSA",
+            "SHA256WITHRSAENCRYPTION",
+            "SHA384WITHRSAENCRYPTION",
+            "SHA512WITHRSAENCRYPTION",
+            "1.2.840.113549.1.1.10",
+            "1.2.840.113549.1.1.11",
+        ],
+        primitive: Primitive::Signature,
+        risk: QuantumRisk::Broken,
+        status: AnssiStatus::Deprecated,
+        replacement: Some(("ML-DSA-65", NistStandard::Fips204)),
+        reference: "ANSSI, avis sur la migration post-quantique",
+    },
+    Entry {
+        id: "ECDSA",
+        aliases: &[
+            "ES256",
+            "ES384",
+            "ES512",
+            "ECDSA-WITH-SHA256",
+            "ECDSA-WITH-SHA384",
+            "1.2.840.10045.4.3.2",
+            "1.2.840.10045.4.3.3",
+        ],
+        primitive: Primitive::Signature,
+        risk: QuantumRisk::Broken,
+        status: AnssiStatus::Deprecated,
+        replacement: Some(("ML-DSA-65", NistStandard::Fips204)),
+        reference: "ANSSI, avis sur la migration post-quantique",
+    },
+    Entry {
+        id: "ECDH",
+        aliases: &[
+            "ECDHE",
+            "X25519",
+            "X448",
+            "SECP256R1",
+            "SECP384R1",
+            "PRIME256V1",
+            "ID-ECPUBLICKEY",
+            "1.2.840.10045.2.1",
+        ],
+        primitive: Primitive::KeyExchange,
+        risk: QuantumRisk::Broken,
+        status: AnssiStatus::Deprecated,
+        replacement: Some(("ML-KEM-768", NistStandard::Fips203)),
+        reference: "ANSSI, avis sur la migration post-quantique",
+    },
+    Entry {
+        id: "DSA",
+        aliases: &["DSS", "DSA-1024", "DSA-2048", "1.2.840.10040.4.1"],
+        primitive: Primitive::Signature,
+        risk: QuantumRisk::Broken,
+        // Plus severe que RSA et ECDSA : la DSA classique est deja hors des
+        // recommandations ANSSI pour des raisons anterieures au quantique.
+        status: AnssiStatus::Forbidden,
+        replacement: Some(("ML-DSA-65", NistStandard::Fips204)),
+        reference: "ANSSI, RGS annexe B1",
+    },
+    Entry {
+        id: "DH",
+        aliases: &[
+            "DHE",
+            "DIFFIE-HELLMAN",
+            "DH-1024",
+            "DH-2048",
+            "1.2.840.113549.1.3.1",
+        ],
+        primitive: Primitive::KeyExchange,
+        risk: QuantumRisk::Broken,
+        status: AnssiStatus::Deprecated,
+        replacement: Some(("ML-KEM-768", NistStandard::Fips203)),
+        reference: "ANSSI, avis sur la migration post-quantique",
+    },
+    // --- Hachage ----------------------------------------------------------
+    Entry {
+        id: "SHA-1",
+        aliases: &["SHA1", "SHA-160", "1.3.14.3.2.26"],
+        // Grover ne fait que reduire la resistance a la preimage. Ce qui
+        // condamne SHA-1 est classique : les collisions sont calculables depuis
+        // 2017 (SHAttered). Le statut ne vient donc pas du quantique.
+        primitive: Primitive::Hash,
+        risk: QuantumRisk::Weakened,
+        status: AnssiStatus::Forbidden,
+        replacement: Some(("SHA3-256", NistStandard::Fips202)),
+        reference: "ANSSI, RGS annexe B1, section 2.2",
+    },
+    Entry {
+        id: "SHA-256",
+        aliases: &["SHA2-256", "SHA-2-256", "2.16.840.1.101.3.4.2.1"],
+        primitive: Primitive::Hash,
+        // Grover ramene la resistance a la preimage de 2^256 a 2^128, hors de
+        // portee. La resistance aux collisions n'est pas affectee dans un
+        // modele realiste. SHA-256 reste retenu par le NIST et l'ANSSI apres
+        // migration : le signaler noierait les constats qui comptent.
+        risk: QuantumRisk::Resistant,
+        status: AnssiStatus::Compliant,
+        replacement: None,
+        reference: "NIST IR 8547, section 3",
+    },
+    // --- Symetrique -------------------------------------------------------
+    Entry {
+        id: "AES-128-GCM",
+        aliases: &["AES-128", "AES128-GCM", "AES-128-CBC", "AES128"],
+        primitive: Primitive::Symmetric,
+        // 128 bits de securite classique, 64 bits face a Grover. C'est le seul
+        // cas ou la taille de parametre change le verdict, d'ou deux lignes
+        // distinctes pour AES.
+        risk: QuantumRisk::Weakened,
+        status: AnssiStatus::Deprecated,
+        replacement: Some(("AES-256-GCM", NistStandard::Fips197)),
+        reference: "ANSSI, RGS annexe B1, section 2.1",
+    },
+    Entry {
+        id: "AES-256-GCM",
+        aliases: &["AES-256", "AES256-GCM", "AES-256-CBC", "AES256"],
+        primitive: Primitive::Symmetric,
+        risk: QuantumRisk::Resistant,
+        status: AnssiStatus::Compliant,
+        replacement: None,
+        reference: "FIPS 197",
+    },
+    // --- Cibles post-quantiques -------------------------------------------
+    Entry {
+        id: "ML-KEM-768",
+        aliases: &["KYBER-768", "CRYSTALS-KYBER-768", "MLKEM768"],
+        primitive: Primitive::KeyExchange,
+        risk: QuantumRisk::Resistant,
+        status: AnssiStatus::Recommended,
+        replacement: None,
+        reference: "FIPS 203",
+    },
+    Entry {
+        id: "ML-DSA-65",
+        aliases: &["DILITHIUM-3", "CRYSTALS-DILITHIUM-3", "MLDSA65"],
+        primitive: Primitive::Signature,
+        risk: QuantumRisk::Resistant,
+        status: AnssiStatus::Recommended,
+        replacement: None,
+        reference: "FIPS 204",
+    },
+    Entry {
+        id: "SHA3-256",
+        aliases: &["SHA-3-256", "SHA3256", "2.16.840.1.101.3.4.2.8"],
+        primitive: Primitive::Hash,
+        risk: QuantumRisk::Resistant,
+        status: AnssiStatus::Recommended,
+        replacement: None,
+        reference: "FIPS 202",
+    },
+];

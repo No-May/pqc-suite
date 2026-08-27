@@ -166,3 +166,68 @@ documentation dans sa langue.
 
 Le mapping reglementaire dans `COMPLIANCE.md` restera francais, y compris les
 citations de clauses, qui ne se traduisent pas sans perte.
+
+---
+
+## ADR-009 — La base de connaissances est compilee, pas chargee
+
+**Contexte.** La table des algorithmes decide si un systeme est declare conforme.
+Le cahier des charges evoque un corpus YAML, modifiable sans recompilation, pour
+les environnements confines.
+
+**Decision.** La table est une donnee `const` dans `pqc-rules`. Aucun fichier
+lu, aucun format parse, aucune dependance ajoutee.
+
+**Consequences.** Trois proprietes en decoulent.
+
+La table fait partie de l'artefact audite. Un fichier pose a cote du binaire est
+modifiable par quiconque a un acces disque, sans laisser de trace ; une table
+compilee change le condensat du binaire.
+
+Les incoherences sont attrapees par des tests, avant livraison plutot qu'au
+premier scan : cible de remplacement inexistante, remplacement changeant de
+famille de primitive, cible elle-meme vulnerable, alias en double, alias
+masquant un identifiant. Cette derniere serie a d'ailleurs paye immediatement,
+voir la note ci-dessous.
+
+Le composant le plus sensible du projet n'acquiert pas `serde` ni un parseur
+YAML. Le cout est une recompilation a chaque publication ANSSI ou NIST, ce qui
+correspond au rythme reel de ces publications.
+
+**Ecarte.** Corpus YAML charge au runtime : deplace au runtime des erreurs que le
+compilateur attrape, et ajoute deux dependances au composant qui arbitre la
+conformite. Surcharge YAML derriere une feature optionnelle : meme chaine
+d'approvisionnement, avec en plus deux chemins de code a tester.
+
+**Point d'extension.** Le besoin de personnalisation reste couvert sans parseur :
+`AlgorithmRegistry` est un trait (ADR-005), une organisation fournit sa propre
+implementation.
+
+### Note de modelisation : RSA en transport de cle
+
+Le test « un remplacement reste dans la meme famille de primitive » a rejete la
+premiere version de la table : `RSA-ENCRYPTION` etait classe `Encryption` et
+pointait vers `ML-KEM-768`, un `KeyExchange`.
+
+Le nom etait le probleme. Dans les artefacts que cet outil examine — suites TLS,
+certificats, configurations — `rsaEncryption` designe du transport de cle, et
+c'est exactement ce qu'un KEM remplace. L'entree s'appelle desormais
+`RSA-KEY-TRANSPORT`, avec `RSA-ENCRYPTION` conserve en alias. Le chiffrement de
+charge utile par RSA-OAEP migre vers la meme cible, en construction KEM-DEM.
+
+### Note de modelisation : SHA-256 n'est pas signale
+
+Le tableau du cahier des charges associe SHA-256 a SHA-3-256. La table ne le
+marque pas comme necessitant une migration.
+
+Grover ramene la resistance a la preimage de SHA-256 de 2^256 a 2^128, hors de
+portee, et la resistance aux collisions n'est pas affectee dans un modele
+realiste. Le NIST comme l'ANSSI conservent SHA-256 apres migration
+post-quantique. Le signaler produirait un constat sur chaque appel de hachage
+d'une base de code et noierait les constats qui comptent.
+
+Remplacer SHA-256 par SHA-3-256 reste un choix d'hygiene defendable ; ce n'est
+pas une exigence post-quantique, et l'outil ne doit pas le presenter comme telle.
+AES-128 est traite differemment : 64 bits de securite residuelle face a Grover
+sortent effectivement des recommandations, d'ou deux lignes distinctes pour AES
+la ou les autres primitives sont sans parametre.

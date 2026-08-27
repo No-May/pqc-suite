@@ -9,8 +9,14 @@ surface d'API justifiee par l'usage reel.
 
 ## Etat actuel
 
-Aucune dependance. `pqc-core` n'en a aucune et ne doit pas en acquerir : voir
-`docs/ARCHITECTURE.md`, ADR-004.
+Aucune dependance externe.
+
+`pqc-rules` depend de `pqc-core` par chemin. Les crates internes du workspace ne
+sont pas listees ici : elles ne font pas partie de la chaine d'approvisionnement,
+leur code est dans ce depot et passe par la meme revue.
+
+`pqc-core` n'a aucune dependance et ne doit pas en acquerir (ADR-004).
+`pqc-rules` non plus : sa table est compilee, pas parsee (ADR-009).
 
 ## Format des entrees
 

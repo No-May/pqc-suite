@@ -5,3 +5,10 @@ version = 3
 [[package]]
 name = "pqc-core"
 version = "0.1.0"
+
+[[package]]
+name = "pqc-rules"
+version = "0.1.0"
+dependencies = [
+ "pqc-core",
+]

@@ -1,10 +1,10 @@
 [workspace]
 resolver = "2"
-members = ["pqc-core"]
+members = ["pqc-core", "pqc-rules"]
 
-# Les crates restantes (pqc-scan, pqc-migrate, pqc-compliance, pqc-rules) sont
-# ajoutees au fur et a mesure. Un membre declare mais absent fait echouer toute
-# commande cargo, hooks pre-commit compris : on ne declare que ce qui existe.
+# Les crates restantes (pqc-scan, pqc-migrate, pqc-compliance) sont ajoutees au
+# fur et a mesure. Un membre declare mais absent fait echouer toute commande
+# cargo, hooks pre-commit compris : on ne declare que ce qui existe.
 
 [workspace.package]
 version = "0.1.0"
@@ -17,6 +17,11 @@ authors = ["PQC-Suite contributors"]
 [workspace.dependencies]
 # Toute dependance ajoutee ici doit etre justifiee dans docs/DEPENDENCIES.md
 # avant d'etre utilisee par une crate. Voir deny.toml pour la whitelist.
+#
+# Les crates internes ne passent pas par cette section : `cargo deny` ne resout
+# pas l'heritage `dep.workspace = true` et remonte un diagnostic
+# `unresolved-workspace-dependency`. Elles sont declarees directement dans la
+# crate qui les consomme, avec chemin et version.
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
