@@ -1,31 +1,48 @@
 //! Cryptographic inventory scanners.
 //!
-//! One detector so far: [`PythonDetector`], static analysis of Python sources
-//! through Tree-sitter. It implements
-//! [`pqc_core::detector::CryptoDetector`] and is the shape the Go, JavaScript
-//! and Rust detectors will follow.
+//! One engine so far: [`SourceDetector`], static analysis of source files
+//! through Tree-sitter. It implements [`pqc_core::detector::CryptoDetector`],
+//! and one instance exists per supported language — Python, JavaScript and
+//! TypeScript today, Go and Rust on the same mechanism later.
 //!
-//! # What the detector will not do
+//! ```no_run
+//! use pqc_core::detector::CryptoDetector;
+//! use pqc_scan::SourceDetector;
+//!
+//! # fn main() -> Result<(), pqc_core::error::CoreError> {
+//! # let request = unimplemented!();
+//! for detector in SourceDetector::all() {
+//!     let findings = detector.scan(&request)?;
+//! }
+//! # Ok(())
+//! # }
+//! ```
+//!
+//! # What the engine will not do
 //!
 //! No regular expression touches the source. Detection walks the syntax tree
 //! and matches call sites against an explicit table of library APIs; a call the
 //! table does not cover produces nothing, never a guess.
 //!
-//! Two consequences worth stating, because both are gaps rather than oversights:
+//! Three consequences worth stating, because all three are gaps rather than
+//! oversights:
 //!
-//! - `algorithms.AES` is absent from the table. The key length is a runtime
-//!   argument, and AES-128 and AES-256 fall on opposite sides of the Grover
-//!   margin. A static detector cannot choose between them.
+//! - `algorithms.AES` and its equivalents are absent from the tables. The key
+//!   length is a runtime argument, and AES-128 and AES-256 fall on opposite
+//!   sides of the Grover margin. A static detector cannot choose between them.
 //! - Asymmetric key generation does not state whether the key signs or
 //!   transports. Those entries carry a caveat that reaches the report, rather
 //!   than a silent choice.
+//! - An API that names its algorithm through a variable rather than a literal
+//!   resolves to nothing. `createHash(config.digest)` is invisible here, and a
+//!   report that claimed otherwise would be inventing the value.
 //!
-//! Configuration files are out of scope here. TLS suites and key sizes written
-//! in a configuration format need a parser for that format, not a pattern
-//! applied to text.
+//! Configuration files are out of scope. TLS suites and key sizes written in a
+//! configuration format need a parser for that format, not a pattern applied to
+//! text.
 
-mod api_map;
-mod python;
+mod lang;
+mod source;
 mod walk;
 
-pub use python::PythonDetector;
+pub use source::SourceDetector;

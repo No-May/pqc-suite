@@ -19,6 +19,8 @@ pqc-rules = { path = "../pqc-rules", version = "0.1.0" }
 # Externes. Chacune est justifiee dans docs/DEPENDENCIES.md.
 tree-sitter = "0.25"
 tree-sitter-python = "0.25"
+tree-sitter-javascript = "0.25"
+tree-sitter-typescript = "0.23"
 walkdir = "2.5"
 
 [features]

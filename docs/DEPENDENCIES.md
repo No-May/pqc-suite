@@ -89,3 +89,30 @@ environnement air-gap et a l'audit hors ligne des sources tierces :
 cargo vendor --locked > .cargo/config.toml
 cargo build --offline
 ```
+
+### tree-sitter-javascript 0.25
+
+Utilisee par : `pqc-scan`
+Raison       : grammaire JavaScript, couvre aussi JSX. Meme argument que pour
+               `tree-sitter-python` : la grammaire est generee depuis la
+               specification du langage, la reecrire n'a pas de sens.
+Alternatives : aucune serieuse en Rust pur. Les parseurs JS complets (swc, oxc)
+               apportent une chaine de compilation entiere pour un besoin qui se
+               limite a lire des sites d'appel.
+Licence      : MIT
+Reseau       : non
+
+### tree-sitter-typescript 0.23
+
+Utilisee par : `pqc-scan`
+Raison       : grammaire TypeScript et TSX. Une grammaire distincte est
+               necessaire : la grammaire JavaScript produit un noeud d'erreur a
+               chaque annotation de type.
+Alternatives : analyser les `.ts` avec la grammaire JavaScript. Rejete, les
+               erreurs de parsing font manquer des appels.
+Licence      : MIT
+Reseau       : non
+
+La version 0.23 et non 0.25 : c'est la derniere publiee, et elle s'interface
+avec `tree-sitter` 0.25 via `tree-sitter-language`, qui est le point de
+compatibilite entre grammaires et bibliotheque.

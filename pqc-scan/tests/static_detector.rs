@@ -1,4 +1,4 @@
-//! End-to-end scan of the Python fixtures.
+//! End-to-end scan of the language fixtures.
 //!
 //! `expect` is allowed here: a test signals failure by panicking, and a missing
 //! fixture is a broken test rather than a case to handle.
@@ -11,7 +11,7 @@
 use pqc_core::compliance::ComplianceProfile;
 use pqc_core::detector::{CryptoDetector, DetectorKind, ScanRequest};
 use pqc_core::finding::{Finding, Severity};
-use pqc_scan::PythonDetector;
+use pqc_scan::SourceDetector;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
@@ -29,7 +29,7 @@ fn request(root: PathBuf, anonymize: bool) -> ScanRequest {
 }
 
 fn scan(anonymize: bool) -> Vec<Finding> {
-    PythonDetector::new()
+    SourceDetector::python()
         .scan(&request(fixtures(), anonymize))
         .expect("fixtures directory should be scannable")
 }
@@ -61,7 +61,7 @@ fn finds_every_expected_primitive() {
 
 #[test]
 fn reports_nothing_for_a_file_without_cryptography() {
-    let findings = PythonDetector::new()
+    let findings = SourceDetector::python()
         .scan(&request(fixtures().join("no_crypto.py"), false))
         .expect("single file should be scannable");
     assert!(
@@ -179,7 +179,7 @@ fn anonymise_removes_paths_and_excerpts() {
 fn an_excluded_path_is_skipped() {
     let mut skip_everything = request(fixtures(), false);
     skip_everything.excluded = vec![fixtures()];
-    let findings = PythonDetector::new()
+    let findings = SourceDetector::python()
         .scan(&skip_everything)
         .expect("scannable");
     assert!(findings.is_empty());
@@ -188,8 +188,75 @@ fn an_excluded_path_is_skipped() {
 #[test]
 fn a_missing_root_is_an_error() {
     let missing = request(fixtures().join("does-not-exist"), false);
-    let error = PythonDetector::new()
+    let error = SourceDetector::python()
         .scan(&missing)
         .expect_err("a missing root should fail");
     assert_eq!(error.code(), 1001);
+}
+
+// --- JavaScript et TypeScript ---------------------------------------------
+
+fn javascript() -> Vec<Finding> {
+    SourceDetector::javascript()
+        .scan(&request(fixtures(), false))
+        .expect("fixtures directory should be scannable")
+}
+
+#[test]
+fn javascript_finds_every_expected_primitive() {
+    let found = algorithms(&javascript());
+
+    for expected in ["SHA-1", "SHA-256", "ECDH", "DH", "RSA-KEY-TRANSPORT"] {
+        assert!(found.contains(expected), "{expected} was not detected");
+    }
+}
+
+#[test]
+fn javascript_reads_the_digest_from_the_literal_argument() {
+    let findings = javascript();
+    let sha1 = findings
+        .iter()
+        .filter(|finding| finding.algorithm.as_str() == "SHA-1")
+        .count();
+
+    // createHash('sha1') and subtle.digest('SHA-1'). The two remaining SHA-1
+    // sites are a variable argument and a computed property; both resolve to
+    // nothing on purpose.
+    assert_eq!(sha1, 2, "unexpected SHA-1 count: {findings:#?}");
+}
+
+#[test]
+fn javascript_does_not_read_a_python_file() {
+    // The two detectors share an engine; only the extension list separates
+    // them. A leak here would double-count every finding in a mixed repository.
+    for finding in javascript() {
+        let path = finding.location.path.display().to_string();
+        assert!(!path.ends_with(".py"), "a Python file was scanned: {path}");
+    }
+}
+
+#[test]
+fn typescript_reports_nothing_for_lookalikes() {
+    let findings = SourceDetector::typescript()
+        .scan(&request(fixtures(), false))
+        .expect("fixtures directory should be scannable");
+    assert!(
+        findings.is_empty(),
+        "identifiers that merely look like crypto were reported: {findings:?}"
+    );
+}
+
+#[test]
+fn identifier_prefixes_separate_the_languages() {
+    let python_ids: Vec<String> = scan(false)
+        .iter()
+        .map(|f| f.id.as_str().to_owned())
+        .collect();
+    let javascript_ids: Vec<String> = javascript()
+        .iter()
+        .map(|f| f.id.as_str().to_owned())
+        .collect();
+
+    assert!(python_ids.iter().all(|id| id.starts_with("PY-")));
+    assert!(javascript_ids.iter().all(|id| id.starts_with("JS-")));
 }

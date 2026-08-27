@@ -313,3 +313,85 @@ Le correctif a ete de renommer le champ, pas d'ajouter le fichier a la liste
 d'exclusion de `.gitleaks.toml`. Affaiblir le detecteur de secrets d'un projet
 cryptographique pour accommoder un nom mal choisi aurait echange une vraie
 protection contre une commodite.
+
+## ADR-011 — Un moteur, une description par langage
+
+### Contexte
+
+Le detecteur Python a ete ecrit en un seul module : parcours de l'arbre,
+correspondance des appels, construction des constats. Ajouter JavaScript par
+copie de ce module aurait duplique la notation, l'anonymisation, la
+construction des identifiants et le tri — quatre endroits ou une correction
+future s'applique une fois et manque les autres.
+
+### Decision
+
+Le code est separe en deux. `pqc-scan::source` porte le moteur : parcours,
+resolution contre le registre, notation, identifiants, anonymisation. Il ne
+connait aucune grammaire. `pqc-scan::lang` porte une description par langage,
+un `LanguageSpec` : extensions revendiquees, grammaire Tree-sitter, table
+d'API, et deux fonctions d'extraction propres a la grammaire — lire le chemin
+appele a un site d'appel, lire le nieme argument litteral.
+
+Un `LanguageSpec` est une valeur, pas un trait implemente par un type. Il n'y a
+rien a specialiser : chaque langage fournit les memes six champs, dont deux
+pointeurs de fonction. Un trait aurait impose des generiques ou des objets-trait
+pour ne rien gagner.
+
+Ajouter un langage, c'est ajouter un fichier dans `lang/` et une entree dans
+`lang::ALL`. Rien du chemin de parcours ou de rapport ne change.
+
+### Consequences
+
+Le prefixe des identifiants de constat vient du spec (`PY-`, `JS-`, `TS-`), donc
+un scan multi-langages ne peut pas produire deux constats de meme identifiant.
+Un test verifie que deux langages ne revendiquent pas la meme extension : le cas
+echeant, le meme fichier serait analyse par deux grammaires et compte deux fois.
+
+JavaScript et TypeScript partagent la table et les fonctions d'extraction mais
+restent deux specs. Les extensions different, et un `.ts` analyse par la
+grammaire JavaScript produit un noeud d'erreur a chaque annotation de type.
+TypeScript utilise la grammaire TSX, superset pour les constructions lues ici.
+
+### Alternative rejetee
+
+Un `SourceDetector<L: SourceLanguage>` generique. Meme resultat, avec un
+parametre de type qui remonte dans chaque signature publique et un `PhantomData`
+dans la structure. Le cout est reel et le benefice nul : rien n'est monomorphise
+utilement, le pointeur de fonction n'est pas sur un chemin chaud.
+
+### Note de modelisation : l'algorithme nomme par un argument
+
+La premiere table ne savait qu'une chose : le callee determine le primitif.
+`hashlib.sha1()` suffit. En JavaScript, la surface reelle est ailleurs :
+`crypto.createHash('sha1')`, `crypto.subtle.digest('SHA-1', data)`,
+`crypto.generateKeyPairSync('rsa', ...)`. Le callee seul n'y designe aucun
+algorithme.
+
+Une entree declare donc soit `Resolution::Fixed`, soit
+`Resolution::Argument { index }`. Dans le second cas le moteur lit le litteral
+et le passe a `AlgorithmRegistry::resolve`, qui normalise et suit les alias.
+Un argument qui n'est pas un litteral — une variable, un template interpole —
+ne resout rien. `createHash(config.digest)` est invisible pour cet outil, et
+c'est le comportement correct : rapporter une valeur que le fichier ne contient
+pas serait une invention.
+
+Ce mecanisme sert aussi Python, ou `hashlib.new("sha1")` posait le meme
+probleme.
+
+### Note de modelisation : le chemin appele, entier ou rien
+
+La premiere version retombait sur le nom de methode nu quand le receveur
+n'etait pas un identifiant simple. `key.public_key().encrypt(...)` donnait
+`encrypt`. Aucune entree de table ne s'appelait ainsi, donc la faille est restee
+theorique — mais elle attendait la premiere entree a un segment de trop.
+
+Le moteur construit maintenant le chemin complet (`crypto.subtle.digest`,
+`forge.md.sha256.create`) et ne rend rien quand un maillon n'est pas un
+identifiant : resultat d'appel, indexation, acces calcule. Une entree est donc
+aussi precise que le source l'est.
+
+Limite connue : les imports ne sont pas resolus. Un objet local nomme `crypto`
+et portant une methode `createHash` produit un constat. Cela demanderait un
+suivi des liaisons, hors du perimetre d'un detecteur qui lit un fichier a la
+fois.

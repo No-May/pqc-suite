@@ -4,15 +4,15 @@ Outillage d'inventaire, de migration et de conformite cryptographique
 post-quantique. Fonctionne integralement hors ligne : aucun appel reseau, aucune
 telemetrie, aucun compte.
 
-Etat : interfaces et base de connaissances cryptographique en place. Aucun
-detecteur implemente.
+Etat : interfaces, base de connaissances cryptographique et detection
+statique Python, JavaScript et TypeScript.
 
 ## Modules
 
 | Crate | Role | Etat |
 |---|---|---|
 | `pqc-core` | modele de findings, traits de detection, codes d'erreur | interfaces |
-| `pqc-scan` | inventaire cryptographique (sources, certificats, dependances) | detecteur Python |
+| `pqc-scan` | inventaire cryptographique (sources, certificats, dependances) | sources Python, JS, TS |
 | `pqc-migrate` | assistance a la migration RSA/ECDSA vers ML-KEM/ML-DSA | a venir |
 | `pqc-compliance` | rapports ANSSI, DORA article 25, NIS2 | a venir |
 | `pqc-rules` | table des algorithmes, compilee (ADR-009) | registre |

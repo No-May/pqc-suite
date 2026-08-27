@@ -101,6 +101,11 @@ pub(crate) const ENTRIES: &[Entry] = &[
         id: "ECDH",
         aliases: &[
             "ECDHE",
+            // `EC` seul apparait comme type de cle (node:crypto, openssl
+            // genpkey). L'usage n'est pas dit au site de generation ; on le
+            // range en echange de cle, l'entree ECDSA restant atteinte par les
+            // alias de signature.
+            "EC",
             "X25519",
             "X448",
             "SECP256R1",
@@ -156,7 +161,7 @@ pub(crate) const ENTRIES: &[Entry] = &[
     },
     Entry {
         id: "SHA-256",
-        aliases: &["SHA2-256", "SHA-2-256", "2.16.840.1.101.3.4.2.1"],
+        aliases: &["SHA256", "SHA2-256", "SHA-2-256", "2.16.840.1.101.3.4.2.1"],
         primitive: Primitive::Hash,
         // Grover ramene la resistance a la preimage de 2^256 a 2^128, hors de
         // portee. La resistance aux collisions n'est pas affectee dans un
