@@ -25,7 +25,7 @@ jobs:
     outputs:
       packages: ${{ steps.count.outputs.packages }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - id: count
         run: |
@@ -38,7 +38,7 @@ jobs:
     if: needs.workspace.outputs.packages != '0'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: cargo install cargo-audit cargo-deny --locked
@@ -50,7 +50,7 @@ jobs:
     container:
       image: semgrep/semgrep
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # Regles locales uniquement : `--config=auto` interroge semgrep.dev et
       # remonterait des metadonnees du repo.
       - run: semgrep --error --config .semgrep/
