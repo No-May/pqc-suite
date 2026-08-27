@@ -116,3 +116,25 @@ Reseau       : non
 La version 0.23 et non 0.25 : c'est la derniere publiee, et elle s'interface
 avec `tree-sitter` 0.25 via `tree-sitter-language`, qui est le point de
 compatibilite entre grammaires et bibliotheque.
+
+### lexopt 0.3
+
+Utilisee par : `pqc-scan` (binaire)
+Raison       : parsing d'arguments. Une crate, aucune dependance transitive.
+               Voir ADR-012 pour le rejet de `clap`.
+Alternatives : `clap` (macro derive plus trois crates de rendu terminal pour une
+               surface de huit options), `pico-args` (ne gere pas `--opt=valeur`
+               ni les arguments non-UTF-8 de la meme facon).
+Licence      : MIT
+Reseau       : non
+
+### serde_json 1.0 (dependance de developpement)
+
+Utilisee par : `pqc-scan`, tests d'integration uniquement
+Raison       : relire la sortie JSON produite a la main. Une comparaison de
+               chaines ne prouverait que la coherence du writer avec lui-meme.
+               Jamais liee dans le binaire livre.
+Alternatives : aucune — c'est precisement l'independance de l'implementation qui
+               fait la valeur du test.
+Licence      : MIT OR Apache-2.0
+Reseau       : non

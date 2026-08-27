@@ -45,4 +45,11 @@ mod lang;
 mod source;
 mod walk;
 
+// `lexopt` is used by the `pqc-scan` binary, `serde_json` by the tests that
+// validate its JSON output. `unused_crate_dependencies` is evaluated per
+// target and does not see either use from the library, so both are named here.
+use lexopt as _;
+#[cfg(test)]
+use serde_json as _;
+
 pub use source::SourceDetector;

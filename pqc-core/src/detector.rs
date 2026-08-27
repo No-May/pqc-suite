@@ -23,6 +23,25 @@ pub enum DetectorKind {
     Runtime,
 }
 
+impl DetectorKind {
+    /// Canonical lowercase name, as it appears in reports.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::StaticSource => "static-source",
+            Self::Certificate => "certificate",
+            Self::Dependency => "dependency",
+            Self::Runtime => "runtime",
+        }
+    }
+}
+
+impl std::fmt::Display for DetectorKind {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
 /// Everything a detector needs to run one scan.
 ///
 /// Deliberately owns its data rather than borrowing: detectors run on separate

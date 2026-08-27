@@ -60,12 +60,23 @@ jobs:
       - name: Verifier l'absence d'appels reseau
         run: |
           shopt -s nullglob
-          binaries=(target/release/pqc-*)
-          if [ ${#binaries[@]} -eq 0 ]; then
-            echo "aucun binaire a verifier"
-            exit 0
-          fi
-          for bin in "${binaries[@]}"; do
-            [ -x "$bin" ] || continue
+          checked=0
+          for bin in target/release/pqc-*; do
+            # Le glob attrape aussi les .d produits par cargo.
+            [ -f "$bin" ] && [ -x "$bin" ] || continue
             scripts/verify-offline.sh "$bin" --help
+            checked=$((checked + 1))
           done
+          # Ne rien avoir a verifier n'est pas un succes. Jusqu'a la PR #9 le
+          # workspace ne produisait aucun binaire et ce job passait vert sans
+          # rien tracer : un controle qui s'auto-dispense est pire qu'absent,
+          # il donne une garantie qu'il ne tient pas.
+          if [ "$checked" -eq 0 ]; then
+            echo "aucun binaire verifie : le job n'a rien prouve" >&2
+            exit 1
+          fi
+      - name: Verifier l'absence d'appels reseau sur un scan reel
+        run: |
+          # --help ne parcourt aucun fichier. Un scan complet est le chemin ou
+          # une dependance ouvrirait une socket si elle devait le faire.
+          scripts/verify-offline.sh target/release/pqc-scan pqc-scan/tests/fixtures

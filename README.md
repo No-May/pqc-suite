@@ -4,8 +4,8 @@ Outillage d'inventaire, de migration et de conformite cryptographique
 post-quantique. Fonctionne integralement hors ligne : aucun appel reseau, aucune
 telemetrie, aucun compte.
 
-Etat : interfaces, base de connaissances cryptographique et detection
-statique Python, JavaScript et TypeScript.
+Etat : interfaces, base de connaissances cryptographique, detection statique
+Python / JavaScript / TypeScript, et une ligne de commande utilisable.
 
 ## Modules
 
@@ -37,6 +37,22 @@ scripts/setup-hooks.sh
 `setup-hooks.sh` positionne `core.hooksPath` et signale les outils manquants.
 Sans cette commande, aucun controle local n'est actif : `core.hooksPath` n'est
 pas transporte par `git clone`.
+
+## Utilisation
+
+```bash
+cargo run --bin pqc-scan -- chemin/vers/le/projet
+cargo run --bin pqc-scan -- --format json --exclude vendor .
+cargo run --bin pqc-scan -- --anonymize --min-severity high .
+```
+
+`--anonymize` supprime les extraits de code et remplace les noms de fichiers par
+leur index : c'est ce qui rend un rapport transmissible a un tiers.
+
+Codes de sortie : `0` rien au-dessus de `--fail-on`, `1` constats atteignant ce
+seuil, `2` erreur d'invocation, `3` erreur de scan. Voir ADR-012.
+
+`pqc-scan --help` liste les options.
 
 ## Controles locaux
 

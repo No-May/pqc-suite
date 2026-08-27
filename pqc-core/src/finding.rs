@@ -57,6 +57,47 @@ pub enum Severity {
     Informational,
 }
 
+impl Severity {
+    /// Every bucket, from the most urgent to the least.
+    ///
+    /// Used by the command line to validate `--min-severity` and to print the
+    /// accepted values, so the two can never drift apart.
+    pub const ALL: [Self; 5] = [
+        Self::Critical,
+        Self::High,
+        Self::Medium,
+        Self::Low,
+        Self::Informational,
+    ];
+
+    /// Canonical lowercase name, as it appears in reports and on the command
+    /// line.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Critical => "critical",
+            Self::High => "high",
+            Self::Medium => "medium",
+            Self::Low => "low",
+            Self::Informational => "informational",
+        }
+    }
+
+    /// Parse a canonical name, case-insensitively.
+    #[must_use]
+    pub fn parse(value: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|severity| severity.as_str().eq_ignore_ascii_case(value))
+    }
+}
+
+impl fmt::Display for Severity {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
 /// Normalised risk score, from 0 to [`RISK_SCORE_MAX`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct RiskScore(u8);
@@ -166,6 +207,15 @@ mod tests {
 
     fn line(n: u32) -> Option<NonZeroU32> {
         NonZeroU32::new(n)
+    }
+
+    #[test]
+    fn severity_names_round_trip() {
+        for severity in Severity::ALL {
+            assert_eq!(Severity::parse(severity.as_str()), Some(severity));
+        }
+        assert_eq!(Severity::parse("HIGH"), Some(Severity::High));
+        assert_eq!(Severity::parse("urgent"), None);
     }
 
     #[test]

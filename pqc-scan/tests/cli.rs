@@ -1,0 +1,171 @@
+//! End-to-end runs of the `pqc-scan` binary.
+//!
+//! The JSON assertions go through `serde_json`. The writer in the binary is
+//! hand-written, so checking its output with a string comparison would only
+//! prove it matches itself; parsing it with an independent implementation is
+//! what makes "valid JSON" a claim rather than an intention.
+//! `indexing_slicing` is allowed here: `serde_json::Value` indexing returns
+//! `Value::Null` for a missing key instead of panicking, so `document["tool"]`
+//! is an assertion on a value, not an unchecked access.
+#![allow(
+    clippy::expect_used,
+    clippy::panic,
+    clippy::indexing_slicing,
+    unused_crate_dependencies
+)]
+
+use serde_json::Value;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+
+fn fixtures() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures")
+}
+
+fn run(arguments: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_pqc-scan"))
+        .args(arguments)
+        .output()
+        .expect("the binary should run")
+}
+
+fn stdout(output: &Output) -> String {
+    String::from_utf8(output.stdout.clone()).expect("output should be UTF-8")
+}
+
+fn scan_json(extra: &[&str]) -> Value {
+    let root = fixtures();
+    let root = root.to_str().expect("fixture path should be UTF-8");
+    let mut arguments = vec!["--format", "json", root];
+    arguments.extend_from_slice(extra);
+    let output = run(&arguments);
+    serde_json::from_str(&stdout(&output)).expect("output should be valid JSON")
+}
+
+#[test]
+fn the_json_output_parses_and_carries_its_provenance() {
+    let document = scan_json(&[]);
+    assert_eq!(document["tool"], "pqc-scan");
+    assert_eq!(document["profile"], "anssi-2026");
+    assert!(document["findings"]
+        .as_array()
+        .is_some_and(|f| !f.is_empty()));
+}
+
+#[test]
+fn the_summary_matches_the_findings_it_summarises() {
+    let document = scan_json(&[]);
+    let findings = document["findings"].as_array().expect("an array");
+    assert_eq!(
+        document["summary"]["total"].as_u64(),
+        u64::try_from(findings.len()).ok()
+    );
+
+    let high = findings
+        .iter()
+        .filter(|finding| finding["severity"] == "high")
+        .count();
+    assert_eq!(
+        document["summary"]["high"].as_u64(),
+        u64::try_from(high).ok()
+    );
+}
+
+#[test]
+fn findings_come_out_ordered_by_descending_score() {
+    let document = scan_json(&[]);
+    let scores: Vec<u64> = document["findings"]
+        .as_array()
+        .expect("an array")
+        .iter()
+        .filter_map(|finding| finding["score"].as_u64())
+        .collect();
+    let mut sorted = scores.clone();
+    sorted.sort_unstable_by(|left, right| right.cmp(left));
+    assert_eq!(scores, sorted, "the merged output was not re-sorted");
+}
+
+#[test]
+fn every_language_reaches_the_same_report() {
+    // The binary runs all detectors over one path; a report holding only PY-
+    // identifiers would mean the JavaScript pass was dropped on merge.
+    let document = scan_json(&[]);
+    let prefixes: Vec<String> = document["findings"]
+        .as_array()
+        .expect("an array")
+        .iter()
+        .filter_map(|finding| finding["id"].as_str())
+        .filter_map(|id| id.split('-').next().map(str::to_owned))
+        .collect();
+    assert!(prefixes.iter().any(|prefix| prefix == "PY"));
+    assert!(prefixes.iter().any(|prefix| prefix == "JS"));
+}
+
+#[test]
+fn anonymize_removes_paths_and_excerpts_from_the_document() {
+    let document = scan_json(&["--anonymize"]);
+    assert_eq!(document["root"], "<anonymized>");
+    for finding in document["findings"].as_array().expect("an array") {
+        assert!(finding["evidence"].is_null(), "an excerpt survived");
+        let path = finding["path"].as_str().unwrap_or_default();
+        assert!(
+            !path.contains("legacy_crypto"),
+            "a file name survived: {path}"
+        );
+    }
+}
+
+#[test]
+fn min_severity_filters_the_report() {
+    let everything = scan_json(&[]);
+    let high_only = scan_json(&["--min-severity", "high"]);
+
+    let total = |document: &Value| document["summary"]["total"].as_u64().unwrap_or_default();
+    assert!(total(&high_only) < total(&everything));
+    assert_eq!(high_only["summary"]["informational"].as_u64(), Some(0));
+}
+
+#[test]
+fn findings_at_the_threshold_fail_the_run() {
+    let root = fixtures();
+    let root = root.to_str().expect("UTF-8");
+
+    let failing = run(&["--fail-on", "high", root]);
+    assert_eq!(failing.status.code(), Some(1));
+
+    // Nothing in the fixtures is Critical: the static detectors never emit it.
+    let passing = run(&["--fail-on", "critical", root]);
+    assert_eq!(passing.status.code(), Some(0));
+}
+
+#[test]
+fn a_usage_error_and_a_scan_error_are_told_apart() {
+    let usage = run(&["--recursive", "."]);
+    assert_eq!(usage.status.code(), Some(2));
+
+    let missing = run(&["./does-not-exist"]);
+    assert_eq!(missing.status.code(), Some(3));
+    let message = String::from_utf8(missing.stderr).expect("UTF-8");
+    assert!(
+        message.contains("PQC-1001"),
+        "unexpected message: {message}"
+    );
+}
+
+#[test]
+fn help_lists_the_exit_codes() {
+    let output = run(&["--help"]);
+    assert_eq!(output.status.code(), Some(0));
+    let text = stdout(&output);
+    assert!(text.contains("EXIT STATUS"));
+    assert!(text.contains("--anonymize"));
+}
+
+#[test]
+fn the_text_output_ends_with_a_summary_line() {
+    let root = fixtures();
+    let output = run(&[root.to_str().expect("UTF-8")]);
+    let text = stdout(&output);
+    let last = text.lines().last().unwrap_or_default();
+    assert!(last.contains("findings:"), "unexpected last line: {last}");
+}

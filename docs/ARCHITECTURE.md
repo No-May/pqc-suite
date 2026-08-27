@@ -395,3 +395,91 @@ Limite connue : les imports ne sont pas resolus. Un objet local nomme `crypto`
 et portant une methode `createHash` produit un constat. Cela demanderait un
 suivi des liaisons, hors du perimetre d'un detecteur qui lit un fichier a la
 fois.
+
+## ADR-012 — Le code de sortie est le contrat avec la CI
+
+### Contexte
+
+`pqc-scan` doit servir a deux lecteurs : un humain qui lit un terminal et un
+pipeline qui decide de casser un build. Les deux ont besoin de choses
+differentes du meme run.
+
+### Decision
+
+Quatre codes de sortie, documentes dans `--help` :
+
+| Code | Signification |
+|---|---|
+| 0 | scan termine, rien au-dessus de `--fail-on` |
+| 1 | constats au niveau de `--fail-on` ou au-dessus |
+| 2 | erreur d'invocation |
+| 3 | erreur de scan (racine absente, illisible) |
+
+Le code 0 ne signifie donc pas « rien ne s'est mal passe ». Un scan qui trouve
+un primitif casse a fait son travail et doit quand meme faire echouer le build.
+Separer 2 et 3 permet a un pipeline de distinguer « le pipeline est mal
+configure » de « le depot analyse pose probleme », ce qui n'est pas la meme
+astreinte pour celui qui recoit l'alerte.
+
+`--fail-on` vaut `high` par defaut et `--min-severity` vaut `informational` :
+par defaut le rapport est complet et l'echec est selectif. Les deux seuils sont
+independants pour qu'un inventaire exhaustif puisse etre produit sans casser le
+build, et inversement.
+
+### Consequences
+
+Un constat filtre par `--min-severity` ne peut pas declencher `--fail-on` : le
+filtre s'applique avant. C'est voulu — remonter un echec pour un constat absent
+du rapport serait inexplicable pour celui qui lit la sortie — mais cela veut
+dire qu'un `--min-severity critical --fail-on high` ne fait jamais echouer.
+
+### Sortie JSON ecrite a la main
+
+ADR-004 renvoie la decision sur `serde` aux rapporteurs de `pqc-compliance`,
+qui devront produire SARIF, HTML et XML depuis les memes donnees. Prendre serde
+maintenant pour une seule forme plate et figee trancherait cette question par
+accident.
+
+Le module `json` du binaire ecrit donc le document directement. Le perimetre est
+volontairement reduit : pas de parsing, pas de type `Value`, pas de reflexion.
+La seule partie qui peut etre fausse sans qu'un test s'en apercoive est
+l'echappement des chaines — un extrait de code est de la donnee utilisateur —
+donc c'est la que sont les tests.
+
+Les tests d'integration relisent la sortie avec `serde_json`, en dependance de
+developpement. Comparer la sortie a une chaine attendue ne prouverait que sa
+coherence avec elle-meme ; la faire analyser par une implementation
+independante est ce qui transforme « c'est du JSON valide » en constat.
+
+### `lexopt` plutot que `clap`
+
+La surface est de huit options et un argument positionnel. `clap` apporterait
+une macro derive, une crate de couleur et une crate de largeur de terminal pour
+produire un texte d'aide que le fichier ecrit en vingt lignes. `lexopt` est une
+crate sans dependance et la boucle de parsing reste lisible, ce qui compte plus
+ici que l'ergonomie : un `--exclude` mal analyse scanne silencieusement un
+repertoire que l'utilisateur voulait exclure.
+
+Un nom de profil inconnu n'est pas une erreur mais un `ComplianceProfile::Custom`.
+Les organisations sous LPM ou SecNumCloud portent leurs propres profils, et la
+ligne de commande n'a pas a rejeter un nom qu'elle ne connait pas.
+
+### Note : un controle qui s'auto-dispense
+
+Le job `no-network` de la CI a ete vert de sa creation jusqu'a la PR #9 sans
+jamais tracer un seul binaire. Le workspace n'en produisait aucun, le glob ne
+correspondait a rien, et la garde `if [ ${#binaries[@]} -eq 0 ]` sortait en
+code 0 avec le message « aucun binaire a verifier ».
+
+L'echec n'a ete visible qu'au moment ou le premier binaire est apparu : le
+script n'avait pas le bit d'execution dans l'index Git — il a ete cree depuis
+Windows, ou `core.fileMode` est faux — et le job est tombe en code 126.
+
+Deux corrections, la seconde etant la vraie lecon. Le bit d'execution est pose
+dans l'index (`git update-index --chmod=+x`), et le job echoue desormais quand
+il n'a rien verifie. Un controle qui se declare satisfait faute de matiere est
+pire qu'un controle absent : il produit une coche verte pour une garantie qu'il
+ne tient pas. La regle vaut pour tous les jobs de ce depot.
+
+Le job trace aussi un scan complet, pas seulement `--help` : c'est le chemin ou
+une dependance ouvrirait une socket si elle devait le faire.
