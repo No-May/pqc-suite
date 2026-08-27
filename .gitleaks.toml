@@ -1,0 +1,33 @@
+title = "pqc-suite"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "pqc-rust-inline-secret"
+description = "Litteral Rust ressemblant a une cle d'API ou un token"
+# On cible les affectations de String/&str, pas n'importe quelle occurrence :
+# le registre d'algorithmes contient des identifiants NIST qui declenchent
+# sinon des faux positifs en cascade.
+regex = '''(?i)(let|const|static)\s+\w+\s*(:\s*&?'?\w*\s*(str|String))?\s*=\s*"(sk-|pk_live_|ghp_|gho_|github_pat_|xox[baprs]-|AKIA)[0-9A-Za-z_\-]{10,}"'''
+tags = ["rust", "secret"]
+
+[[rules]]
+id = "pqc-url-with-credentials"
+description = "URL contenant un couple utilisateur:mot de passe"
+regex = '''[a-z][a-z0-9+.\-]*://[^/\s:@]{3,}:[^/\s:@]{3,}@'''
+tags = ["url", "secret"]
+
+[[rules]]
+id = "pqc-private-key-block"
+description = "Bloc PEM de cle privee"
+regex = '''-----BEGIN (RSA |EC |DSA |OPENSSH |PGP )?PRIVATE KEY-----'''
+tags = ["key", "secret"]
+
+[allowlist]
+description = "Fixtures de test et documentation"
+paths = [
+    '''docs/.*\.md$''',
+    '''.*/tests/fixtures/.*''',
+    '''\.gitleaks\.toml$''',
+]

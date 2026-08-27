@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Validation Conventional Commits 1.0.0.
+# Portee limitee aux modules du workspace pour eviter les scopes inventes.
+
+set -euo pipefail
+
+msg_file="$1"
+subject=$(head -n 1 "$msg_file")
+
+# Les commits de merge et de revert generes par git ne suivent pas la convention.
+case "$subject" in
+    "Merge "*|"Revert "*|"fixup!"*|"squash!"*) exit 0 ;;
+esac
+
+types="feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert"
+scopes="core|scan|migrate|compliance|rules|ci|hooks|deps|governance|security"
+
+pattern="^(${types})(\((${scopes})\))?!?: [a-z].{0,71}$"
+
+if ! echo "$subject" | grep -Eq "$pattern"; then
+    cat >&2 <<EOF
+commit-msg: sujet non conforme a Conventional Commits.
+
+  recu    : ${subject}
+  attendu : <type>(<scope>): <description en minuscule, 72 car. max>
+
+  types  : ${types//|/, }
+  scopes : ${scopes//|/, }
+
+  exemple: feat(scan): add RSA-2048 detection in Python sources
+EOF
+    exit 1
+fi
+
+exit 0

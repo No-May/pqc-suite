@@ -1,0 +1,34 @@
+name: security-audit
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    # Lundi 05:00 UTC. Les avis RUSTSEC arrivent en continu : un audit
+    # hebdomadaire rattrape les vulnerabilites publiees hors PR.
+    - cron: "0 5 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  dependencies:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo install cargo-audit cargo-deny --locked
+      - run: cargo audit --deny warnings
+      - run: cargo deny check
+
+  static-analysis:
+    runs-on: ubuntu-latest
+    container:
+      image: semgrep/semgrep
+    steps:
+      - uses: actions/checkout@v4
+      # Regles locales uniquement : `--config=auto` interroge semgrep.dev et
+      # remonterait des metadonnees du repo.
+      - run: semgrep --error --config .semgrep/

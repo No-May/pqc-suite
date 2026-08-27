@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# Hook installe par scripts/setup-hooks.sh (core.hooksPath = .git-hooks).
+#
+# Il remplace les fonctions payantes de GitHub Advanced Security indisponibles
+# sur un compte Free en repo prive : push protection et secret scanning.
+# Voir docs/GOVERNANCE.md, section "Compte gratuit".
+
+set -euo pipefail
+
+branch=$(git rev-parse --abbrev-ref HEAD)
+if [ "$branch" = "main" ]; then
+    echo "pre-commit: commit direct sur main refuse." >&2
+    echo "  Creer une branche: git switch -c feature/<sujet>" >&2
+    exit 1
+fi
+
+staged=$(git diff --cached --name-only --diff-filter=ACMR)
+if [ -z "$staged" ]; then
+    exit 0
+fi
+
+fail=0
+
+# 1. Secrets. gitleaks lit .gitleaks.toml a la racine.
+if command -v gitleaks >/dev/null 2>&1; then
+    if ! gitleaks protect --staged --redact --no-banner; then
+        echo "pre-commit: gitleaks a detecte un secret dans l'index." >&2
+        fail=1
+    fi
+else
+    echo "pre-commit: gitleaks absent du PATH, controle des secrets ignore." >&2
+    echo "  Installation: https://github.com/gitleaks/gitleaks/releases" >&2
+    fail=1
+fi
+
+# git-secrets couvre en plus les patterns AWS et les motifs ajoutes localement.
+if command -v git-secrets >/dev/null 2>&1; then
+    if ! git secrets --pre_commit_hook -- "$@"; then
+        fail=1
+    fi
+fi
+
+rust_staged=$(echo "$staged" | grep -E '\.rs$' || true)
+manifest_staged=$(echo "$staged" | grep -E '(^|/)(Cargo\.toml|Cargo\.lock)$' || true)
+
+if [ -n "$rust_staged" ]; then
+    if ! cargo fmt --all -- --check; then
+        echo "pre-commit: formatage non conforme. Lancer: cargo fmt --all" >&2
+        fail=1
+    fi
+
+    if ! cargo clippy --all-targets --all-features -- -D warnings; then
+        echo "pre-commit: clippy signale des avertissements." >&2
+        fail=1
+    fi
+fi
+
+# cargo audit prend plusieurs secondes et ne depend que du lockfile : inutile de
+# le rejouer sur un commit qui ne touche pas les dependances.
+if [ -n "$manifest_staged" ] && command -v cargo-audit >/dev/null 2>&1; then
+    if ! cargo audit --deny warnings; then
+        fail=1
+    fi
+fi
+
+exit "$fail"

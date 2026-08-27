@@ -1,0 +1,47 @@
+[workspace]
+resolver = "2"
+members = []
+
+# Les crates (pqc-core, pqc-scan, pqc-migrate, pqc-compliance, pqc-rules) sont
+# ajoutees a `members` au fur et a mesure. Le workspace est volontairement vide
+# tant que l'architecture n'est pas figee : un membre declare mais absent fait
+# echouer toute commande cargo, y compris les hooks pre-commit.
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.75"
+license = "AGPL-3.0-only"
+repository = "https://github.com/No-May/pqc-suite"
+authors = ["PQC-Suite contributors"]
+
+[workspace.dependencies]
+# Toute dependance ajoutee ici doit etre justifiee dans docs/DEPENDENCIES.md
+# avant d'etre utilisee par une crate. Voir deny.toml pour la whitelist.
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+unused_crate_dependencies = "warn"
+
+[workspace.lints.clippy]
+# `unwrap`/`expect`/`panic` sont interdits dans le code de production. Les tests
+# les autorisent via #[allow] local.
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+indexing_slicing = "deny"
+todo = "deny"
+unimplemented = "deny"
+# Le parsing de certificats manipule beaucoup de conversions d'entiers : on veut
+# une erreur explicite plutot qu'une troncature silencieuse.
+cast_possible_truncation = "deny"
+cast_sign_loss = "deny"
+
+[profile.release]
+# Build reproductible : pas de chemins absolus dans le binaire, panic = abort
+# pour eviter le code de deroulement de pile qui varie selon le toolchain.
+panic = "abort"
+codegen-units = 1
+lto = true
+strip = "symbols"

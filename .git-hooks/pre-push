@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Refuse tout push dont la reference distante est main.
+#
+# La ruleset GitHub "protect-main" fait deja ce controle cote serveur ; ce hook
+# evite l'aller-retour reseau et le message d'erreur peu lisible de git.
+
+set -euo pipefail
+
+protected="refs/heads/main"
+
+while read -r _local_ref _local_sha remote_ref _remote_sha; do
+    if [ "$remote_ref" = "$protected" ]; then
+        echo "pre-push: push direct sur main refuse." >&2
+        echo "  Ouvrir une pull request depuis la branche courante." >&2
+        exit 1
+    fi
+done
+
+# Scan de l'historique des commits pousses, pas seulement de l'index : un secret
+# introduit puis retire dans un commit ulterieur reste present dans les objets.
+if command -v gitleaks >/dev/null 2>&1 && git rev-parse --abbrev-ref '@{u}' >/dev/null 2>&1; then
+    if ! gitleaks detect --no-banner --redact --log-opts="@{u}..HEAD"; then
+        echo "pre-push: gitleaks a detecte un secret dans les commits a pousser." >&2
+        exit 1
+    fi
+fi
+
+exit 0

@@ -1,0 +1,43 @@
+# Rust
+/target/
+**/*.rs.bk
+*.pdb
+
+# Secrets et configuration locale. Seul .env.example est versionne.
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+id_rsa
+id_ed25519
+*.gpg
+secring.*
+
+# Rapports generes par l'outil : ils contiennent l'inventaire cryptographique
+# du poste de l'utilisateur et ne doivent jamais remonter dans le repo.
+/reports/
+*.sarif
+pqc-report-*.html
+pqc-report-*.xml
+pqc-report-*.json
+
+# Sorties des scans de securite locaux
+gitleaks-report.json
+trufflehog-report.json
+cargo-audit-report.json
+
+# Vendoring (regenere par scripts/, trop volumineux pour le repo)
+/vendor/
+.cargo/config.toml
+
+# Outils et editeurs
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db

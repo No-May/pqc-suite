@@ -1,0 +1,35 @@
+rules:
+  - id: pqc-no-network-crate
+    languages: [rust]
+    severity: ERROR
+    message: >-
+      Appel reseau interdit. Le principe zero-network s'applique a tout le
+      workspace ; une exception passe par la feature flag `network` et une
+      entree dans docs/DEPENDENCIES.md.
+    pattern-either:
+      - pattern: reqwest::$X
+      - pattern: ureq::$X
+      - pattern: std::net::TcpStream::connect(...)
+      - pattern: std::net::UdpSocket::bind(...)
+
+  - id: pqc-no-unwrap-in-src
+    languages: [rust]
+    severity: ERROR
+    message: >-
+      `unwrap`/`expect` interdit hors tests. Retourner un Result avec un code
+      d'erreur PQC-xxxx (voir docs/ARCHITECTURE.md).
+    paths:
+      exclude:
+        - "*/tests/*"
+        - "*_test.rs"
+    pattern-either:
+      - pattern: $X.unwrap()
+      - pattern: $X.expect(...)
+
+  - id: pqc-no-file-logging
+    languages: [rust]
+    severity: WARNING
+    message: >-
+      Ecriture de log sur disque. Les logs restent en memoire et sortent sur
+      stderr (docs/SECURITY.md, section "Journalisation").
+    pattern: std::fs::File::create($PATH)

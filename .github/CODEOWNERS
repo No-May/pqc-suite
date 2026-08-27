@@ -1,0 +1,5 @@
+# Non applique automatiquement : CODEOWNERS necessite un compte payant sur un
+# repo prive. Le fichier documente la responsabilite et deviendra actif au
+# passage en public.
+
+* @No-May

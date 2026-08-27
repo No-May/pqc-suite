@@ -1,0 +1,9 @@
+* text=auto eol=lf
+
+# Les hooks et scripts sont executes par bash (git-bash sous Windows) : un CRLF
+# provoque "bad interpreter: /bin/sh^M".
+*.sh text eol=lf
+.git-hooks/* text eol=lf
+
+*.png binary
+*.der binary

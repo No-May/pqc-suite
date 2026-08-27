@@ -1,0 +1,67 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: "-D warnings"
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --workspace --all-targets --all-features
+
+  test:
+    needs: lint
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      # --offline echoue si une dependance manque du cache : c'est le
+      # comportement voulu, le projet doit se construire en air-gap.
+      - run: cargo fetch --locked
+      - run: cargo test --workspace --all-features --offline
+
+  no-network:
+    needs: lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: sudo apt-get update && sudo apt-get install -y strace
+      - run: cargo build --workspace --release
+      - name: Verifier l'absence d'appels reseau
+        run: |
+          shopt -s nullglob
+          binaries=(target/release/pqc-*)
+          if [ ${#binaries[@]} -eq 0 ]; then
+            echo "aucun binaire a verifier"
+            exit 0
+          fi
+          for bin in "${binaries[@]}"; do
+            [ -x "$bin" ] || continue
+            scripts/verify-offline.sh "$bin" --help
+          done

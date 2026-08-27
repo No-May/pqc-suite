@@ -1,0 +1,53 @@
+[graph]
+targets = [
+    "x86_64-unknown-linux-gnu",
+    "aarch64-unknown-linux-gnu",
+    "x86_64-pc-windows-msvc",
+    "x86_64-apple-darwin",
+    "aarch64-apple-darwin",
+]
+
+[advisories]
+yanked = "deny"
+# Aucune exception pour l'instant. Toute entree ici doit citer l'ID RUSTSEC et
+# la raison (ex: patch indisponible, code non atteignable).
+ignore = []
+
+[licenses]
+allow = [
+    "AGPL-3.0",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "MIT",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Unicode-3.0",
+    "Zlib",
+]
+confidence-threshold = 0.93
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+
+# Interdiction des piles reseau. Le principe zero-network est verifie a trois
+# niveaux : ici (dependances), par la feature flag `network` (compilation), et
+# par scripts/verify-offline.sh (runtime).
+deny = [
+    { name = "reqwest" },
+    { name = "hyper" },
+    { name = "hyper-util" },
+    { name = "ureq" },
+    { name = "curl" },
+    { name = "curl-sys" },
+    { name = "tokio-tungstenite" },
+    { name = "openssl-sys" },
+]
+
+skip = []
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
