@@ -17,25 +17,7 @@ defaults:
     shell: bash
 
 jobs:
-  # FIXME(bootstrap): meme garde-fou que dans ci.yml. cargo audit refuse de
-  # generer un lockfile pour un workspace sans membre. A retirer avec celui de
-  # ci.yml des que pqc-core est en place.
-  workspace:
-    runs-on: ubuntu-latest
-    outputs:
-      packages: ${{ steps.count.outputs.packages }}
-    steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
-      - id: count
-        run: |
-          n=$(cargo metadata --no-deps --format-version 1 | jq '.packages | length')
-          echo "packages=$n" >> "$GITHUB_OUTPUT"
-          echo "$n crate(s) dans le workspace"
-
   dependencies:
-    needs: workspace
-    if: needs.workspace.outputs.packages != '0'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

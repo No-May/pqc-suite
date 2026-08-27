@@ -1,0 +1,22 @@
+[package]
+name = "pqc-core"
+description = "Shared types, traits and error codes for the PQC-Suite tooling"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# None. Every crate added here needs an entry in docs/DEPENDENCIES.md first.
+
+[features]
+default = []
+# Declared but empty: this crate has no network code and must never have any.
+# Keeping the flag here means `--all-features` in CI compiles the same thing,
+# and that anyone adding a network path has to touch this line first.
+network = []

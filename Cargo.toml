@@ -1,11 +1,10 @@
 [workspace]
 resolver = "2"
-members = []
+members = ["pqc-core"]
 
-# Les crates (pqc-core, pqc-scan, pqc-migrate, pqc-compliance, pqc-rules) sont
-# ajoutees a `members` au fur et a mesure. Le workspace est volontairement vide
-# tant que l'architecture n'est pas figee : un membre declare mais absent fait
-# echouer toute commande cargo, y compris les hooks pre-commit.
+# Les crates restantes (pqc-scan, pqc-migrate, pqc-compliance, pqc-rules) sont
+# ajoutees au fur et a mesure. Un membre declare mais absent fait echouer toute
+# commande cargo, hooks pre-commit compris : on ne declare que ce qui existe.
 
 [workspace.package]
 version = "0.1.0"

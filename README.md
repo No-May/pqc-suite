@@ -4,17 +4,19 @@ Outillage d'inventaire, de migration et de conformite cryptographique
 post-quantique. Fonctionne integralement hors ligne : aucun appel reseau, aucune
 telemetrie, aucun compte.
 
-Etat : configuration du depot et du workspace. Aucune crate implementee.
+Etat : `pqc-core` expose les interfaces du projet. Aucun detecteur implemente.
 
-## Modules prevus
+## Modules
 
-| Crate | Role |
-|---|---|
-| `pqc-core` | registre d'algorithmes, traits de detection, modele de findings |
-| `pqc-scan` | inventaire cryptographique (sources, certificats, dependances) |
-| `pqc-migrate` | assistance a la migration RSA/ECDSA vers ML-KEM/ML-DSA |
-| `pqc-compliance` | rapports ANSSI, DORA article 25, NIS2 |
-| `pqc-rules` | base de regles versionnee (algorithmes, mappings, snapshot CVE) |
+| Crate | Role | Etat |
+|---|---|---|
+| `pqc-core` | modele de findings, traits de detection, codes d'erreur | interfaces |
+| `pqc-scan` | inventaire cryptographique (sources, certificats, dependances) | a venir |
+| `pqc-migrate` | assistance a la migration RSA/ECDSA vers ML-KEM/ML-DSA | a venir |
+| `pqc-compliance` | rapports ANSSI, DORA article 25, NIS2 | a venir |
+| `pqc-rules` | base de regles versionnee (algorithmes, mappings, snapshot CVE) | a venir |
+
+Les arbitrages d'architecture sont dans [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Prerequis
 

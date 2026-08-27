@@ -1,0 +1,48 @@
+//! Shared vocabulary for the PQC-Suite tools.
+//!
+//! This crate holds contracts only: the data model every scanner produces, the
+//! traits scanners, rule engines and reporters implement, and the error codes
+//! surfaced to the user. It contains no detection logic, no algorithm data and
+//! no I/O.
+//!
+//! That split is what lets `pqc-scan` and `pqc-compliance` evolve separately
+//! while agreeing on what a finding is.
+//!
+//! # Where things live
+//!
+//! - [`algorithm`] — primitive identity, quantum exposure, ANSSI status,
+//!   post-quantum replacement, and the registry lookup trait.
+//! - [`detector`] — [`CryptoDetector`], the contract of a scanner.
+//! - [`finding`] — [`Finding`] and its supporting types.
+//! - [`compliance`] — profiles and the verdict they produce.
+//! - [`rule`] — scoring rules and [`RuleEngine`].
+//! - [`report`] — [`ReportGenerator`] and the output formats.
+//! - [`error`] — [`CoreError`] and the `PQC-xxxx` codes.
+//!
+//! # Data flow
+//!
+//! ```text
+//! ScanRequest -> CryptoDetector -> Finding -> RuleEngine     -> severity, score
+//!                                         -> ComplianceRuleSet -> verdict
+//!                                         -> ReportGenerator   -> String
+//! ```
+//!
+//! No stage writes to disk. The caller decides what to do with the rendered
+//! report, which keeps the "nothing is written unless asked" guarantee in
+//! `docs/SECURITY.md` checkable from the type signatures.
+
+pub mod algorithm;
+pub mod compliance;
+pub mod detector;
+pub mod error;
+pub mod finding;
+pub mod report;
+pub mod rule;
+
+pub use algorithm::{Algorithm, AlgorithmId, AlgorithmRegistry, AnssiStatus, QuantumRisk};
+pub use compliance::{ComplianceProfile, ComplianceRuleSet, Verdict};
+pub use detector::{CryptoDetector, DetectorKind, ScanRequest};
+pub use error::CoreError;
+pub use finding::{Finding, FindingId, Location, RiskScore, Severity};
+pub use report::{ReportFormat, ReportGenerator};
+pub use rule::{Rule, RuleEngine, RuleId};

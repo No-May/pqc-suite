@@ -9,7 +9,8 @@ surface d'API justifiee par l'usage reel.
 
 ## Etat actuel
 
-Aucune dependance. Le workspace ne contient pas encore de crate.
+Aucune dependance. `pqc-core` n'en a aucune et ne doit pas en acquerir : voir
+`docs/ARCHITECTURE.md`, ADR-004.
 
 ## Format des entrees
 

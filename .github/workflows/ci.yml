@@ -21,26 +21,7 @@ env:
   RUSTFLAGS: "-D warnings"
 
 jobs:
-  # FIXME(bootstrap): le workspace n'a pas encore de membre. cargo fmt echoue
-  # avec "Failed to find targets" sur un manifeste virtuel vide, et
-  # `cargo fetch --locked` n'a pas de Cargo.lock a verifier. Supprimer ce job et
-  # les conditions `if` qui s'y referent des que pqc-core est en place.
-  workspace:
-    runs-on: ubuntu-latest
-    outputs:
-      packages: ${{ steps.count.outputs.packages }}
-    steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
-      - id: count
-        run: |
-          n=$(cargo metadata --no-deps --format-version 1 | jq '.packages | length')
-          echo "packages=$n" >> "$GITHUB_OUTPUT"
-          echo "$n crate(s) dans le workspace"
-
   lint:
-    needs: workspace
-    if: needs.workspace.outputs.packages != '0'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

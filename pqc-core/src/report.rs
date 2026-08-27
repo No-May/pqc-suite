@@ -1,0 +1,92 @@
+//! Report rendering contract.
+
+use crate::compliance::ComplianceProfile;
+use crate::error::CoreError;
+use crate::finding::Finding;
+
+/// Output format of a report.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[non_exhaustive]
+pub enum ReportFormat {
+    /// Machine-readable dump of the findings, for pipeline consumption.
+    Json,
+    /// SARIF 2.1.0, consumed by code hosting platforms and IDEs.
+    Sarif,
+    /// Standalone HTML, styled for printing to PDF.
+    Html,
+    /// XML shaped for ANSSI audit submission.
+    AnssiXml,
+    /// Condensed prose summary for a non-technical reader.
+    ExecutiveSummary,
+}
+
+impl ReportFormat {
+    /// Extension a file of this format should carry, without the leading dot.
+    #[must_use]
+    pub const fn extension(self) -> &'static str {
+        match self {
+            Self::Json => "json",
+            Self::Sarif => "sarif",
+            Self::Html | Self::ExecutiveSummary => "html",
+            Self::AnssiXml => "xml",
+        }
+    }
+}
+
+/// Everything a renderer needs, gathered by the caller.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReportInput<'a> {
+    /// Findings, already ordered by descending score.
+    pub findings: &'a [Finding],
+    /// Profile the scan was evaluated against.
+    pub profile: &'a ComplianceProfile,
+    /// Root that was scanned, hashed when the scan ran under `--anonymize`.
+    pub scanned_root: &'a str,
+}
+
+/// Renders findings into one output format.
+///
+/// Renderers return a `String` and never touch the filesystem. Writing is the
+/// caller's decision, which is what keeps the "no disk write unless asked"
+/// property in `docs/SECURITY.md` verifiable by reading this trait alone.
+pub trait ReportGenerator {
+    /// Format this generator produces.
+    fn format(&self) -> ReportFormat;
+
+    /// Render the report.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`CoreError::ReportWrite`] when the input cannot be represented
+    /// in the target format, for instance a finding carrying a source excerpt
+    /// that is not valid XML character data.
+    fn render(&self, input: &ReportInput<'_>) -> Result<String, CoreError>;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ReportFormat;
+
+    #[test]
+    fn every_format_has_an_extension() {
+        let formats = [
+            ReportFormat::Json,
+            ReportFormat::Sarif,
+            ReportFormat::Html,
+            ReportFormat::AnssiXml,
+            ReportFormat::ExecutiveSummary,
+        ];
+        for format in formats {
+            assert!(
+                !format.extension().is_empty(),
+                "{format:?} has no extension"
+            );
+        }
+    }
+
+    #[test]
+    fn sarif_keeps_its_own_extension() {
+        // SARIF is JSON on the wire, but tooling keys off the .sarif suffix.
+        assert_eq!(ReportFormat::Sarif.extension(), "sarif");
+    }
+}
