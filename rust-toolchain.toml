@@ -1,6 +1,6 @@
 [toolchain]
 # Version epinglee pour que le build soit reproductible d'une machine a l'autre.
 # Toute montee de version passe par une PR dediee avec re-run complet de la CI.
-channel = "1.83.0"
+channel = "1.98.0"
 components = ["rustfmt", "clippy"]
 profile = "minimal"
