@@ -164,7 +164,7 @@ impl Algorithm {
 /// Lookup surface over the algorithm knowledge base.
 ///
 /// Implemented by `pqc-rules`. Kept as a trait so that tests can substitute a
-/// three-entry fixture instead of loading the full YAML corpus, and so that an
+/// three-entry fixture instead of the full compiled table, and so that an
 /// air-gapped deployment can swap in an organisation-specific table.
 pub trait AlgorithmRegistry {
     /// Resolve a raw observation to a registry entry.

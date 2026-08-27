@@ -1,0 +1,26 @@
+[package]
+name = "pqc-scan"
+description = "Cryptographic inventory scanners for the PQC-Suite tooling"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# Crates internes : chemin et version explicite, voir Cargo.toml racine.
+pqc-core = { path = "../pqc-core", version = "0.1.0" }
+pqc-rules = { path = "../pqc-rules", version = "0.1.0" }
+
+# Externes. Chacune est justifiee dans docs/DEPENDENCIES.md.
+tree-sitter = "0.25"
+tree-sitter-python = "0.25"
+walkdir = "2.5"
+
+[features]
+default = []
+network = []

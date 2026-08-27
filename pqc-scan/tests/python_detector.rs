@@ -1,0 +1,195 @@
+//! End-to-end scan of the Python fixtures.
+//!
+//! `expect` is allowed here: a test signals failure by panicking, and a missing
+//! fixture is a broken test rather than a case to handle.
+//!
+//! `unused_crate_dependencies` is allowed because the lint is evaluated per
+//! target: an integration test binary links the whole crate but names only the
+//! part of the dependency graph it uses directly.
+#![allow(clippy::expect_used, unused_crate_dependencies)]
+
+use pqc_core::compliance::ComplianceProfile;
+use pqc_core::detector::{CryptoDetector, DetectorKind, ScanRequest};
+use pqc_core::finding::{Finding, Severity};
+use pqc_scan::PythonDetector;
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+
+fn fixtures() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures")
+}
+
+fn request(root: PathBuf, anonymize: bool) -> ScanRequest {
+    ScanRequest {
+        root,
+        profile: ComplianceProfile::Anssi2026,
+        excluded: Vec::new(),
+        anonymize,
+    }
+}
+
+fn scan(anonymize: bool) -> Vec<Finding> {
+    PythonDetector::new()
+        .scan(&request(fixtures(), anonymize))
+        .expect("fixtures directory should be scannable")
+}
+
+fn algorithms(findings: &[Finding]) -> BTreeSet<String> {
+    findings
+        .iter()
+        .map(|finding| finding.algorithm.as_str().to_owned())
+        .collect()
+}
+
+#[test]
+fn finds_every_expected_primitive() {
+    let findings = scan(false);
+    let found = algorithms(&findings);
+
+    for expected in [
+        "SHA-1",
+        "SHA-256",
+        "RSA-KEY-TRANSPORT",
+        "RSA-SIGNATURE",
+        "ECDH",
+        "DSA",
+        "DH",
+    ] {
+        assert!(found.contains(expected), "{expected} was not detected");
+    }
+}
+
+#[test]
+fn reports_nothing_for_a_file_without_cryptography() {
+    let findings = PythonDetector::new()
+        .scan(&request(fixtures().join("no_crypto.py"), false))
+        .expect("single file should be scannable");
+    assert!(
+        findings.is_empty(),
+        "identifiers that merely look like crypto were reported: {findings:?}"
+    );
+}
+
+#[test]
+fn does_not_invent_an_aes_variant() {
+    // AES is absent from the API table on purpose: the key length is a runtime
+    // argument. Reporting either variant would be an invention.
+    let found = algorithms(&scan(false));
+    assert!(!found.iter().any(|id| id.starts_with("AES")));
+}
+
+#[test]
+fn sha1_is_high_and_sha256_is_informational() {
+    let findings = scan(false);
+
+    let sha1 = findings
+        .iter()
+        .find(|finding| finding.algorithm.as_str() == "SHA-1")
+        .expect("SHA-1 should be detected");
+    let sha256 = findings
+        .iter()
+        .find(|finding| finding.algorithm.as_str() == "SHA-256")
+        .expect("SHA-256 should be detected");
+
+    assert_eq!(sha1.severity, Severity::High);
+    assert_eq!(sha256.severity, Severity::Informational);
+}
+
+#[test]
+fn an_ambiguous_generation_site_carries_a_caveat() {
+    let findings = scan(false);
+    let caveats: Vec<&str> = findings
+        .iter()
+        .filter_map(|finding| finding.remediation.as_ref())
+        .filter_map(|remediation| remediation.caveat.as_deref())
+        .collect();
+
+    assert!(
+        caveats.iter().any(|caveat| caveat.contains("usage")),
+        "key generation should state that the usage is undetermined"
+    );
+}
+
+#[test]
+fn a_compliant_primitive_gets_no_remediation() {
+    let findings = scan(false);
+    let sha256 = findings
+        .iter()
+        .find(|finding| finding.algorithm.as_str() == "SHA-256")
+        .expect("SHA-256 should be detected");
+    assert!(sha256.remediation.is_none());
+}
+
+#[test]
+fn findings_are_ordered_by_descending_score() {
+    let findings = scan(false);
+    let scores: Vec<u8> = findings
+        .iter()
+        .map(|finding| finding.score.value())
+        .collect();
+    let mut sorted = scores.clone();
+    sorted.sort_unstable_by(|left, right| right.cmp(left));
+    assert_eq!(scores, sorted);
+}
+
+#[test]
+fn identifiers_are_unique_within_a_scan() {
+    let findings = scan(false);
+    let ids: BTreeSet<&str> = findings.iter().map(|finding| finding.id.as_str()).collect();
+    assert_eq!(
+        ids.len(),
+        findings.len(),
+        "two findings share an identifier"
+    );
+}
+
+#[test]
+fn a_scan_is_reproducible() {
+    let first = scan(false);
+    let second = scan(false);
+    assert_eq!(first, second, "two runs produced different reports");
+}
+
+#[test]
+fn every_finding_comes_from_the_static_detector() {
+    for finding in scan(false) {
+        assert_eq!(finding.detector, DetectorKind::StaticSource);
+    }
+}
+
+#[test]
+fn anonymise_removes_paths_and_excerpts() {
+    let findings = scan(true);
+    assert!(!findings.is_empty(), "nothing to anonymise");
+
+    for finding in &findings {
+        assert!(
+            finding.evidence.is_none(),
+            "an excerpt survived anonymisation"
+        );
+        let rendered = finding.location.path.display().to_string();
+        assert!(
+            !rendered.contains("legacy_crypto"),
+            "a file name survived anonymisation: {rendered}"
+        );
+    }
+}
+
+#[test]
+fn an_excluded_path_is_skipped() {
+    let mut skip_everything = request(fixtures(), false);
+    skip_everything.excluded = vec![fixtures()];
+    let findings = PythonDetector::new()
+        .scan(&skip_everything)
+        .expect("scannable");
+    assert!(findings.is_empty());
+}
+
+#[test]
+fn a_missing_root_is_an_error() {
+    let missing = request(fixtures().join("does-not-exist"), false);
+    let error = PythonDetector::new()
+        .scan(&missing)
+        .expect_err("a missing root should fail");
+    assert_eq!(error.code(), 1001);
+}

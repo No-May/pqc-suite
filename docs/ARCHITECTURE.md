@@ -99,7 +99,7 @@ l'entree correspondante dans `DEPENDENCIES.md`.
 change a un rythme different du code.
 
 **Decision.** `AlgorithmRegistry` est un trait dans `pqc-core`. Son
-implementation et le corpus YAML sont dans `pqc-rules`.
+implementation et la table sont dans `pqc-rules` (voir ADR-009).
 
 **Consequences.** Un test substitue un registre de trois entrees au lieu de
 charger le corpus complet. Une organisation en environnement confine peut
@@ -231,3 +231,85 @@ pas une exigence post-quantique, et l'outil ne doit pas le presenter comme telle
 AES-128 est traite differemment : 64 bits de securite residuelle face a Grover
 sortent effectivement des recommandations, d'ou deux lignes distinctes pour AES
 la ou les autres primitives sont sans parametre.
+
+---
+
+## ADR-010 — Detection statique par AST, jamais par expression reguliere
+
+**Contexte.** Le principe `no_vibe_coding` proscrit les regex fragiles. Un
+scanner cryptographique est particulierement expose : un motif textuel sur
+`sha1` signale une methode nommee `sha1` sur un objet quelconque, et rate
+`from hashlib import sha1 as digest`.
+
+**Decision.** La detection lit l'arbre syntaxique produit par Tree-sitter et
+compare les sites d'appel a une table explicite d'API de bibliotheques. Aucune
+expression reguliere ne touche au code source. Une API absente de la table ne
+produit rien.
+
+**Consequences.**
+
+Le detecteur distingue `hashlib.sha1(...)` d'une methode homonyme sur un objet
+local. Une fixture le verifie : `tests/fixtures/no_crypto.py` contient des
+identifiants qui ressemblent a de la cryptographie sans en etre, et le scan doit
+rendre une liste vide.
+
+La marche dans l'arbre est iterative, pas recursive. Le scanner lit du code que
+l'utilisateur n'a pas ecrit ; une expression profondement imbriquee ne doit pas
+epuiser la pile.
+
+Le cout est une couverture qui n'avance qu'au rythme de la table. C'est le
+comportement voulu : une lacune connue vaut mieux qu'un constat invente.
+
+**Ecarte.** Regex sur le source : faux positifs sur les homonymes, faux negatifs
+sur les alias d'import. Analyse de flot de donnees : resoudrait les alias, pour
+un cout sans rapport avec le gain a ce stade.
+
+### Deux lacunes assumees
+
+`algorithms.AES` est volontairement absent de la table. La longueur de cle est
+un argument d'execution, et AES-128 et AES-256 tombent de part et d'autre de la
+marge de Grover. Choisir l'un des deux serait une invention ; choisir le plus
+favorable masquerait un risque reel. Un test verifie qu'aucun constat AES n'est
+emis par le detecteur Python.
+
+La generation de cle asymetrique ne dit pas si la cle signera ou transportera.
+`rsa.generate_private_key` et `ec.generate_private_key` portent donc un
+`caveat` qui remonte jusqu'au rapport, plutot qu'un choix silencieux. Les sites
+qui levent l'ambiguite — `padding.OAEP` pour le transport, `padding.PSS` pour la
+signature — sont mappes sans reserve.
+
+### Severite provisoire
+
+Le detecteur derive une severite et un score du seul primitif observe.
+`Severity::Critical` n'est jamais emis : il est reserve aux donnees dont
+l'exigence de confidentialite est longue, information qu'un fichier source ne
+porte pas. Le moteur de regles affine ensuite contre le profil applicable
+(ADR-006).
+
+### Anonymisation
+
+Sous `--anonymize`, les extraits de code sont supprimes et le chemin est
+remplace par l'index du fichier dans le scan (`file-0003`). La correlation reste
+possible a l'interieur d'un rapport, pas entre deux rapports.
+
+Un condensat stable d'un scan a l'autre demanderait une fonction de hachage,
+donc une dependance cryptographique que le workspace n'a pas encore. A traiter
+quand elle arrivera, pas avant : un hachage non cryptographique sur des chemins
+courts se reverse par force brute et donnerait une fausse garantie.
+
+### Convention de nommage : `key`
+
+Dans ce projet, `key` designe du materiel de clé cryptographique et rien
+d'autre. Toute autre notion prend un nom explicite : `callee` pour un site
+d'appel, `occurrence_id` pour un compteur, `identifier` pour un identifiant.
+
+La regle n'est pas cosmetique. La table d'API de `pqc-scan` declarait un champ
+`key: &'static str` : gitleaks a signale `key: "padding.PSS"` sous sa regle
+`generic-api-key`, et il avait raison de le faire. Un identifiant nomme `key`
+recevant une chaine litterale est exactement le motif qu'un scanner de secrets
+existe pour attraper.
+
+Le correctif a ete de renommer le champ, pas d'ajouter le fichier a la liste
+d'exclusion de `.gitleaks.toml`. Affaiblir le detecteur de secrets d'un projet
+cryptographique pour accommoder un nom mal choisi aurait echange une vraie
+protection contre une commodite.

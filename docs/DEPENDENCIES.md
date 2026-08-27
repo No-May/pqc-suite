@@ -9,14 +9,53 @@ surface d'API justifiee par l'usage reel.
 
 ## Etat actuel
 
-Aucune dependance externe.
-
-`pqc-rules` depend de `pqc-core` par chemin. Les crates internes du workspace ne
-sont pas listees ici : elles ne font pas partie de la chaine d'approvisionnement,
-leur code est dans ce depot et passe par la meme revue.
+Trois dependances externes, toutes dans `pqc-scan`.
 
 `pqc-core` n'a aucune dependance et ne doit pas en acquerir (ADR-004).
 `pqc-rules` non plus : sa table est compilee, pas parsee (ADR-009).
+
+Les crates internes ne sont pas listees ici : elles ne font pas partie de la
+chaine d'approvisionnement, leur code est dans ce depot et passe par la meme
+revue. Elles sont declarees avec chemin ET version explicite, `cargo deny`
+traitant une dependance sans version comme un joker.
+
+### tree-sitter 0.25
+
+Utilisee par : `pqc-scan`
+Raison       : analyse syntaxique incrementale, tolerante aux erreurs. Un
+               scanner doit rendre un resultat sur du code qui ne compile pas,
+               ce qu'un parseur strict ne permet pas. L'alternative etait des
+               expressions regulieres, ecartee par ADR-010.
+Alternatives : `rustpython-parser`, limite a Python, alors que quatre langages
+               sont prevus et qu'une abstraction commune evite quatre
+               modelisations distinctes. `syn` ne couvre que Rust.
+Licence      : MIT
+Reseau       : non
+Note         : porte la MSRV du workspace de 1.75 a 1.76. Tire `regex` et
+               `regex-syntax` pour son moteur de requetes, que le detecteur
+               n'utilise pas : la marche dans l'arbre est explicite.
+
+### tree-sitter-python 0.25
+
+Utilisee par : `pqc-scan`
+Raison       : grammaire Python pour tree-sitter. Une grammaire par langage,
+               ajoutee au moment ou le detecteur correspondant arrive.
+Alternatives : aucune, c'est la grammaire de reference du projet tree-sitter.
+Licence      : MIT
+Reseau       : non
+
+### walkdir 2.5
+
+Utilisee par : `pqc-scan`
+Raison       : parcours recursif qui gere les boucles de liens symboliques et
+               les erreurs de permission par entree. Une recursion maison sur
+               `std::fs::read_dir` fait une trentaine de lignes mais boucle
+               indefiniment sur un lien cyclique — un deni de service declenche
+               par le depot inspecte.
+Alternatives : `ignore`, plus riche (regles .gitignore) mais tire `regex` et
+               `globset` pour une fonction dont le scanner n'a pas besoin.
+Licence      : Unlicense OR MIT, retenue au titre de MIT
+Reseau       : non
 
 ## Format des entrees
 

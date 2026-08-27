@@ -12,7 +12,7 @@ detecteur implemente.
 | Crate | Role | Etat |
 |---|---|---|
 | `pqc-core` | modele de findings, traits de detection, codes d'erreur | interfaces |
-| `pqc-scan` | inventaire cryptographique (sources, certificats, dependances) | a venir |
+| `pqc-scan` | inventaire cryptographique (sources, certificats, dependances) | detecteur Python |
 | `pqc-migrate` | assistance a la migration RSA/ECDSA vers ML-KEM/ML-DSA | a venir |
 | `pqc-compliance` | rapports ANSSI, DORA article 25, NIS2 | a venir |
 | `pqc-rules` | table des algorithmes, compilee (ADR-009) | registre |
@@ -21,7 +21,7 @@ Les arbitrages d'architecture sont dans [docs/ARCHITECTURE.md](docs/ARCHITECTURE
 
 ## Prerequis
 
-Rust 1.75 minimum. Le toolchain est epingle dans `rust-toolchain.toml`.
+Rust 1.76 minimum. Le toolchain est epingle dans `rust-toolchain.toml`.
 
 Outillage de securite, requis pour que les hooks soient actifs :
 `gitleaks`, `cargo-audit`, `cargo-deny`, `trufflehog`, `semgrep`.
