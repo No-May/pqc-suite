@@ -8,6 +8,7 @@
 //! there with it.
 
 use crate::json::Json;
+use pqc_core::algorithm::AlgorithmId;
 use pqc_core::error::CoreError;
 use pqc_core::finding::{Finding, Severity};
 use pqc_core::report::{ReportFormat, ReportGenerator, ReportInput};
@@ -88,8 +89,20 @@ fn write_finding(json: &mut Json, finding: &Finding) {
         None => json.null(),
         Some(remediation) => {
             json.begin_object();
-            json.key("target");
-            json.string(remediation.target.as_str());
+            // `form` first, and no flat `target` key: a consumer that read only
+            // the post-quantum half would recommend a configuration ANSSI
+            // declares non-conformant. Naming the fields this way makes such a
+            // reader fail loudly rather than silently.
+            json.key("form");
+            json.string(if remediation.target.is_hybrid() {
+                "hybrid"
+            } else {
+                "direct"
+            });
+            json.key("post_quantum");
+            json.string(remediation.target.post_quantum().as_str());
+            json.key("classical");
+            json.optional_string(remediation.target.classical().map(AlgorithmId::as_str));
             json.key("command");
             json.optional_string(remediation.command.as_deref());
             json.key("caveat");
@@ -195,7 +208,7 @@ fn count(findings: &[Finding], severity: Severity) -> usize {
 #[allow(clippy::expect_used)]
 mod tests {
     use super::{JsonReport, TextReport};
-    use pqc_core::algorithm::AlgorithmId;
+    use pqc_core::algorithm::{AlgorithmId, MigrationTarget};
     use pqc_core::compliance::ComplianceProfile;
     use pqc_core::detector::DetectorKind;
     use pqc_core::finding::{Finding, FindingId, Location, Remediation, RiskScore, Severity};
@@ -217,7 +230,7 @@ mod tests {
             score: RiskScore::new(70).expect("in range"),
             evidence: evidence.map(str::to_owned),
             remediation: Some(Remediation {
-                target: AlgorithmId::new("SHA3-256"),
+                target: MigrationTarget::Direct(AlgorithmId::new("SHA3-256")),
                 command: None,
                 caveat: None,
             }),
@@ -274,6 +287,52 @@ mod tests {
     fn an_excerpt_carrying_a_quote_stays_parseable() {
         let json = render_json(&[finding(Some(r#"hash("sha1")"#))]);
         assert!(json.contains(r#""evidence":"hash(\"sha1\")""#));
+    }
+
+    fn hybrid_finding() -> Finding {
+        let mut base = finding(None);
+        base.remediation = Some(Remediation {
+            target: MigrationTarget::Hybrid {
+                post_quantum: AlgorithmId::new("ML-KEM-768"),
+                classical: AlgorithmId::new("ECDH"),
+            },
+            command: None,
+            caveat: None,
+        });
+        base
+    }
+
+    #[test]
+    fn a_hybrid_target_names_its_two_halves_in_json() {
+        let json = render_json(&[hybrid_finding()]);
+        assert!(json.contains(r#""form":"hybrid""#));
+        assert!(json.contains(r#""post_quantum":"ML-KEM-768""#));
+        assert!(json.contains(r#""classical":"ECDH""#));
+    }
+
+    #[test]
+    fn a_direct_target_says_so_and_carries_no_classical_half() {
+        let json = render_json(&[finding(None)]);
+        assert!(json.contains(r#""form":"direct""#));
+        assert!(json.contains(r#""classical":null"#));
+    }
+
+    #[test]
+    fn the_json_never_carries_a_flat_target_key() {
+        // Un consommateur qui lirait « target » et ignorerait la forme
+        // recommanderait ML-KEM seul, que PG-083 declare non conforme. Le champ
+        // n'existe pas, donc un tel lecteur echoue au lieu de se tromper.
+        let json = render_json(&[hybrid_finding()]);
+        assert!(!json.contains(r#""target":"#), "flat target key: {json}");
+    }
+
+    #[test]
+    fn text_states_that_a_hybrid_is_a_composition() {
+        let text = render_text(&[hybrid_finding()]);
+        assert!(
+            text.contains("migrate to ML-KEM-768 hybridised with ECDH"),
+            "unexpected text: {text}"
+        );
     }
 
     #[test]

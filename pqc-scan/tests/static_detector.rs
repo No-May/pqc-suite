@@ -111,6 +111,45 @@ fn an_ambiguous_generation_site_carries_a_caveat() {
 }
 
 #[test]
+fn a_broken_asymmetric_primitive_is_migrated_by_hybridation() {
+    // ANSSI-PG-083 sections 2.2.2 et 2.2.3 : ML-KEM et ML-DSA seuls ne
+    // respectent pas RegleSecuAsym. Recommander l'un d'eux nu serait
+    // recommander une configuration non conforme.
+    let findings = scan(false);
+    let rsa = findings
+        .iter()
+        .find(|finding| finding.algorithm.as_str() == "RSA-KEY-TRANSPORT")
+        .expect("RSA should be detected");
+    let remediation = rsa.remediation.as_ref().expect("RSA needs a remediation");
+
+    assert!(
+        remediation.target.is_hybrid(),
+        "a bare target was recommended"
+    );
+    assert_eq!(remediation.target.post_quantum().as_str(), "ML-KEM-768");
+    assert_eq!(
+        remediation.target.classical().map(|id| id.as_str()),
+        Some("ECDH")
+    );
+}
+
+#[test]
+fn a_hash_migrates_without_hybridation() {
+    // La regle ne vaut que pour l'asymetrique. SHA-3 remplace SHA-1 seul.
+    let findings = scan(false);
+    let sha1 = findings
+        .iter()
+        .find(|finding| finding.algorithm.as_str() == "SHA-1")
+        .expect("SHA-1 should be detected");
+    let remediation = sha1
+        .remediation
+        .as_ref()
+        .expect("SHA-1 needs a remediation");
+    assert!(!remediation.target.is_hybrid());
+    assert_eq!(remediation.target.post_quantum().as_str(), "SHA3-256");
+}
+
+#[test]
 fn a_compliant_primitive_gets_no_remediation() {
     let findings = scan(false);
     let sha256 = findings

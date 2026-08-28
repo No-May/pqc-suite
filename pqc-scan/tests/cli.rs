@@ -198,3 +198,28 @@ fn a_certificate_finding_has_no_line_and_no_excerpt() {
         }
     }
 }
+
+#[test]
+fn the_report_never_recommends_a_bare_post_quantum_mechanism() {
+    // Le point le plus important de ce rapport pour un lecteur ANSSI : une
+    // remediation sur une primitive asymetrique cassee doit etre une
+    // hybridation, jamais un remplacement sec.
+    let document = scan_json(&[]);
+    for finding in document["findings"].as_array().expect("an array") {
+        let remediation = &finding["remediation"];
+        if remediation.is_null() {
+            continue;
+        }
+        let post_quantum = remediation["post_quantum"].as_str().unwrap_or_default();
+        if post_quantum.starts_with("ML-") {
+            assert_eq!(
+                remediation["form"], "hybrid",
+                "{post_quantum} was recommended on its own: {remediation}"
+            );
+            assert!(
+                remediation["classical"].is_string(),
+                "hybrid form without a classical half: {remediation}"
+            );
+        }
+    }
+}

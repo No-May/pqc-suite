@@ -24,10 +24,47 @@ pub(crate) struct Entry {
     pub(crate) risk: QuantumRisk,
     /// ANSSI position on this primitive.
     pub(crate) status: AnssiStatus,
-    /// Recommended replacement: target identifier and its standard.
-    pub(crate) replacement: Option<(&'static str, NistStandard)>,
+    /// Recommended replacement, when the primitive requires one.
+    ///
+    /// `classical` is `Some` when the post-quantum mechanism does not satisfy
+    /// the reference on its own: ANSSI-PG-083 v3.00 sections 2.2.2 et 2.2.3
+    /// state that neither ML-KEM nor ML-DSA does, whatever the parameter set.
+    pub(crate) replacement: Option<Target>,
     /// Publication or clause the row is drawn from.
     pub(crate) reference: &'static str,
+}
+
+/// A replacement row, before conversion to `pqc_core::algorithm::Replacement`.
+pub(crate) struct Target {
+    /// Post-quantum primitive to migrate to.
+    pub(crate) post_quantum: &'static str,
+    /// Classical primitive it must be combined with, when hybridation is
+    /// required for conformance.
+    pub(crate) classical: Option<&'static str>,
+    /// Publication the post-quantum primitive is standardised under.
+    pub(crate) standard: NistStandard,
+}
+
+/// Shorthand for a target that requires hybridation.
+const fn hybrid(
+    post_quantum: &'static str,
+    classical: &'static str,
+    standard: NistStandard,
+) -> Option<Target> {
+    Some(Target {
+        post_quantum,
+        classical: Some(classical),
+        standard,
+    })
+}
+
+/// Shorthand for a target that stands on its own.
+const fn direct(post_quantum: &'static str, standard: NistStandard) -> Option<Target> {
+    Some(Target {
+        post_quantum,
+        classical: None,
+        standard,
+    })
 }
 
 /// The knowledge base.
@@ -57,7 +94,7 @@ pub(crate) const ENTRIES: &[Entry] = &[
         primitive: Primitive::KeyExchange,
         risk: QuantumRisk::Broken,
         status: AnssiStatus::Deprecated,
-        replacement: Some(("ML-KEM-768", NistStandard::Fips203)),
+        replacement: hybrid("ML-KEM-768", "ECDH", NistStandard::Fips203),
         reference: "ANSSI-PG-083 v3.00 (2026-03-20), section 2.2.1.1",
     },
     Entry {
@@ -78,7 +115,7 @@ pub(crate) const ENTRIES: &[Entry] = &[
         primitive: Primitive::Signature,
         risk: QuantumRisk::Broken,
         status: AnssiStatus::Deprecated,
-        replacement: Some(("ML-DSA-65", NistStandard::Fips204)),
+        replacement: hybrid("ML-DSA-65", "ECDSA", NistStandard::Fips204),
         reference: "ANSSI-PG-083 v3.00 (2026-03-20), sections 2.2.1.1 et 2.2.3",
     },
     Entry {
@@ -95,7 +132,7 @@ pub(crate) const ENTRIES: &[Entry] = &[
         primitive: Primitive::Signature,
         risk: QuantumRisk::Broken,
         status: AnssiStatus::Deprecated,
-        replacement: Some(("ML-DSA-65", NistStandard::Fips204)),
+        replacement: hybrid("ML-DSA-65", "ECDSA", NistStandard::Fips204),
         reference: "ANSSI-PG-083 v3.00 (2026-03-20), sections 2.2.1.2 et 2.2.3",
     },
     Entry {
@@ -118,7 +155,7 @@ pub(crate) const ENTRIES: &[Entry] = &[
         primitive: Primitive::KeyExchange,
         risk: QuantumRisk::Broken,
         status: AnssiStatus::Deprecated,
-        replacement: Some(("ML-KEM-768", NistStandard::Fips203)),
+        replacement: hybrid("ML-KEM-768", "ECDH", NistStandard::Fips203),
         reference: "ANSSI-PG-083 v3.00 (2026-03-20), sections 2.2.1.2 et 2.2.4",
     },
     Entry {
@@ -143,7 +180,7 @@ pub(crate) const ENTRIES: &[Entry] = &[
         // traite pas la DSA classique, seulement ECDSA et ECKCDSA. Citer
         // l'ANSSI ici aurait ete une autorite empruntee.
         status: AnssiStatus::Forbidden,
-        replacement: Some(("ML-DSA-65", NistStandard::Fips204)),
+        replacement: hybrid("ML-DSA-65", "ECDSA", NistStandard::Fips204),
         reference: "FIPS 186-5 (2023-02-03), section 4",
     },
     Entry {
@@ -158,7 +195,7 @@ pub(crate) const ENTRIES: &[Entry] = &[
         primitive: Primitive::KeyExchange,
         risk: QuantumRisk::Broken,
         status: AnssiStatus::Deprecated,
-        replacement: Some(("ML-KEM-768", NistStandard::Fips203)),
+        replacement: hybrid("ML-KEM-768", "ECDH", NistStandard::Fips203),
         reference: "ANSSI-PG-083 v3.00 (2026-03-20), section 2.2.1.2",
     },
     // --- Hachage ----------------------------------------------------------
@@ -171,7 +208,7 @@ pub(crate) const ENTRIES: &[Entry] = &[
         primitive: Primitive::Hash,
         risk: QuantumRisk::Weakened,
         status: AnssiStatus::Forbidden,
-        replacement: Some(("SHA3-256", NistStandard::Fips202)),
+        replacement: direct("SHA3-256", NistStandard::Fips202),
         reference: "ANSSI-PG-083 v3.00 (2026-03-20), section 2.1.4",
     },
     Entry {
@@ -235,7 +272,7 @@ pub(crate) const ENTRIES: &[Entry] = &[
         // AES-192 satisfait deja RecoPQTailleCleSym. La table ne porte que
         // AES-256 comme cible, donc la recommandation emise ici est plus
         // stricte que la source citee : c'est un choix, pas une lecture.
-        replacement: Some(("AES-256-GCM", NistStandard::Fips197)),
+        replacement: direct("AES-256-GCM", NistStandard::Fips197),
         reference: "ANSSI-PG-083 v3.00 (2026-03-20), section 2.1.1",
     },
     Entry {
@@ -253,18 +290,43 @@ pub(crate) const ENTRIES: &[Entry] = &[
         aliases: &["KYBER-768", "CRYSTALS-KYBER-768", "MLKEM768"],
         primitive: Primitive::KeyExchange,
         risk: QuantumRisk::Resistant,
+        // Recommande en hybridation, pas seul. PG-083 section 2.2.2 :
+        // « utilise sans hybridation et quel que soit le jeu de parametres
+        // utilise, le mecanisme d'encapsulation de cles ML-KEM ne respecte pas
+        // la regle RegleSecuAsym ». C'est pour cela que les cibles de migration
+        // de cette table sont des `MigrationTarget::Hybrid`.
         status: AnssiStatus::Recommended,
         replacement: None,
-        reference: "FIPS 203 (2024-08-13)",
+        reference: "FIPS 203 (2024-08-13) ; ANSSI-PG-083 v3.00, section 2.2.2",
     },
     Entry {
         id: "ML-DSA-65",
         aliases: &["DILITHIUM-3", "CRYSTALS-DILITHIUM-3", "MLDSA65"],
         primitive: Primitive::Signature,
         risk: QuantumRisk::Resistant,
+        // Meme reserve qu'au-dessus, PG-083 section 2.2.3 pour la signature.
         status: AnssiStatus::Recommended,
         replacement: None,
-        reference: "FIPS 204 (2024-08-13)",
+        reference: "FIPS 204 (2024-08-13) ; ANSSI-PG-083 v3.00, section 2.2.3",
+    },
+    // La seule primitive post-quantique de cette table qui soit conforme sans
+    // hybridation, et la raison pour laquelle la distinction entre cible
+    // directe et cible hybride n'est pas cosmetique. Sa securite repose sur une
+    // fonction de hachage conforme, ce qui satisfait a la fois RegleSecuAsym et
+    // ReglePQSecuAsym. PG-083 : « peut donc etre utilise tel quel apres 2030 ».
+    //
+    // Identifiant sans jeu de parametres : comme pour RSA, le parametre ne
+    // change pas le verdict post-quantique. Les signatures SLH-DSA sont en
+    // revanche bien plus volumineuses que celles de ML-DSA, ce qui en fait un
+    // choix de conception et non un remplacement transparent.
+    Entry {
+        id: "SLH-DSA",
+        aliases: &["SPHINCS+", "SPHINCSPLUS", "SLH-DSA-SHA2-192S"],
+        primitive: Primitive::Signature,
+        risk: QuantumRisk::Resistant,
+        status: AnssiStatus::Recommended,
+        replacement: None,
+        reference: "ANSSI-PG-083 v3.00 (2026-03-20), section 2.2.3",
     },
     Entry {
         id: "SHA3-256",

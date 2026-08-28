@@ -1,7 +1,9 @@
 //! `AlgorithmRegistry` backed by the compiled table.
 
 use crate::table::{Entry, ENTRIES};
-use pqc_core::algorithm::{Algorithm, AlgorithmId, AlgorithmRegistry, Replacement};
+use pqc_core::algorithm::{
+    Algorithm, AlgorithmId, AlgorithmRegistry, MigrationTarget, Replacement,
+};
 use std::collections::BTreeMap;
 
 /// Normalise a raw observation so that spellings collapse onto one identifier.
@@ -114,9 +116,15 @@ fn to_algorithm(entry: &Entry, id: AlgorithmId) -> Algorithm {
         primitive: entry.primitive,
         risk: entry.risk,
         status: entry.status,
-        replacement: entry.replacement.map(|(target, standard)| Replacement {
-            target: AlgorithmId::new(target),
-            standard,
+        replacement: entry.replacement.as_ref().map(|target| Replacement {
+            target: match target.classical {
+                Some(classical) => MigrationTarget::Hybrid {
+                    post_quantum: AlgorithmId::new(target.post_quantum),
+                    classical: AlgorithmId::new(classical),
+                },
+                None => MigrationTarget::Direct(AlgorithmId::new(target.post_quantum)),
+            },
+            standard: target.standard,
         }),
     }
 }
@@ -127,7 +135,9 @@ fn to_algorithm(entry: &Entry, id: AlgorithmId) -> Algorithm {
 mod tests {
     use super::{normalise, StaticRegistry};
     use crate::table::ENTRIES;
-    use pqc_core::algorithm::{AlgorithmId, AlgorithmRegistry, Primitive, QuantumRisk};
+    use pqc_core::algorithm::{
+        AlgorithmId, AlgorithmRegistry, MigrationTarget, Primitive, QuantumRisk,
+    };
     use std::collections::BTreeSet;
 
     #[test]
@@ -168,17 +178,22 @@ mod tests {
     }
 
     #[test]
-    fn every_replacement_target_exists() {
+    fn every_replacement_component_exists() {
         let registry = StaticRegistry::new();
         for entry in ENTRIES {
-            let Some((target, _)) = entry.replacement else {
+            let Some(target) = entry.replacement.as_ref() else {
                 continue;
             };
-            assert!(
-                registry.get(&AlgorithmId::new(target)).is_some(),
-                "{} points at an unknown target: {target}",
-                entry.id
-            );
+            for component in [Some(target.post_quantum), target.classical]
+                .into_iter()
+                .flatten()
+            {
+                assert!(
+                    registry.get(&AlgorithmId::new(component)).is_some(),
+                    "{} points at an unknown component: {component}",
+                    entry.id
+                );
+            }
         }
     }
 
@@ -189,34 +204,92 @@ mod tests {
             let Some(replacement) = algorithm.replacement.as_ref() else {
                 continue;
             };
-            let Some(target) = registry.get(&replacement.target) else {
+            for component in components(&replacement.target) {
+                let Some(target) = registry.get(component) else {
+                    continue;
+                };
+                assert_eq!(
+                    algorithm.primitive, target.primitive,
+                    "{} would be replaced by a primitive of another family",
+                    algorithm.id
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_post_quantum_component_is_resistant() {
+        let registry = StaticRegistry::new();
+        for algorithm in registry.algorithms() {
+            let Some(replacement) = algorithm.replacement.as_ref() else {
+                continue;
+            };
+            let Some(target) = registry.get(replacement.target.post_quantum()) else {
                 continue;
             };
             assert_eq!(
-                algorithm.primitive, target.primitive,
-                "{} would be replaced by a primitive of another family",
+                target.risk,
+                QuantumRisk::Resistant,
+                "{} points at a post-quantum component that is not resistant",
                 algorithm.id
             );
         }
     }
 
     #[test]
-    fn a_replacement_target_is_quantum_resistant() {
+    fn a_hybrid_classical_component_is_the_one_shor_breaks() {
+        // La moitie classique d'une hybridation est cassee par Shor, et c'est
+        // le point : l'hybridation existe pour qu'une faiblesse decouverte dans
+        // le mecanisme post-quantique ne laisse pas la construction sans rien.
+        // Une moitie classique deja resistante signalerait une erreur de
+        // modelisation, pas une precaution.
         let registry = StaticRegistry::new();
         for algorithm in registry.algorithms() {
             let Some(replacement) = algorithm.replacement.as_ref() else {
                 continue;
             };
-            let Some(target) = registry.get(&replacement.target) else {
+            let Some(classical) = replacement.target.classical() else {
+                continue;
+            };
+            let Some(target) = registry.get(classical) else {
                 continue;
             };
             assert_eq!(
                 target.risk,
-                QuantumRisk::Resistant,
-                "{} points at a target that is not resistant",
+                QuantumRisk::Broken,
+                "{} hybridises with {classical}, which is not a classical mechanism",
                 algorithm.id
             );
         }
+    }
+
+    #[test]
+    fn every_broken_asymmetric_primitive_migrates_to_a_hybrid() {
+        // ANSSI-PG-083 sections 2.2.2 et 2.2.3 : ML-KEM et ML-DSA seuls ne
+        // respectent pas RegleSecuAsym. Une cible directe sur une primitive
+        // asymetrique cassee recommanderait donc une configuration que la
+        // reference declare non conforme.
+        let registry = StaticRegistry::new();
+        for algorithm in registry.algorithms() {
+            let Some(replacement) = algorithm.replacement.as_ref() else {
+                continue;
+            };
+            if algorithm.risk != QuantumRisk::Broken {
+                continue;
+            }
+            assert!(
+                replacement.target.is_hybrid(),
+                "{} recommends a bare post-quantum target",
+                algorithm.id
+            );
+        }
+    }
+
+    /// Both components of a target, in a single list.
+    fn components(target: &MigrationTarget) -> Vec<&AlgorithmId> {
+        let mut found = vec![target.post_quantum()];
+        found.extend(target.classical());
+        found
     }
 
     #[test]

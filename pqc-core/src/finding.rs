@@ -1,6 +1,6 @@
 //! What a detector produces: one located, scored observation.
 
-use crate::algorithm::AlgorithmId;
+use crate::algorithm::{AlgorithmId, MigrationTarget};
 use crate::detector::DetectorKind;
 use std::fmt;
 use std::num::NonZeroU32;
@@ -136,8 +136,12 @@ impl fmt::Display for RiskScore {
 /// Suggested fix attached to a finding.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Remediation {
-    /// Primitive to migrate to.
-    pub target: AlgorithmId,
+    /// What to migrate to, and in which form.
+    ///
+    /// Carries the hybridation when the reference requires one, so a report can
+    /// never say « migrate to ML-KEM-768 » where the applicable guide says that
+    /// ML-KEM alone does not satisfy it.
+    pub target: MigrationTarget,
     /// Command the user can run to apply or preview the change, when the
     /// migration is automatable.
     pub command: Option<String>,

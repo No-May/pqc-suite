@@ -124,10 +124,78 @@ pub enum AnssiStatus {
 /// Post-quantum primitive recommended in place of a vulnerable one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Replacement {
-    /// Identifier of the recommended primitive.
-    pub target: AlgorithmId,
-    /// Publication the replacement is standardised under.
+    /// What to migrate to, and in which form.
+    pub target: MigrationTarget,
+    /// Publication the post-quantum primitive is standardised under.
     pub standard: NistStandard,
+}
+
+/// Form a replacement must take.
+///
+/// Not every post-quantum mechanism stands on its own. ANSSI-PG-083 v3.00,
+/// section 2.2.2, states that ML-KEM « utilise sans hybridation et quel que soit
+/// le jeu de parametres utilise [...] ne respecte pas la regle RegleSecuAsym »,
+/// and section 2.2.3 says the same of ML-DSA. Naming one of them as a bare
+/// target would recommend a configuration the cited authority declares
+/// non-conformant.
+///
+/// SLH-DSA is the counter-example that makes the distinction necessary rather
+/// than cosmetic: its security rests on a hash function, so it satisfies both
+/// the classical and the post-quantum rule alone.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum MigrationTarget {
+    /// The named primitive replaces the observed one on its own.
+    Direct(AlgorithmId),
+    /// The post-quantum primitive must be combined with a classical one.
+    ///
+    /// The classical component is, by construction, broken by Shor. That is not
+    /// a contradiction: hybridation exists so that a weakness discovered in the
+    /// post-quantum mechanism does not leave the construction with nothing.
+    Hybrid {
+        /// Post-quantum component.
+        post_quantum: AlgorithmId,
+        /// Classical component it is combined with.
+        classical: AlgorithmId,
+    },
+}
+
+impl MigrationTarget {
+    /// The post-quantum primitive, whichever form the target takes.
+    #[must_use]
+    pub fn post_quantum(&self) -> &AlgorithmId {
+        match self {
+            Self::Direct(target) => target,
+            Self::Hybrid { post_quantum, .. } => post_quantum,
+        }
+    }
+
+    /// The classical companion, present only when hybridation is required.
+    #[must_use]
+    pub fn classical(&self) -> Option<&AlgorithmId> {
+        match self {
+            Self::Direct(_) => None,
+            Self::Hybrid { classical, .. } => Some(classical),
+        }
+    }
+
+    /// Whether this target requires hybridation.
+    #[must_use]
+    pub fn is_hybrid(&self) -> bool {
+        self.classical().is_some()
+    }
+}
+
+impl fmt::Display for MigrationTarget {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Direct(target) => write!(f, "{target}"),
+            Self::Hybrid {
+                post_quantum,
+                classical,
+            } => write!(f, "{post_quantum} hybridised with {classical}"),
+        }
+    }
 }
 
 /// One entry of the algorithm registry.
@@ -188,7 +256,7 @@ pub trait AlgorithmRegistry {
 
 #[cfg(test)]
 mod tests {
-    use super::{Algorithm, AlgorithmId, AnssiStatus, Primitive, QuantumRisk};
+    use super::{Algorithm, AlgorithmId, AnssiStatus, MigrationTarget, Primitive, QuantumRisk};
 
     fn sample(risk: QuantumRisk, status: AnssiStatus) -> Algorithm {
         Algorithm {
@@ -216,6 +284,27 @@ mod tests {
     fn deprecated_needs_migration_even_when_resistant() {
         let algorithm = sample(QuantumRisk::Resistant, AnssiStatus::Deprecated);
         assert!(algorithm.requires_migration());
+    }
+
+    #[test]
+    fn a_hybrid_target_names_both_components() {
+        let target = MigrationTarget::Hybrid {
+            post_quantum: AlgorithmId::new("ML-KEM-768"),
+            classical: AlgorithmId::new("ECDH"),
+        };
+        assert_eq!(target.post_quantum().as_str(), "ML-KEM-768");
+        assert_eq!(target.classical().map(AlgorithmId::as_str), Some("ECDH"));
+        assert!(target.is_hybrid());
+        assert_eq!(target.to_string(), "ML-KEM-768 hybridised with ECDH");
+    }
+
+    #[test]
+    fn a_direct_target_has_no_classical_component() {
+        let target = MigrationTarget::Direct(AlgorithmId::new("SHA3-256"));
+        assert_eq!(target.post_quantum().as_str(), "SHA3-256");
+        assert!(target.classical().is_none());
+        assert!(!target.is_hybrid());
+        assert_eq!(target.to_string(), "SHA3-256");
     }
 
     #[test]

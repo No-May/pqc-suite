@@ -808,3 +808,84 @@ on controle les deux extremites et dont le format est interne — du chiffrement
 repos avec une enveloppe versionnee. Meme la, il faut migrer les donnees deja
 stockees, ce qui est un plan de bascule et non un correctif de code. La
 conclusion tient.
+
+## ADR-015 — Une cible de migration est une composition, pas un identifiant
+
+### Contexte
+
+L'outil ecrivait « migrate to ML-KEM-768 » et « migrate to ML-DSA-65 ».
+`Replacement` ne portait qu'un `AlgorithmId`, donc il ne pouvait rien dire
+d'autre.
+
+ANSSI-PG-083 v3.00, lu le 28 aout, est explicite sur les deux :
+
+> Utilise sans hybridation et quel que soit le jeu de parametres utilise, le
+> mecanisme d'encapsulation de cles ML-KEM ne respecte pas la regle
+> RegleSecuAsym. (section 2.2.2)
+
+> Utilise sans hybridation et quel que soit le jeu de parametres utilise, le
+> mecanisme de signature numerique ML-DSA ne respecte pas la regle
+> RegleSecuAsym. (section 2.2.3)
+
+L'outil ne se contentait donc pas de proposer autre chose que ce que l'ANSSI
+recommande : il recommandait une configuration que la reference qu'il cite
+declare non conforme. Sur un outil de conformite ANSSI, c'est le pire mode de
+defaillance possible — il ne se trompe pas en silence, il se trompe avec
+autorite.
+
+### Decision
+
+`Replacement::target` devient un `MigrationTarget` a deux formes :
+
+- `Direct(id)` — le mecanisme remplace l'observe seul.
+- `Hybrid { post_quantum, classical }` — il doit etre compose avec un mecanisme
+  classique.
+
+Toute primitive asymetrique cassee par Shor pointe desormais vers une cible
+hybride. Un invariant le verifie, `every_broken_asymmetric_primitive_migrates_to_a_hybrid`,
+de sorte qu'une entree future ajoutee avec une cible nue fait echouer la suite.
+
+Le hachage garde une cible directe : la regle ne concerne que l'asymetrique.
+SHA-3-256 remplace SHA-1 seul.
+
+### Ce que la sortie donne, et pourquoi elle surprend
+
+Sur un constat ECDH, le rapport dit maintenant :
+
+    high: ECDH (score 70)
+      migrate to ML-KEM-768 hybridised with ECDH
+
+Le mecanisme signale reapparait dans sa propre remediation. Ce n'est pas une
+erreur, c'est le sens de l'hybridation : on ne retire pas ECDH, on lui adjoint
+ML-KEM. Le constat dit « ECDH seul ne suffit plus », la remediation dit avec quoi
+le composer. C'est vraisemblablement l'information la plus utile que l'outil
+produise, et elle etait impossible a exprimer avant ce changement.
+
+### Consequences sur le format JSON
+
+Le champ plat `target` disparait. La remediation porte `form`, `post_quantum` et
+`classical`. Un consommateur qui lisait `target` echoue desormais bruyamment, au
+lieu de lire la moitie post-quantique et de recommander une configuration non
+conforme. Pour un changement de cette nature, une rupture visible vaut mieux
+qu'une compatibilite trompeuse. Un test verifie qu'aucune cle `target` ne
+reapparait.
+
+### SLH-DSA, la raison pour laquelle la distinction n'est pas cosmetique
+
+Une entree a ete ajoutee a la table. PG-083 section 2.2.3 : SLH-DSA « peut donc
+etre utilise tel quel apres 2030 », sa securite reposant sur une fonction de
+hachage conforme, ce qui satisfait a la fois RegleSecuAsym et ReglePQSecuAsym.
+
+C'est la seule primitive post-quantique de la table conforme sans hybridation.
+Sans elle, `MigrationTarget` aurait pu se reduire a « toujours hybride » et le
+type n'aurait rien apporte. Ses signatures sont en revanche nettement plus
+volumineuses que celles de ML-DSA : c'est un choix de conception, pas un
+remplacement transparent.
+
+### Limite connue
+
+L'outil ne propose pas SLH-DSA comme alternative a l'hybridation de signature :
+`Remediation` ne porte qu'une cible. PG-083 recommande par ailleurs, en cas
+d'hybridation de signatures, que les deux mecanismes disposent d'une preuve de
+securite dans le meme modele d'adversaire — une contrainte que l'outil ne sait
+pas encore exprimer non plus. Les deux sont dans la liste d'avant-publication.
