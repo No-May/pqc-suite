@@ -710,3 +710,101 @@ Un invariant a ete ajoute au passage : `every_reference_names_a_dated_edition`
 refuse une citation sans millesime. C'est exactement ainsi que « ANSSI, RGS
 annexe B1 » avait pu designer pendant des mois un document de 2014 sans que rien
 ne le signale. Le test a ete verifie par sonde, en retirant la date de FIPS 202.
+
+## ADR-014 — `pqc-migrate` planifie une migration, il ne la fait pas
+
+### Contexte
+
+Le cahier des charges decrit `pqc-migrate` comme un « assistant de migration
+code-by-code » : transformation d'AST via Tree-sitter avec preservation du
+formatage, « migration automatique entre librairies crypto », et un mode dry-run
+produisant un diff Git.
+
+Aucune ligne n'en a encore ete ecrite. C'est le bon moment pour constater que ce
+perimetre ne peut pas etre tenu honnetement.
+
+### Pourquoi la reecriture automatique n'est pas realisable
+
+Un codemod fonctionne quand deux conditions tiennent : la transformation
+preserve la semantique, et elle est locale au fichier. `go fix`, les editions
+Rust, un renommage d'API remplissent les deux. La migration post-quantique n'en
+remplit aucune.
+
+**Ce n'est pas un changement de code, c'est un changement de protocole.**
+Remplacer RSA en transport de cle par ML-KEM change le format sur le fil. Les
+deux extremites doivent changer ensemble. Un outil qui reecrit un cote produit un
+systeme qui compile et n'interopere plus — une panne en production, pas une
+erreur de compilation.
+
+**Ce n'est pas une substitution d'appel.** RSA-OAEP expose `encrypt(donnees)`.
+ML-KEM expose une encapsulation qui rend un couple (chiffre, secret partage),
+apres quoi un DEM — AES-GCM — chiffre reellement les donnees. On passe d'un appel
+a une construction KEM-DEM. Et puisque l'ANSSI recommande l'hybridation
+(PG-083 v3.00, section 2.2.2), la cible n'est pas ML-KEM mais ML-KEM compose avec
+un mecanisme classique : un cran de restructuration de plus.
+
+**Les tailles changent d'un ordre de grandeur, et le fichier reecrit ne dit pas
+ou cela casse.** Cle d'encapsulation ML-KEM-768 : 1184 octets, chiffre 1088
+octets (FIPS 203, table 3), contre 256 octets pour un module RSA-2048. Signature
+ML-DSA-65 : 3309 octets (FIPS 204, table 2), contre 64 octets pour une signature
+ECDSA P-256 brute. Une colonne de base de donnees dimensionnee, un tampon fixe,
+un code QR, une carte a puce, une hypothese sur la taille d'un enregistrement :
+tout cela casse, et rien de tout cela n'est visible dans l'AST.
+
+**Le reste ne vit pas dans le code.** Chaine de certification, support HSM,
+formats de stockage de cles, procedures de rotation et de restauration,
+disponibilite d'implementations de qualite production dans l'ecosysteme vise.
+
+### Decision
+
+`pqc-migrate` produit un **plan de migration** et une **analyse d'impact**. Il ne
+reecrit pas le code, sauf pour un sous-ensemble etroit, explicitement enumere,
+active a la demande.
+
+Trois sorties :
+
+1. **Plan.** Pour chaque constat : la cible, la forme recommandee (hybridation le
+   cas echeant), ce qui doit changer aux deux extremites, les contraintes
+   declenchees — taille, format persiste, interoperabilite — et l'ordre des
+   operations.
+2. **Impact.** Le graphe des usages : quels sites d'appel partagent une cle,
+   quels certificats la portent, ce qu'un changement entraine ailleurs.
+3. **Reecritures locales.** Uniquement les transformations qui preservent la
+   semantique et ne traversent aucune frontiere : un condensat non
+   interoperable — cle de cache, empreinte de fichier, deduplication — passant de
+   SHA-1 a SHA-256. Diff en dry-run, jamais applique sans confirmation.
+
+Tout le reste est **refuse avec un motif**. Le refus motive est une
+fonctionnalite, pas une lacune : il indique ou est le travail reel.
+
+### Consequences
+
+Le plan n'a d'interet que si les regles de conformite existent : les seuils dates
+de PG-083 (module RSA d'au moins 3072 bits a partir de 2031, securite
+post-quantique visee au-dela du 1er janvier 2030) sont precisement ce qu'un plan
+doit ordonner. `pqc-migrate` depend donc du moteur de conformite, pas l'inverse.
+
+`Remediation` devra pouvoir exprimer une hybridation. Aujourd'hui elle ne porte
+qu'une cible unique, ce qui suffit a dire « ML-KEM-768 » et pas a dire « ML-KEM-768
+compose avec ECDH ».
+
+La description publique du projet doit cesser de promettre une migration
+automatique. C'est corrige dans `README.md` en meme temps que cet ADR.
+
+### Alternatives ecartees
+
+**Le reecriveur d'AST tel que specifie.** Ecarte pour les raisons ci-dessus. Ce
+n'est pas une question de difficulte d'implementation : l'information necessaire
+n'est pas dans le code source.
+
+**Abandonner la crate.** Ecarte aussi. La valeur de planification est reelle et
+c'est meme la partie que personne ne fait : les outils existants s'arretent a
+l'inventaire.
+
+### Reserve honnete
+
+Il existe un cas ou une migration automatisee se concoit : un systeme ferme dont
+on controle les deux extremites et dont le format est interne — du chiffrement au
+repos avec une enveloppe versionnee. Meme la, il faut migrer les donnees deja
+stockees, ce qui est un plan de bascule et non un correctif de code. La
+conclusion tient.

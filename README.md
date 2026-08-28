@@ -14,7 +14,7 @@ de commande utilisable.
 |---|---|---|
 | `pqc-core` | modele de findings, traits de detection, codes d'erreur | interfaces |
 | `pqc-scan` | inventaire cryptographique (sources, certificats, dependances) | sources Python/JS/TS, certificats |
-| `pqc-migrate` | assistance a la migration RSA/ECDSA vers ML-KEM/ML-DSA | a venir |
+| `pqc-migrate` | plan de migration et analyse d'impact (ADR-014) | a venir |
 | `pqc-compliance` | rapports ANSSI, DORA article 25, NIS2 | a venir |
 | `pqc-rules` | table des algorithmes, compilee (ADR-009) | registre |
 
