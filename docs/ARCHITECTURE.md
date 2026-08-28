@@ -229,8 +229,10 @@ d'une base de code et noierait les constats qui comptent.
 Remplacer SHA-256 par SHA-3-256 reste un choix d'hygiene defendable ; ce n'est
 pas une exigence post-quantique, et l'outil ne doit pas le presenter comme telle.
 AES-128 est traite differemment : 64 bits de securite residuelle face a Grover
-sortent effectivement des recommandations, d'ou deux lignes distinctes pour AES
-la ou les autres primitives sont sans parametre.
+le placent sous la recommandation post-quantique de l'ANSSI, d'ou deux lignes
+distinctes pour AES la ou les autres primitives sont sans parametre. Voir la
+note de verification ci-dessous pour ce que cette recommandation dit
+exactement — le statut retenu n'est pas `Deprecated`.
 
 ---
 
@@ -664,3 +666,47 @@ dans un repertoire nomme `mytarget/`, et seul `target/` est ignore.
 Portee de l'incident, pour memoire : nulle cote CI. Le job `secret-scan` analyse
 l'historique Git et le hook `pre-commit` analyse l'index ; ni l'un ni l'autre ne
 voit `target/`. Seul le scan de l'arbre de travail etait touche.
+
+### Note : verification des references de la table
+
+Les references de `pqc-rules` avaient ete ecrites de memoire et n'avaient jamais
+ete confrontees aux documents. Sur un outil de conformite, une reference fausse
+est pire qu'une reference absente : elle prete a un verdict une autorite
+empruntee. Passe de verification mene le 28 aout 2026 contre les sources
+primaires. Quatre erreurs, dont deux portaient sur le fond et pas seulement sur
+la citation.
+
+**« ANSSI, RGS annexe B1 » designait le mauvais document.** Le RGS v2.0 annexe B1
+existe, mais c'est un texte de fevrier 2014, anterieur au post-quantique, qui ne
+dit rien du sujet. Le document reellement applicable est ANSSI-PG-083,
+« Regles et recommandations concernant le choix et le dimensionnement des
+mecanismes cryptographiques », version 3.00 du 20 mars 2026.
+
+**AES-128 n'est pas deprecie par l'ANSSI.** La table le classait `Deprecated`.
+PG-083 section 2.1.1 fixe le minimum a 128 bits par RegleTailleCleSym, qu'AES-128
+respecte. Ce qu'il ne respecte pas est RecoPQTailleCleSym : « lorsqu'une securite
+post-quantique est visee, il est recommande d'employer des cles symetriques d'au
+moins 192 bits ». Le statut est corrige en `Compliant`, la migration restant
+portee par `QuantumRisk::Weakened`. Consequence secondaire : AES-192 satisfait
+deja la recommandation, alors que la table ne propose que AES-256 comme cible.
+L'outil est donc plus strict que la source qu'il cite, ce qui est un choix
+defendable mais devait etre ecrit plutot que tu.
+
+**La source citee pour DSA ne parlait pas de DSA.** PG-083 ne traite pas la DSA
+classique, seulement ECDSA et ECKCDSA. Le statut `Forbidden` s'appuie desormais
+sur FIPS 186-5 section 4 : « This standard no longer approves the DSA for digital
+signature generation ». Une reference americaine pour une regle americaine, plutot
+qu'une autorite francaise invoquee a tort.
+
+**NIST IR 8547 est un brouillon.** Cite comme s'il etait final, il n'est publie
+qu'en Initial Public Draft, novembre 2024, et le passage sur les fonctions de
+hachage est en section 4.1.3 et non 3. Le suffixe `ipd` figure maintenant dans la
+citation. A re-verifier avant publication : un brouillon peut etre remplace.
+
+Les sections d'ANSSI-PG-083 et de NIST IR 8547 ont ete lues dans les PDF
+eux-memes, pas deduites d'un resume.
+
+Un invariant a ete ajoute au passage : `every_reference_names_a_dated_edition`
+refuse une citation sans millesime. C'est exactement ainsi que « ANSSI, RGS
+annexe B1 » avait pu designer pendant des mois un document de 2014 sans que rien
+ne le signale. Le test a ete verifie par sonde, en retirant la date de FIPS 202.

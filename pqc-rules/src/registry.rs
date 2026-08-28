@@ -286,4 +286,24 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn every_reference_names_a_dated_edition() {
+        // Une citation sans millesime vieillit sans qu'on s'en apercoive :
+        // « ANSSI, RGS annexe B1 » a designe pendant des mois un document de
+        // 2014 qui ne traitait pas le sujet. Une edition datee se verifie.
+        let registry = StaticRegistry::new();
+        for algorithm in registry.algorithms() {
+            let reference = registry.reference(&algorithm.id).unwrap_or_default();
+            let has_year = reference.as_bytes().windows(4).any(|window| {
+                window.iter().all(u8::is_ascii_digit)
+                    && (window.starts_with(b"19") || window.starts_with(b"20"))
+            });
+            assert!(
+                has_year,
+                "{} cites a reference without an edition date: {reference}",
+                algorithm.id
+            );
+        }
+    }
 }

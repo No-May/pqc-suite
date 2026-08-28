@@ -58,7 +58,7 @@ pub(crate) const ENTRIES: &[Entry] = &[
         risk: QuantumRisk::Broken,
         status: AnssiStatus::Deprecated,
         replacement: Some(("ML-KEM-768", NistStandard::Fips203)),
-        reference: "ANSSI, avis sur la migration post-quantique",
+        reference: "ANSSI-PG-083 v3.00 (2026-03-20), section 2.2.1.1",
     },
     Entry {
         id: "RSA-SIGNATURE",
@@ -79,7 +79,7 @@ pub(crate) const ENTRIES: &[Entry] = &[
         risk: QuantumRisk::Broken,
         status: AnssiStatus::Deprecated,
         replacement: Some(("ML-DSA-65", NistStandard::Fips204)),
-        reference: "ANSSI, avis sur la migration post-quantique",
+        reference: "ANSSI-PG-083 v3.00 (2026-03-20), sections 2.2.1.1 et 2.2.3",
     },
     Entry {
         id: "ECDSA",
@@ -96,7 +96,7 @@ pub(crate) const ENTRIES: &[Entry] = &[
         risk: QuantumRisk::Broken,
         status: AnssiStatus::Deprecated,
         replacement: Some(("ML-DSA-65", NistStandard::Fips204)),
-        reference: "ANSSI, avis sur la migration post-quantique",
+        reference: "ANSSI-PG-083 v3.00 (2026-03-20), sections 2.2.1.2 et 2.2.3",
     },
     Entry {
         id: "ECDH",
@@ -119,7 +119,7 @@ pub(crate) const ENTRIES: &[Entry] = &[
         risk: QuantumRisk::Broken,
         status: AnssiStatus::Deprecated,
         replacement: Some(("ML-KEM-768", NistStandard::Fips203)),
-        reference: "ANSSI, avis sur la migration post-quantique",
+        reference: "ANSSI-PG-083 v3.00 (2026-03-20), sections 2.2.1.2 et 2.2.4",
     },
     Entry {
         id: "DSA",
@@ -133,11 +133,18 @@ pub(crate) const ENTRIES: &[Entry] = &[
         ],
         primitive: Primitive::Signature,
         risk: QuantumRisk::Broken,
-        // Plus severe que RSA et ECDSA : la DSA classique est deja hors des
-        // recommandations ANSSI pour des raisons anterieures au quantique.
+        // Plus severe que RSA et ECDSA, et pour une raison anterieure au
+        // quantique : FIPS 186-5 section 4 retire la generation de signature
+        // DSA — « This standard no longer approves the DSA for digital
+        // signature generation ». Seule la verification de signatures
+        // anterieures reste permise.
+        //
+        // La reference est le NIST et non l'ANSSI : ANSSI-PG-083 v3.00 ne
+        // traite pas la DSA classique, seulement ECDSA et ECKCDSA. Citer
+        // l'ANSSI ici aurait ete une autorite empruntee.
         status: AnssiStatus::Forbidden,
         replacement: Some(("ML-DSA-65", NistStandard::Fips204)),
-        reference: "ANSSI, RGS annexe B1",
+        reference: "FIPS 186-5 (2023-02-03), section 4",
     },
     Entry {
         id: "DH",
@@ -152,7 +159,7 @@ pub(crate) const ENTRIES: &[Entry] = &[
         risk: QuantumRisk::Broken,
         status: AnssiStatus::Deprecated,
         replacement: Some(("ML-KEM-768", NistStandard::Fips203)),
-        reference: "ANSSI, avis sur la migration post-quantique",
+        reference: "ANSSI-PG-083 v3.00 (2026-03-20), section 2.2.1.2",
     },
     // --- Hachage ----------------------------------------------------------
     Entry {
@@ -165,7 +172,7 @@ pub(crate) const ENTRIES: &[Entry] = &[
         risk: QuantumRisk::Weakened,
         status: AnssiStatus::Forbidden,
         replacement: Some(("SHA3-256", NistStandard::Fips202)),
-        reference: "ANSSI, RGS annexe B1, section 2.2",
+        reference: "ANSSI-PG-083 v3.00 (2026-03-20), section 2.1.4",
     },
     Entry {
         id: "SHA-256",
@@ -173,12 +180,16 @@ pub(crate) const ENTRIES: &[Entry] = &[
         primitive: Primitive::Hash,
         // Grover ramene la resistance a la preimage de 2^256 a 2^128, hors de
         // portee. La resistance aux collisions n'est pas affectee dans un
-        // modele realiste. SHA-256 reste retenu par le NIST et l'ANSSI apres
-        // migration : le signaler noierait les constats qui comptent.
+        // modele realiste. NIST IR 8547 : « NIST does not expect to need to
+        // transition away from these standards as part of the PQC migration ».
+        // Le signaler noierait les constats qui comptent.
+        //
+        // La reference est un Initial Public Draft, pas un document final. Le
+        // suffixe ipd est dans la citation pour que le lecteur le sache.
         risk: QuantumRisk::Resistant,
         status: AnssiStatus::Compliant,
         replacement: None,
-        reference: "NIST IR 8547, section 3",
+        reference: "NIST IR 8547 ipd (2024-11), section 4.1.3",
     },
     // SHA-384 et SHA-512 sont ici parce qu'un scanner de certificats les
     // rencontre constamment : ce sont les condensats des suites de signature
@@ -191,7 +202,7 @@ pub(crate) const ENTRIES: &[Entry] = &[
         risk: QuantumRisk::Resistant,
         status: AnssiStatus::Compliant,
         replacement: None,
-        reference: "NIST IR 8547, section 3",
+        reference: "NIST IR 8547 ipd (2024-11), section 4.1.3",
     },
     Entry {
         id: "SHA-512",
@@ -200,7 +211,7 @@ pub(crate) const ENTRIES: &[Entry] = &[
         risk: QuantumRisk::Resistant,
         status: AnssiStatus::Compliant,
         replacement: None,
-        reference: "NIST IR 8547, section 3",
+        reference: "NIST IR 8547 ipd (2024-11), section 4.1.3",
     },
     // --- Symetrique -------------------------------------------------------
     Entry {
@@ -211,9 +222,21 @@ pub(crate) const ENTRIES: &[Entry] = &[
         // cas ou la taille de parametre change le verdict, d'ou deux lignes
         // distinctes pour AES.
         risk: QuantumRisk::Weakened,
-        status: AnssiStatus::Deprecated,
+        // `Compliant` et non `Deprecated`. L'ANSSI ne deprecie pas AES-128 :
+        // RegleTailleCleSym fixe le minimum a 128 bits, qu'il respecte. C'est
+        // RecoPQTailleCleSym qu'il ne respecte pas — « lorsqu'une securite
+        // post-quantique est visee, il est recommande d'employer des cles
+        // symetriques d'au moins 192 bits ».
+        //
+        // La migration est donc portee par `QuantumRisk::Weakened`, pas par le
+        // statut. Ecrire `Deprecated` aurait prete a l'ANSSI une position
+        // qu'elle ne tient pas.
+        status: AnssiStatus::Compliant,
+        // AES-192 satisfait deja RecoPQTailleCleSym. La table ne porte que
+        // AES-256 comme cible, donc la recommandation emise ici est plus
+        // stricte que la source citee : c'est un choix, pas une lecture.
         replacement: Some(("AES-256-GCM", NistStandard::Fips197)),
-        reference: "ANSSI, RGS annexe B1, section 2.1",
+        reference: "ANSSI-PG-083 v3.00 (2026-03-20), section 2.1.1",
     },
     Entry {
         id: "AES-256-GCM",
@@ -222,7 +245,7 @@ pub(crate) const ENTRIES: &[Entry] = &[
         risk: QuantumRisk::Resistant,
         status: AnssiStatus::Compliant,
         replacement: None,
-        reference: "FIPS 197",
+        reference: "FIPS 197 (2023-05)",
     },
     // --- Cibles post-quantiques -------------------------------------------
     Entry {
@@ -232,7 +255,7 @@ pub(crate) const ENTRIES: &[Entry] = &[
         risk: QuantumRisk::Resistant,
         status: AnssiStatus::Recommended,
         replacement: None,
-        reference: "FIPS 203",
+        reference: "FIPS 203 (2024-08-13)",
     },
     Entry {
         id: "ML-DSA-65",
@@ -241,7 +264,7 @@ pub(crate) const ENTRIES: &[Entry] = &[
         risk: QuantumRisk::Resistant,
         status: AnssiStatus::Recommended,
         replacement: None,
-        reference: "FIPS 204",
+        reference: "FIPS 204 (2024-08-13)",
     },
     Entry {
         id: "SHA3-256",
@@ -250,6 +273,6 @@ pub(crate) const ENTRIES: &[Entry] = &[
         risk: QuantumRisk::Resistant,
         status: AnssiStatus::Recommended,
         replacement: None,
-        reference: "FIPS 202",
+        reference: "FIPS 202 (2015-08-05)",
     },
 ];
