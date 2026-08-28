@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Refuse tout push dont la reference distante est main.
+# Refuse tout push dont la reference distante est main, puis scanne les commits
+# qui partent.
 #
-# La ruleset GitHub "protect-main" fait deja ce controle cote serveur ; ce hook
-# evite l'aller-retour reseau et le message d'erreur peu lisible de git.
+# La ruleset GitHub "protect-main" fait deja le premier controle cote serveur ;
+# ce hook evite l'aller-retour reseau et le message d'erreur peu lisible de git.
 
 set -euo pipefail
 
@@ -18,11 +19,27 @@ done
 
 # Scan de l'historique des commits pousses, pas seulement de l'index : un secret
 # introduit puis retire dans un commit ulterieur reste present dans les objets.
-if command -v gitleaks >/dev/null 2>&1 && git rev-parse --abbrev-ref '@{u}' >/dev/null 2>&1; then
-    if ! gitleaks detect --no-banner --redact --log-opts="@{u}..HEAD"; then
-        echo "pre-push: gitleaks a detecte un secret dans les commits a pousser." >&2
-        exit 1
-    fi
+if ! command -v gitleaks >/dev/null 2>&1; then
+    echo "pre-push: gitleaks absent du PATH, les commits ne sont pas verifies." >&2
+    echo "  Installation: https://github.com/gitleaks/gitleaks/releases" >&2
+    exit 1
+fi
+
+if git rev-parse --verify --quiet '@{u}' >/dev/null; then
+    range="@{u}..HEAD"
+elif git rev-parse --verify --quiet 'origin/main' >/dev/null; then
+    # Premiere poussee d'une branche : elle n'a pas encore d'amont. C'est
+    # exactement le cas ou tous les commits sont nouveaux, donc celui ou sauter
+    # le scan coute le plus cher. On se rabat sur la divergence avec main.
+    range="origin/main..HEAD"
+else
+    range="HEAD"
+fi
+
+if ! gitleaks detect --no-banner --redact --log-opts="$range"; then
+    echo "pre-push: gitleaks a detecte un secret dans les commits a pousser." >&2
+    echo "  Plage analysee: ${range}" >&2
+    exit 1
 fi
 
 exit 0

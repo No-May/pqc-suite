@@ -10,9 +10,23 @@ Trois proprietes sont verifiees a chaque niveau de la chaine :
 
 | Propriete | Compilation | Dependances | Execution |
 |---|---|---|---|
-| Zero reseau | feature `network` desactivee par defaut | `deny.toml`, section `[bans]` | `scripts/verify-offline.sh` (strace) |
+| Zero reseau | `network` seule refuse de compiler | `deny.toml`, section `[bans]` | `scripts/verify-offline.sh` (strace) |
 | Zero secret | regles `.semgrep/pqc.yaml` | — | — |
 | Zero ecriture disque non demandee | regle `pqc-no-file-logging` | — | logs en memoire, sortie stderr |
+
+### Ce que la colonne « Compilation » garantit exactement
+
+Les trois crates declarent une feature `network`, activee par personne, et une
+feature `allow-network`. Activer `network` seule produit une erreur de
+compilation ; activer les deux compile. La garde ne rend donc rien impossible :
+elle oblige a ecrire l'intention dans un diff que quelqu'un relit.
+
+La protection reelle est ailleurs : `deny.toml` interdit `reqwest`, `hyper`,
+`ureq`, `curl` et les autres, et le job `no-network` de la CI trace un scan
+complet avec `strace` pour verifier qu'aucun `socket(AF_INET)` n'est ouvert.
+La CI verifie aussi que `cargo check --features network` echoue bien : une
+affirmation de ce genre qui n'est pas testee finit par devenir fausse sans que
+personne le remarque.
 
 ## Signalement d'une vulnerabilite
 

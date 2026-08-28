@@ -20,3 +20,6 @@ default = []
 # Keeping the flag here means `--all-features` in CI compiles the same thing,
 # and that anyone adding a network path has to touch this line first.
 network = []
+# Contrepartie explicite : `network` seul refuse de compiler. Activer les deux
+# est un acte volontaire et relisible dans un diff. Voir docs/SECURITY.md.
+allow-network = []

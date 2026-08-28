@@ -53,3 +53,12 @@ use lexopt as _;
 use serde_json as _;
 
 pub use source::SourceDetector;
+
+// docs/SECURITY.md engage le projet sur l'absence de code reseau. La feature
+// `network` existe pour rendre cette limite visible dans le manifeste ; seule,
+// elle refuse de compiler. L'activer suppose d'activer aussi `allow-network`,
+// ce qui laisse une trace dans le diff. `cargo deny` interdit par ailleurs
+// toute crate HTTP, donc la garde est une declaration d'intention, pas la seule
+// protection.
+#[cfg(all(feature = "network", not(feature = "allow-network")))]
+compile_error!("the `network` feature is off by design; enabling it also requires `allow-network`");

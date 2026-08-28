@@ -483,3 +483,51 @@ ne tient pas. La regle vaut pour tous les jobs de ce depot.
 
 Le job trace aussi un scan complet, pas seulement `--help` : c'est le chemin ou
 une dependance ouvrirait une socket si elle devait le faire.
+
+### Note : revue des gardes « rien a faire »
+
+La lecon du job `no-network` a ete appliquee au reste de la chaine de controle.
+Quatre autres endroits se declaraient satisfaits sans avoir rien verifie.
+
+`scripts/security-scan.sh` sautait silencieusement tout outil absent du PATH.
+Sur un poste sans semgrep ni trufflehog — la configuration reelle du poste de
+developpement — il affichait « aucun probleme detecte » apres avoir execute deux
+controles sur cinq. Un outil absent est desormais un echec, et le script liste
+ce qui n'a pas tourne.
+
+Le hook `pre-push` sautait le scan gitleaks quand la branche n'avait pas
+d'amont, c'est-a-dire a sa premiere poussee — le moment ou tous les commits sont
+nouveaux, donc celui ou le scan compte le plus. Il se rabat maintenant sur
+`origin/main..HEAD`. Un gitleaks absent du PATH y est aussi un echec et non un
+saut.
+
+Le job `static-analysis` lancait `semgrep --error --config .semgrep/` sans
+verifier que le dossier contienne une regle. Un dossier vide ou un fichier
+tronque aurait donne un scan vert. Le job compte maintenant les identifiants de
+regle avant de lancer le scan.
+
+Le controle evident aurait ete `semgrep --validate`, ecarte apres essai : cette
+commande interroge `semgrep.dev/c/p/semgrep-rule-lints`. Elle aurait introduit
+un appel reseau dans la CI d'un projet dont l'argument central est de ne pas en
+faire, et aurait echoue sur un runner air-gap. Meme motif que le rejet de
+`--config=auto`.
+
+### Note : la feature `network` n'appliquait rien
+
+`docs/SECURITY.md` affirmait que la feature `network` etait « desactivee par
+defaut » et qu'elle constituait la garantie « zero reseau » au niveau
+compilation. Les trois `Cargo.toml` declaraient bien `network = []`, mais aucun
+`#[cfg(feature = "network")]` n'existait dans le code : la feature ne changeait
+rien, ni activee ni desactivee. La documentation decrivait une protection
+absente.
+
+Deux issues possibles : retirer l'affirmation, ou l'implementer. La seconde
+coute huit lignes, alors la voici. `network` seule declenche un `compile_error!`
+dans chaque crate ; une feature `allow-network` la libere. La garde ne rend rien
+impossible — elle oblige a ecrire l'intention dans un diff relisible. La
+protection reelle reste `deny.toml` et `strace`.
+
+`--all-features` active les deux, donc la CI reste verte, et un nouveau job
+verifie que `cargo check --features network` echoue bien. Une affirmation non
+testee devient fausse tot ou tard sans que personne le remarque : c'est
+exactement ce qui venait de se produire.

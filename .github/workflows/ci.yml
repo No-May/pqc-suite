@@ -75,6 +75,15 @@ jobs:
             echo "aucun binaire verifie : le job n'a rien prouve" >&2
             exit 1
           fi
+      - name: Le drapeau network doit refuser de compiler seul
+        run: |
+          # docs/SECURITY.md affirme que la feature `network` ne compile pas sans
+          # `allow-network`. Une affirmation de ce genre doit etre verifiee, sinon
+          # elle se contente d'exister dans la documentation.
+          if cargo check -p pqc-scan --features network >/dev/null 2>&1; then
+            echo "la feature network a compile sans allow-network" >&2
+            exit 1
+          fi
       - name: Verifier l'absence d'appels reseau sur un scan reel
         run: |
           # --help ne parcourt aucun fichier. Un scan complet est le chemin ou

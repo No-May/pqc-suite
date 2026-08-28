@@ -4,6 +4,10 @@
 # Remplace les fonctions de GitHub Advanced Security (CodeQL, secret scanning)
 # indisponibles sur un compte Free en repo prive.
 #
+# Un outil absent est un echec, pas un controle en moins. Le script ne peut pas
+# annoncer "aucun probleme detecte" alors qu'une partie des controles n'a pas
+# tourne : ce serait affirmer une couverture qu'il n'a pas.
+#
 # Usage: scripts/security-scan.sh [--full]
 #   --full  ajoute le scan de tout l'historique Git (trufflehog), lent.
 
@@ -16,6 +20,8 @@ full=0
 [ "${1:-}" = "--full" ] && full=1
 
 status=0
+skipped=()
+
 run() {
     local label="$1"; shift
     echo
@@ -26,36 +32,50 @@ run() {
     fi
 }
 
-if command -v gitleaks >/dev/null 2>&1; then
+# Renvoie 0 si l'outil est disponible, sinon l'enregistre comme non execute.
+available() {
+    if command -v "$1" >/dev/null 2>&1; then
+        return 0
+    fi
+    skipped+=("$1 — $2")
+    return 1
+}
+
+if available gitleaks "https://github.com/gitleaks/gitleaks/releases"; then
     run "gitleaks (arbre de travail)" gitleaks detect --no-git --redact --no-banner --source .
     run "gitleaks (historique)"       gitleaks detect --redact --no-banner --source .
-else
-    echo "gitleaks absent, controle des secrets ignore"
-    status=1
 fi
 
-if [ "$full" -eq 1 ] && command -v trufflehog >/dev/null 2>&1; then
-    run "trufflehog (historique complet)" trufflehog git "file://${repo_root}" --only-verified --fail
+if [ "$full" -eq 1 ]; then
+    if available trufflehog "https://github.com/trufflesecurity/trufflehog/releases"; then
+        run "trufflehog (historique complet)" trufflehog git "file://${repo_root}" --only-verified --fail
+    fi
 fi
 
-if command -v cargo-audit >/dev/null 2>&1; then
+if available cargo-audit "cargo install cargo-audit --locked"; then
     run "cargo audit" cargo audit --deny warnings
 fi
 
-if command -v cargo-deny >/dev/null 2>&1; then
+if available cargo-deny "cargo install cargo-deny --locked"; then
     run "cargo deny" cargo deny check
 fi
 
-if command -v semgrep >/dev/null 2>&1; then
+if available semgrep "pipx install semgrep"; then
     # --config=auto telecharge des regles : interdit ici, le projet doit rester
-    # utilisable hors ligne. Les regles embarquees "r/rust" suffisent en local.
+    # utilisable hors ligne.
     run "semgrep" semgrep --error --quiet --config .semgrep/
 fi
 
 echo
+if [ "${#skipped[@]}" -ne 0 ]; then
+    echo "controles non executes, outil absent du PATH :"
+    printf '  %s\n' "${skipped[@]}"
+    status=1
+fi
+
 if [ "$status" -eq 0 ]; then
-    echo "resultat: aucun probleme detecte"
+    echo "resultat: tous les controles ont tourne, aucun probleme detecte"
 else
-    echo "resultat: au moins un controle a echoue"
+    echo "resultat: au moins un controle a echoue ou n'a pas tourne"
 fi
 exit "$status"

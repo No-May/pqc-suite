@@ -33,6 +33,21 @@ jobs:
       image: semgrep/semgrep
     steps:
       - uses: actions/checkout@v7
+      # Un scan sans regle sort en code 0. Verifier que le dossier en contient
+      # est ce qui distingue "rien a signaler" de "rien n'a ete cherche".
+      - name: Verifier que des regles existent
+        run: |
+          # `semgrep --validate` interroge semgrep.dev (endpoint
+          # /c/p/semgrep-rule-lints) : exclu ici pour la meme raison que
+          # `--config=auto`. On compte les identifiants de regle, ce qui detecte
+          # un dossier vide comme un fichier tronque, et ne sort pas de la
+          # machine.
+          rules=$(grep -rhoE '^[[:space:]]*-[[:space:]]*id:' .semgrep/ | wc -l)
+          echo "regles chargees: ${rules}"
+          if [ "$rules" -eq 0 ]; then
+            echo "aucune regle dans .semgrep/ : un scan vert ne prouverait rien" >&2
+            exit 1
+          fi
       # Regles locales uniquement : `--config=auto` interroge semgrep.dev et
       # remonterait des metadonnees du repo.
       - run: semgrep --error --config .semgrep/
