@@ -16,6 +16,7 @@
 mod cli;
 mod json;
 mod report;
+mod sarif;
 
 use cli::{Format, Options, Outcome};
 use pqc_core::compliance::{Assessment, ComplianceRuleSet};
@@ -26,6 +27,7 @@ use pqc_core::report::{ReportGenerator, ReportInput};
 use pqc_rules::StaticProfile;
 use pqc_scan::{CertificateDetector, SourceDetector};
 use report::{JsonReport, TextReport};
+use sarif::SarifReport;
 use std::io::Write as _;
 use std::process::ExitCode;
 
@@ -110,6 +112,11 @@ fn run(options: &Options) -> Result<ExitCode, CoreError> {
         Format::Text => TextReport.render(&input)?,
         Format::Json => {
             let mut document = JsonReport.render(&input)?;
+            document.push('\n');
+            document
+        }
+        Format::Sarif => {
+            let mut document = SarifReport.render(&input)?;
             document.push('\n');
             document
         }

@@ -190,7 +190,11 @@ impl ReportGenerator for TextReport {
                 let _ = writeln!(out, "  {evidence}");
             }
             if let Some(remediation) = &finding.remediation {
-                let _ = writeln!(out, "  migrate to {}", remediation.target);
+                let _ = writeln!(
+                    out,
+                    "  {}",
+                    remediation.target.instruction(&finding.algorithm)
+                );
                 if let Some(caveat) = &remediation.caveat {
                     let _ = writeln!(out, "  caveat: {caveat}");
                 }

@@ -20,7 +20,8 @@ USAGE:
     pqc-scan [OPTIONS] <PATH>
 
 OPTIONS:
-    -f, --format <text|json>      Output format (default: text)
+    -f, --format <text|json|sarif>
+                                  Output format (default: text)
     -x, --exclude <PATH>          Exclude a path, repeatable
         --anonymize               Drop source excerpts and replace file names
         --profile <NAME>          anssi-2026, nist-fips-203, or custom:<id>
@@ -92,6 +93,8 @@ pub(crate) struct Options {
 pub(crate) enum Format {
     Text,
     Json,
+    /// SARIF 2.1.0, ingested by code hosting platforms and IDEs.
+    Sarif,
 }
 
 /// What `parse` decided.
@@ -206,8 +209,9 @@ fn parse_format(value: &str) -> Result<Format, UsageError> {
     match value {
         "text" => Ok(Format::Text),
         "json" => Ok(Format::Json),
+        "sarif" => Ok(Format::Sarif),
         other => Err(UsageError(format!(
-            "unknown format: {other}. Expected text or json."
+            "unknown format: {other}. Expected text, json or sarif."
         ))),
     }
 }

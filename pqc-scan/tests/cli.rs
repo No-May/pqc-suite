@@ -51,6 +51,103 @@ fn scan_json(extra: &[&str]) -> Value {
     serde_json::from_str(&stdout(&output)).expect("output should be valid JSON")
 }
 
+fn scan_sarif(extra: &[&str]) -> Value {
+    let root = fixtures();
+    let root = root.to_str().expect("fixture path should be UTF-8");
+    let mut arguments = vec!["--format", "sarif", root];
+    arguments.extend_from_slice(extra);
+    let output = run(&arguments);
+    serde_json::from_str(&stdout(&output)).expect("output should be valid JSON")
+}
+
+#[test]
+fn the_sarif_output_is_ingestable() {
+    // What a platform checks first: the envelope, one run, and a ruleId on
+    // every result that matches a declared rule. A SARIF file that fails any of
+    // these is rejected wholesale, and the operator sees no annotations at all
+    // rather than a partial report.
+    let document = scan_sarif(&[]);
+    assert_eq!(document["version"], "2.1.0");
+
+    let runs = document["runs"].as_array().expect("an array of runs");
+    assert_eq!(runs.len(), 1);
+    let run = &runs[0];
+    assert_eq!(run["tool"]["driver"]["name"], "pqc-scan");
+
+    let declared: Vec<&str> = run["tool"]["driver"]["rules"]
+        .as_array()
+        .expect("an array of rules")
+        .iter()
+        .filter_map(|rule| rule["id"].as_str())
+        .collect();
+    assert!(!declared.is_empty(), "the fixtures produce findings");
+
+    let results = run["results"].as_array().expect("an array of results");
+    assert!(!results.is_empty());
+    for result in results {
+        let id = result["ruleId"].as_str().expect("a rule id");
+        assert!(declared.contains(&id), "{id} is used but not declared");
+
+        let level = result["level"].as_str().expect("a level");
+        assert!(
+            ["error", "warning", "note", "none"].contains(&level),
+            "{level} is not a SARIF level"
+        );
+
+        let uri = result["locations"][0]["physicalLocation"]["artifactLocation"]["uri"]
+            .as_str()
+            .expect("an artifact uri");
+        assert!(
+            !uri.contains('\\'),
+            "a backslash reached a SARIF uri: {uri}"
+        );
+        assert!(
+            !uri.starts_with('/') && !uri.contains(':'),
+            "the uri is not relative to the scanned root: {uri}"
+        );
+    }
+}
+
+#[test]
+fn sarif_carries_the_verdict_of_the_selected_profile() {
+    let anssi = scan_sarif(&["--profile", "anssi-2026"]);
+    let nist = scan_sarif(&["--profile", "nist-fips-203"]);
+
+    let levels = |document: &Value| -> Vec<String> {
+        document["runs"][0]["results"]
+            .as_array()
+            .expect("an array")
+            .iter()
+            .filter_map(|result| result["level"].as_str().map(str::to_owned))
+            .collect()
+    };
+
+    // The two frames disagree, so the levels a platform annotates with must
+    // differ too. Identical output would mean the verdict never reached SARIF.
+    assert_ne!(levels(&anssi), levels(&nist));
+}
+
+#[test]
+fn anonymize_reaches_the_sarif_output_too() {
+    // A report shared with a third party must not carry paths or excerpts,
+    // whatever the format it was rendered in.
+    let document = scan_sarif(&["--anonymize"]);
+    for result in document["runs"][0]["results"].as_array().expect("an array") {
+        let location = &result["locations"][0]["physicalLocation"];
+        let uri = location["artifactLocation"]["uri"]
+            .as_str()
+            .expect("an artifact uri");
+        assert!(
+            !uri.contains(".py") && !uri.contains(".ts") && !uri.contains(".js"),
+            "a real file name survived anonymisation: {uri}"
+        );
+        assert!(
+            location["region"]["snippet"].is_null(),
+            "an excerpt survived anonymisation"
+        );
+    }
+}
+
 #[test]
 fn the_json_output_parses_and_carries_its_provenance() {
     let document = scan_json(&[]);

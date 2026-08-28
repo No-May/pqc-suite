@@ -984,3 +984,74 @@ que de conclure a partir de rien.
 Un profil `Custom` n'a pas de surface d'evaluation dans ce binaire : le scan
 tourne, l'inventaire sort, et le rapport dit qu'aucune conformite n'a ete
 evaluee. Le chargement d'un profil depuis un fichier reste a faire.
+
+## ADR-017 - SARIF avant les autres formats de rapport
+
+**Contexte.** `ReportFormat` declare cinq formats depuis ADR-002 ; aucun
+n'existait. La ligne de commande ne produisait que du texte et un JSON propre au
+projet, tous deux lisibles par un humain ou par un script maison, par personne
+d'autre.
+
+**Decision.** SARIF 2.1.0 en premier, expose par `--format sarif`. C'est le seul
+format de la liste qu'un tiers ingere sans ecrire une ligne de code : GitHub code
+scanning, GitLab et la plupart des IDE le lisent nativement. HTML et ANSSI-XML
+servent a produire un document ; SARIF sert a rendre l'outil utilisable dans une
+chaine qui n'est pas la notre, ce qui est le premier vrai test d'utilite.
+
+Le sous-ensemble produit est petit : un driver, ses regles, un resultat par
+constat. Chaque champ optionnel present porte une information que le scan a
+reellement etablie. `informationUri` est absent - ce serait une adresse reseau
+dans un outil qui met un point d'honneur a n'en resoudre aucune.
+
+### `level` vient du verdict, pas de la severite
+
+La severite est un tri que cet outil calcule ; le verdict est ce que dit la
+publication citee. Un consommateur qui agit sur `level` agit donc sur le
+referentiel, ce qui est ce sur quoi il doit agir.
+
+`undetermined` sort en `warning` et non en `error`, alors qu'il fait echouer le
+code de sortie. Les deux ne mesurent pas la meme chose : le code de sortie dit
+« ce controle n'a pas pu s'appliquer, ne declare pas le run reussi », `error`
+dirait « ce site est defectueux », ce que le scan n'a pas etabli.
+
+Faute de profil evaluable, la correspondance retombe sur la severite, et
+`properties.levelSource` indique laquelle des deux echelles a produit `level`.
+Un lecteur ne doit pas avoir a le deviner.
+
+### `partialFingerprints` publie l'identifiant de constat
+
+`FindingId` est derive de la localisation et du primitif observe, jamais d'un
+compteur, precisement pour qu'un rapport compare au precedent distingue
+« toujours la » de « nouveau ». C'est la definition d'une empreinte SARIF, donc
+l'identifiant est publie plutot que recalcule par le consommateur.
+
+### Le chemin est un URI relatif a la racine scannee
+
+Deux raisons, et la seconde est silencieuse. SARIF veut une reference URI, et un
+chemin Windows porte des antislashs qu'un consommateur lit comme des echappements
+plutot que comme des separateurs. Surtout, une plateforme rattache les resultats
+aux fichiers par un chemin relatif a la racine du depot : un chemin absolu ne
+correspond a rien, le rapport s'affiche et **chaque annotation atterrit dans le
+vide**. Un test verifie l'absence d'antislash et de racine absolue.
+
+### Formulation de la remediation
+
+`MigrationTarget::instruction` phrase la consigne par rapport au primitif
+observe. Sur un constat ECDH, la cible est l'hybridation ML-KEM-768 + ECDH :
+rendue telle quelle, la phrase disait « migrer ECDH vers ML-KEM-768 hybride avec
+ECDH », ce qui se lit comme une circularite et fait conclure a un outil casse.
+Elle dit desormais « garder ECDH et le combiner avec ML-KEM-768 ». La consigne
+est identique, seul le verbe change - l'hybridation est une addition, pas un
+remplacement.
+
+### Limites connues
+
+HTML, ANSSI-XML et le resume executif restent declares dans `ReportFormat` sans
+implementation ; la ligne de commande ne les propose pas, pour ne pas annoncer
+une sortie que personne ne peut obtenir.
+
+Le rapport ne porte ni `invocations`, ni `automationDetails`, ni
+`versionControlProvenance`. Les trois demandent des informations que le scan ne
+possede pas - horodatage d'invocation, identite de la chaine appelante, revision
+du depot - et les inventer pour remplir le document serait exactement ce que ce
+projet reproche a un champ decoratif.

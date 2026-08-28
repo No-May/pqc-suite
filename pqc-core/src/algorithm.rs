@@ -192,6 +192,31 @@ impl MigrationTarget {
     pub fn is_hybrid(&self) -> bool {
         self.classical().is_some()
     }
+
+    /// Instruction phrased for a site where `observed` was found.
+    ///
+    /// Hybridation keeps the classical mechanism and adds a post-quantum one
+    /// beside it. When the observed primitive *is* that classical half, the
+    /// plain rendering reads as a circularity - "migrate ECDH to ML-KEM-768
+    /// hybridised with ECDH" - and a reader concludes the tool is broken rather
+    /// than that it is asking for an addition. The verb changes; the target
+    /// does not.
+    #[must_use]
+    pub fn instruction(&self, observed: &AlgorithmId) -> String {
+        match self {
+            Self::Direct(target) => format!("migrate to {target}"),
+            Self::Hybrid {
+                post_quantum,
+                classical,
+            } if classical == observed => {
+                format!("keep {classical} and combine it with {post_quantum}")
+            }
+            Self::Hybrid {
+                post_quantum,
+                classical,
+            } => format!("migrate to {post_quantum} hybridised with {classical}"),
+        }
+    }
 }
 
 impl fmt::Display for MigrationTarget {
@@ -265,6 +290,30 @@ pub trait AlgorithmRegistry {
 #[cfg(test)]
 mod tests {
     use super::{Algorithm, AlgorithmId, AnssiStatus, MigrationTarget, Primitive, QuantumRisk};
+
+    #[test]
+    fn hybridising_the_observed_primitive_reads_as_an_addition() {
+        // "migrate ECDH to ML-KEM-768 hybridised with ECDH" reads as a
+        // circularity and gets the tool dismissed. The advice is unchanged:
+        // keep the classical half, add the post-quantum one.
+        let target = MigrationTarget::Hybrid {
+            post_quantum: AlgorithmId::new("ML-KEM-768"),
+            classical: AlgorithmId::new("ECDH"),
+        };
+        assert_eq!(
+            target.instruction(&AlgorithmId::new("ECDH")),
+            "keep ECDH and combine it with ML-KEM-768"
+        );
+        assert_eq!(
+            target.instruction(&AlgorithmId::new("RSA-KEY-TRANSPORT")),
+            "migrate to ML-KEM-768 hybridised with ECDH"
+        );
+        assert_eq!(
+            MigrationTarget::Direct(AlgorithmId::new("SHA3-256"))
+                .instruction(&AlgorithmId::new("SHA-1")),
+            "migrate to SHA3-256"
+        );
+    }
 
     fn sample(risk: QuantumRisk, status: AnssiStatus) -> Algorithm {
         Algorithm {
