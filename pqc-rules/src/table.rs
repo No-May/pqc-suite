@@ -67,6 +67,7 @@ pub(crate) const ENTRIES: &[Entry] = &[
             "RSASSA-PSS",
             "SHA1WITHRSA",
             "SHA1WITHRSAENCRYPTION",
+            "1.2.840.113549.1.1.5",
             "SHA256WITHRSA",
             "SHA256WITHRSAENCRYPTION",
             "SHA384WITHRSAENCRYPTION",
@@ -122,7 +123,14 @@ pub(crate) const ENTRIES: &[Entry] = &[
     },
     Entry {
         id: "DSA",
-        aliases: &["DSS", "DSA-1024", "DSA-2048", "1.2.840.10040.4.1"],
+        aliases: &[
+            "DSS",
+            "DSA-1024",
+            "DSA-2048",
+            "1.2.840.10040.4.1",
+            // dsa-with-sha1, l'OID de signature vu dans les certificats.
+            "1.2.840.10040.4.3",
+        ],
         primitive: Primitive::Signature,
         risk: QuantumRisk::Broken,
         // Plus severe que RSA et ECDSA : la DSA classique est deja hors des
@@ -167,6 +175,28 @@ pub(crate) const ENTRIES: &[Entry] = &[
         // portee. La resistance aux collisions n'est pas affectee dans un
         // modele realiste. SHA-256 reste retenu par le NIST et l'ANSSI apres
         // migration : le signaler noierait les constats qui comptent.
+        risk: QuantumRisk::Resistant,
+        status: AnssiStatus::Compliant,
+        replacement: None,
+        reference: "NIST IR 8547, section 3",
+    },
+    // SHA-384 et SHA-512 sont ici parce qu'un scanner de certificats les
+    // rencontre constamment : ce sont les condensats des suites de signature
+    // RSA et ECDSA les plus courantes apres SHA-256. Meme raisonnement que
+    // pour SHA-256, avec une marge plus large encore.
+    Entry {
+        id: "SHA-384",
+        aliases: &["SHA384", "SHA2-384", "2.16.840.1.101.3.4.2.2"],
+        primitive: Primitive::Hash,
+        risk: QuantumRisk::Resistant,
+        status: AnssiStatus::Compliant,
+        replacement: None,
+        reference: "NIST IR 8547, section 3",
+    },
+    Entry {
+        id: "SHA-512",
+        aliases: &["SHA512", "SHA2-512", "2.16.840.1.101.3.4.2.3"],
+        primitive: Primitive::Hash,
         risk: QuantumRisk::Resistant,
         status: AnssiStatus::Compliant,
         replacement: None,

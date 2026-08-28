@@ -138,3 +138,33 @@ Alternatives : aucune — c'est precisement l'independance de l'implementation q
                fait la valeur du test.
 Licence      : MIT OR Apache-2.0
 Reseau       : non
+
+### x509-cert 0.3
+
+Utilisee par : `pqc-scan`
+Raison       : decodage X.509. `openssl-sys` est interdit (voir plus haut), et
+               ecrire un decodeur DER a la main pour l'outil dont toute la
+               valeur est l'exactitude aurait ete le choix fragile : le parsing
+               de certificat est un nid a CVE classique.
+Alternatives : `x509-parser` (rusticata), rejetee sur la taille de l'arbre —
+               30 crates transitives contre 12, dont `nom`, `time` et
+               `num-bigint` dont le projet n'a presque pas l'usage. Decodeur
+               ecrit a la main, rejete ci-dessus.
+Licence      : Apache-2.0 OR MIT
+Reseau       : non
+
+Retenue aussi parce qu'elle vient de RustCrypto, l'organisation qui publie les
+implementations ML-KEM et ML-DSA vers lesquelles ce projet oriente les
+migrations : la crate et la cible vivent dans le meme ecosysteme. Elle declare
+`forbid(unsafe_code)`, et elle apporte le decodage PEM via `pem-rfc7468`, ce qui
+evite une dependance de plus.
+
+### der 0.8
+
+Utilisee par : `pqc-scan`
+Raison       : trait `Decode`, necessaire pour appeler `Certificate::from_der`.
+               Deja tiree par `x509-cert` ; declaree explicitement parce que le
+               code la nomme.
+Alternatives : sans objet, c'est la crate de base de `x509-cert`.
+Licence      : Apache-2.0 OR MIT
+Reseau       : non

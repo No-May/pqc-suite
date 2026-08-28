@@ -25,9 +25,22 @@ regex = '''-----BEGIN (RSA |EC |DSA |OPENSSH |PGP )?PRIVATE KEY-----'''
 tags = ["key", "secret"]
 
 [allowlist]
-description = "Fixtures de test et documentation"
+description = "Fixtures de test, documentation, artefacts de compilation"
 paths = [
     '''docs/.*\.md$''',
     '''.*/tests/fixtures/.*''',
     '''\.gitleaks\.toml$''',
+    # target/ contient les metadonnees de compilation des crates tierces, donc
+    # leurs exemples de documentation. `pem-rfc7468`, tiree par `x509-cert`,
+    # illustre son API avec un litteral de cle privee Ed25519 — accompagne dans
+    # son propre source de la mention « do not actually put private key
+    # literals into your source code ». `gitleaks detect --no-git` le trouve
+    # dans le .rmeta et le signale, a chaque scan, sur chaque poste.
+    #
+    # Le critere qui autorise cette exclusion et pas les autres : target/ est
+    # ignore par Git et ne peut pas atteindre un commit. Renommer un champ mal
+    # nomme etait le bon correctif parce que le fichier concerne, lui, part dans
+    # l'historique. Une exclusion ne se justifie que si elle ne couvre rien de
+    # commitable.
+    '''(^|/)target/''',
 ]

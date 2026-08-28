@@ -5,14 +5,15 @@ post-quantique. Fonctionne integralement hors ligne : aucun appel reseau, aucune
 telemetrie, aucun compte.
 
 Etat : interfaces, base de connaissances cryptographique, detection statique
-Python / JavaScript / TypeScript, et une ligne de commande utilisable.
+Python / JavaScript / TypeScript, inventaire de certificats X.509, et une ligne
+de commande utilisable.
 
 ## Modules
 
 | Crate | Role | Etat |
 |---|---|---|
 | `pqc-core` | modele de findings, traits de detection, codes d'erreur | interfaces |
-| `pqc-scan` | inventaire cryptographique (sources, certificats, dependances) | sources Python, JS, TS |
+| `pqc-scan` | inventaire cryptographique (sources, certificats, dependances) | sources Python/JS/TS, certificats |
 | `pqc-migrate` | assistance a la migration RSA/ECDSA vers ML-KEM/ML-DSA | a venir |
 | `pqc-compliance` | rapports ANSSI, DORA article 25, NIS2 | a venir |
 | `pqc-rules` | table des algorithmes, compilee (ADR-009) | registre |

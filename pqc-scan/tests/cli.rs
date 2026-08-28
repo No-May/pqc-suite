@@ -169,3 +169,32 @@ fn the_text_output_ends_with_a_summary_line() {
     let last = text.lines().last().unwrap_or_default();
     assert!(last.contains("findings:"), "unexpected last line: {last}");
 }
+
+#[test]
+fn certificates_reach_the_same_report_as_source_files() {
+    // The binary runs the certificate detector alongside the language ones; a
+    // report without CERT- identifiers would mean that pass was dropped.
+    let document = scan_json(&[]);
+    let detectors: Vec<&str> = document["findings"]
+        .as_array()
+        .expect("an array")
+        .iter()
+        .filter_map(|finding| finding["detector"].as_str())
+        .collect();
+    assert!(detectors.contains(&"static-source"));
+    assert!(detectors.contains(&"certificate"));
+}
+
+#[test]
+fn a_certificate_finding_has_no_line_and_no_excerpt() {
+    let document = scan_json(&[]);
+    for finding in document["findings"].as_array().expect("an array") {
+        if finding["detector"] == "certificate" {
+            assert!(finding["line"].is_null(), "a certificate carried a line");
+            assert!(
+                finding["evidence"].is_null(),
+                "a certificate carried an excerpt"
+            );
+        }
+    }
+}

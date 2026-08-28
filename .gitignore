@@ -13,6 +13,15 @@
 *.pfx
 *.jks
 *.keystore
+
+# Les fixtures du detecteur de certificats sont des certificats generes pour le
+# test : la regle *.pem ci-dessus les exclurait du depot, et le detecteur
+# n'aurait rien a lire en CI. La negation est limitee a ce repertoire.
+#
+# Elle ne couvre volontairement pas *.key : aucune cle privee n'entre ici, meme
+# de test. Les cles ayant servi a signer ces certificats ont ete jetees.
+!pqc-scan/tests/fixtures/certificates/*.pem
+!pqc-scan/tests/fixtures/certificates/*.der
 id_rsa
 id_ed25519
 *.gpg

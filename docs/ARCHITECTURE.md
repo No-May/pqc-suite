@@ -556,3 +556,111 @@ en branche. Il tourne dans `security-audit.yml` avant l'installation des outils,
 qui prend le gros du temps du job, et dans `scripts/security-scan.sh` en local.
 Comme les autres controles depuis la revue precedente, il echoue s'il ne trouve
 aucune action a verifier.
+
+## ADR-013 — Decodage X.509 par `x509-cert`, et ce qu'un certificat rapporte
+
+### Contexte
+
+`deny.toml` interdit `openssl-sys` : dependance native dont la version varie
+d'une distribution a l'autre, ce qui casse la reproductibilite du build, et pile
+TLS complete dont le projet n'a pas l'usage. Restaient deux options, ecrire un
+decodeur DER ou prendre une crate Rust pure.
+
+### Decision
+
+`x509-cert`, de RustCrypto. Douze crates transitives contre trente pour
+`x509-parser`, `forbid(unsafe_code)`, decodage PEM inclus. Elle vient de
+l'organisation qui publie les implementations ML-KEM et ML-DSA vers lesquelles
+cet outil oriente les migrations.
+
+Le decodeur ecrit a la main a ete ecarte. Le parsing de certificat est un nid a
+CVE classique, et la strategie de test prevoit deja du fuzzing dessus : ecrire
+soi-meme la partie la plus exposee d'un outil dont toute la valeur est
+l'exactitude aurait ete le choix fragile, pas le choix minimaliste.
+
+### Deux constats par certificat, pas un
+
+Un certificat porte sa cryptographie a deux endroits, et ils repondent a deux
+questions differentes. L'algorithme de signature dit comment l'emetteur l'a
+signe : c'est le probleme de qui doit reemettre la chaine. La cle publique du
+sujet dit quelle est la cle du porteur : c'est le probleme de qui doit la faire
+tourner. Les deux sont rapportes separement.
+
+### L'OID de signature est composite
+
+`sha1WithRSAEncryption` nomme a la fois un schema de signature et un condensat.
+Ne rapporter que la moitie signature perdrait le SHA-1, qui sur un certificat
+est un constat d'aujourd'hui et non un constat quantique — les collisions SHA-1
+sont pratiques depuis 2017.
+
+Une table explicite de dix OID composites les separe en paire. Meme regle que
+les tables de langage : un OID absent de la table ne produit pas de deviné, il
+produit seulement la moitie signature, que les alias du registre resolvent
+deja. `RSASSA-PSS` et Ed25519 y figurent sans condensat : le premier le porte
+dans les parametres d'algorithme, le second le fige dans le schema. Ni l'un ni
+l'autre ne se lit dans l'OID.
+
+### Jamais d'extrait
+
+`Finding::evidence` reste `None` pour tout constat de ce detecteur, meme sans
+`--anonymize`. Un fichier `.pem` est un conteneur : celui qui porte un
+certificat porte aussi souvent la cle privee juste a cote. Un detecteur qui
+copierait des octets d'un tel fichier dans un rapport finirait par y copier du
+materiel de cle. Il n'y a de toute facon aucune ligne source a montrer.
+
+Pour la meme raison, `.key` ne figure pas dans les extensions revendiquees.
+
+### Un fichier illisible : erreur ou saut
+
+Un `.pem` qui n'est pas un certificat est le cas ordinaire dans une arborescence
+reelle — c'est une cle privee. Le sauter est la bonne reponse, comme
+`collect_files` saute un fichier illisible : un mauvais fichier ne doit pas
+annuler un inventaire.
+
+Mais si la racine du scan EST ce fichier, la question posee est differente :
+l'utilisateur demande ce que contient ce certificat-la. La reponse est alors
+`CoreError::MalformedCertificate`, code PQC-1101, et le binaire sort en 3.
+
+### Taille de cle non extraite
+
+Le detecteur ne lit pas la longueur du module RSA ni la courbe nommee. Sous la
+table actuelle, la taille ne change aucun verdict : toutes les tailles de RSA
+sont `Broken` et `Deprecated`. L'extraire demanderait de decoder la structure de
+cle elle-meme, donc d'ouvrir une surface de parsing supplementaire pour une
+information de presentation. A reprendre le jour ou une ligne de la table
+depend de la taille, comme c'est deja le cas pour AES.
+
+### Note : quand une exclusion de gitleaks est legitime
+
+L'arrivee de `x509-cert` a fait passer `gitleaks detect --source . --no-git` de
+zero a six constats. Diagnostic : ils viennent tous de
+`target/debug/deps/libpem_rfc7468-*.rmeta`, les metadonnees de compilation de la
+crate `pem-rfc7468` que `x509-cert` tire pour le decodage PEM. Le texte
+signale est l'exemple de documentation de cette crate — un litteral de cle
+Ed25519, accompagne dans son propre source de la mention « NOTE: do not actually
+put private key literals into your source code!!! ».
+
+Ce n'est pas une fuite. Mais laisser le constat aurait ete pire qu'une fuite
+absente : `scripts/security-scan.sh` aurait signale six problemes a chaque
+execution, sur chaque poste, indefiniment. Un detecteur qui crie au loup a
+chaque passage finit ignore, et c'est alors le vrai constat qui passe inapercu.
+
+`target/` est donc exclu dans `.gitleaks.toml`. Cette decision contredit en
+apparence celle prise pour le champ `key` d'`api_map.rs`, ou l'allowlist avait
+ete refusee. Le critere qui separe les deux :
+
+> Une exclusion ne se justifie que si elle ne couvre rien qui puisse atteindre
+> un commit.
+
+`target/` est ignore par Git : rien de ce qu'il contient ne peut partir dans
+l'historique, et rien de ce qu'il contient n'a ete ecrit ici. `api_map.rs` part
+dans l'historique, donc l'exclure aurait ouvert un angle mort reel — le
+correctif etait de renommer le champ.
+
+L'exclusion vise le segment de chemin exact : `(^|/)target/`. Verifie par sonde,
+un bloc de cle privee factice est toujours detecte dans `pqc-scan/src/` comme
+dans un repertoire nomme `mytarget/`, et seul `target/` est ignore.
+
+Portee de l'incident, pour memoire : nulle cote CI. Le job `secret-scan` analyse
+l'historique Git et le hook `pre-commit` analyse l'index ; ni l'un ni l'autre ne
+voit `target/`. Seul le scan de l'arbre de travail etait touche.

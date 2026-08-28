@@ -1,6 +1,6 @@
 //! `pqc-scan`: cryptographic inventory of a source tree.
 //!
-//! Runs every static detector over one path and renders the findings. It reads
+//! Runs every detector over one path and renders the findings. It reads
 //! the filesystem and writes to standard output; it opens no socket and creates
 //! no file. `--anonymize` is what makes a report shareable with a third party.
 //!
@@ -22,7 +22,7 @@ use pqc_core::detector::{CryptoDetector, ScanRequest};
 use pqc_core::error::CoreError;
 use pqc_core::finding::Severity;
 use pqc_core::report::{ReportGenerator, ReportInput};
-use pqc_scan::SourceDetector;
+use pqc_scan::{CertificateDetector, SourceDetector};
 use report::{JsonReport, TextReport};
 use std::io::Write as _;
 use std::process::ExitCode;
@@ -74,6 +74,7 @@ fn run(options: &Options) -> Result<ExitCode, CoreError> {
     for detector in SourceDetector::all() {
         findings.extend(detector.scan(&request)?);
     }
+    findings.extend(CertificateDetector::new().scan(&request)?);
 
     findings.retain(|finding| at_or_above(finding.severity, options.min_severity));
 
