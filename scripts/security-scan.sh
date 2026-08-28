@@ -41,6 +41,9 @@ available() {
     return 1
 }
 
+# Ne depend d'aucun outil externe : ce controle tourne toujours.
+run "actions epinglees" scripts/check-action-pins.sh
+
 if available gitleaks "https://github.com/gitleaks/gitleaks/releases"; then
     run "gitleaks (arbre de travail)" gitleaks detect --no-git --redact --no-banner --source .
     run "gitleaks (historique)"       gitleaks detect --redact --no-banner --source .

@@ -13,6 +13,7 @@ Trois proprietes sont verifiees a chaque niveau de la chaine :
 | Zero reseau | `network` seule refuse de compiler | `deny.toml`, section `[bans]` | `scripts/verify-offline.sh` (strace) |
 | Zero secret | regles `.semgrep/pqc.yaml` | — | — |
 | Zero ecriture disque non demandee | regle `pqc-no-file-logging` | — | logs en memoire, sortie stderr |
+| Chaine de construction maitrisee | — | actions epinglees par SHA, `scripts/check-action-pins.sh` | — |
 
 ### Ce que la colonne « Compilation » garantit exactement
 

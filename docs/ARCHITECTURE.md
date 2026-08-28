@@ -531,3 +531,28 @@ protection reelle reste `deny.toml` et `strace`.
 verifie que `cargo check --features network` echoue bien. Une affirmation non
 testee devient fausse tot ou tard sans que personne le remarque : c'est
 exactement ce qui venait de se produire.
+
+### Note : actions GitHub epinglees par SHA
+
+Les workflows referencaient leurs actions par tag (`actions/checkout@v7`) et,
+pour trufflehog, par branche (`@main`). Une action tierce s'execute dans le
+runner avec le jeton du depot ; referencee par une ref mobile, elle peut changer
+sans qu'aucun diff ne le montre. Le proprietaire de l'action deplace le tag, et
+le run suivant execute du code que personne ici n'a relu. C'est le vecteur des
+compromissions de chaine d'approvisionnement CI observees ces dernieres annees,
+et `@main` en est la forme la plus exposee.
+
+Les dix-sept references sont desormais des SHA de commit, avec la version
+lisible en commentaire de fin de ligne. Dependabot est deja configure pour
+`github-actions` et maintient les deux ensemble.
+
+Un cas particulier : `dtolnay/rust-toolchain` deduit le toolchain a installer du
+nom de la ref. Sous la forme `@stable`, c'est le nom qui porte l'information.
+Epinglee par SHA, l'action ne peut plus rien deduire et le toolchain passe
+explicitement en entree `with: toolchain: stable`.
+
+`scripts/check-action-pins.sh` verifie qu'aucune reference ne repasse en tag ou
+en branche. Il tourne dans `security-audit.yml` avant l'installation des outils,
+qui prend le gros du temps du job, et dans `scripts/security-scan.sh` en local.
+Comme les autres controles depuis la revue precedente, il echoue s'il ne trouve
+aucune action a verifier.
