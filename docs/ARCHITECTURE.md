@@ -1117,3 +1117,52 @@ argument nomme, `modulusLength: 2048` en JavaScript une propriete d'objet
 litteral : ni l'un ni l'autre n'est atteignable par le seul crochet
 d'extraction existant, qui lit une chaine en position. C'est un crochet de
 grammaire supplementaire par langage, pas une extension de celui-ci.
+
+## ADR-019 - EdDSA est une ligne, pas un alias d'ECDSA
+
+**Contexte.** Ed25519 n'etait ni dans la table des algorithmes ni dans la table
+d'OID. Un certificat Ed25519 ne produisait donc **aucun constat** : ni verdict
+faux, ni verdict du tout. Pour un outil d'inventaire c'est le pire mode de
+defaillance, parce qu'un rapport propre et un fichier non lu se ressemblent.
+
+**Decision.** Ed25519 et Ed448 sont deux lignes distinctes de la table, avec
+leurs OID et leurs cibles de migration propres.
+
+**Pourquoi pas des alias d'ECDSA.** La famille est la meme - logarithme discret
+sur courbe elliptique, casse par Shor de la meme facon - et l'alias aurait ete
+tentant. Il produit une consigne fausse. ADR-015 pose que l'hybridation conserve
+la moitie classique, et ADR-017 que la consigne nomme le primitif observe : un
+constat Ed25519 range sous ECDSA ferait dire au rapport « garder ECDSA et le
+combiner avec ML-DSA-65 » sur un certificat qui ne contient pas d'ECDSA. Faux
+sur le nom, et faux sur ce qu'il faut deployer.
+
+X25519 et X448 restent en revanche des alias d'ECDH : la ligne ECDH est deja
+generique sur l'echange de cles, sa cible est ML-KEM-768 hybride avec ECDH, et
+aucune consigne n'y nomme une courbe.
+
+### Parametres implicites
+
+RFC 8410 section 3 impose que le champ `parameters` soit **absent** pour les
+courbes d'Edwards et de Montgomery : l'OID seul fixe la courbe. Le certificat
+enonce donc bien la taille, mais pas la ou les autres familles la mettent.
+Rendre `Unknown` sous-estimerait ce que l'artefact dit, donc une table d'OID a
+parametres implicites est consultee en premier.
+
+Les quatre OID (1.3.101.110 a 1.3.101.113) ont ete decodes depuis des cles et
+des certificats produits par OpenSSL 3.0, pas recopies. Les tailles sont celles
+du corps de base, comme pour les courbes NIST, pour que les deux soient
+comparables.
+
+### Une observation au passage
+
+Le test `an_uncovered_oid_yields_nothing_from_the_table` citait `1.3.101.112`
+comme exemple d'OID non couvert. En fermant le trou, il a echoue. Un test qui
+documente une limite la signale le jour ou elle disparait : il nomme desormais
+un arc d'entreprise prive, que jamais aucun schema standard n'occupera.
+
+### Limite connue
+
+Ed448 est couvert parce que le meme document le definit et que la verification
+coutait le meme effort. Les autres schemes de signature restent absents, et un
+schema absent de la table ne produit aucun constat. La liste couverte est
+enumeree dans la section « Limites connues » du README.

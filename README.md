@@ -99,8 +99,9 @@ dans `docs/ARCHITECTURE.md`.
   qu'aucune conformite n'a ete evaluee.
 - **`Severity::Critical` n'est jamais emis.** Il est reserve aux donnees a
   exigence de confidentialite longue, qu'un detecteur statique ne connait pas.
-- **Ed25519 n'est pas reconnu.** Ni la table des algorithmes ni la table d'OID
-  ne le portent : un certificat Ed25519 ne produit aucun constat.
+- **La couverture des schemas de signature est finie.** RSA, ECDSA, DSA,
+  Ed25519, Ed448, ML-DSA et SLH-DSA. Un schema absent de la table ne produit
+  aucun constat, et c'est un silence, pas une erreur visible.
 - **La taille de cle n'est extraite que des certificats.** Le module RSA et la
   courbe nommee sont lus et rapportes (ADR-018) ; un `key_size=2048` ecrit dans
   du code source ne l'est pas encore.

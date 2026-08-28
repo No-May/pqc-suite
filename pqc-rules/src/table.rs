@@ -139,6 +139,29 @@ pub(crate) const ENTRIES: &[Entry] = &[
         replacement: hybrid("ML-DSA-65", "ECDSA", NistStandard::Fips204),
         reference: "ANSSI-PG-083 v3.00 (2026-03-20), sections 2.2.1.2 et 2.2.3",
     },
+    // EdDSA n'est pas un alias d'ECDSA, et la raison n'est pas taxonomique.
+    // La cible de migration porte le nom de la moitie classique conservee : un
+    // constat Ed25519 range sous ECDSA ferait dire au rapport « garder ECDSA et
+    // le combiner avec ML-DSA-65 » sur un certificat qui n'en contient pas.
+    // Deux schemas distincts, deux OID distincts, deux lignes.
+    Entry {
+        id: "ED25519",
+        aliases: &["EDDSA25519", "1.3.101.112"],
+        primitive: Primitive::Signature,
+        risk: QuantumRisk::Broken,
+        status: AnssiStatus::Deprecated,
+        replacement: hybrid("ML-DSA-65", "ED25519", NistStandard::Fips204),
+        reference: "ANSSI-PG-083 v3.00 (2026-03-20), sections 2.2.1.2 et 2.2.3",
+    },
+    Entry {
+        id: "ED448",
+        aliases: &["EDDSA448", "1.3.101.113"],
+        primitive: Primitive::Signature,
+        risk: QuantumRisk::Broken,
+        status: AnssiStatus::Deprecated,
+        replacement: hybrid("ML-DSA-65", "ED448", NistStandard::Fips204),
+        reference: "ANSSI-PG-083 v3.00 (2026-03-20), sections 2.2.1.2 et 2.2.3",
+    },
     Entry {
         id: "ECDH",
         aliases: &[
@@ -150,6 +173,10 @@ pub(crate) const ENTRIES: &[Entry] = &[
             "EC",
             "X25519",
             "X448",
+            // OID des courbes de Montgomery, RFC 8410 section 3. Decodes
+            // depuis des certificats produits par OpenSSL 3.0, pas recopies.
+            "1.3.101.110",
+            "1.3.101.111",
             "SECP256R1",
             "SECP384R1",
             "PRIME256V1",

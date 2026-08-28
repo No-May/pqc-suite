@@ -70,6 +70,19 @@ static ANSSI_2026: &[Row] = &[
         verdict: Verdict::NonCompliant,
         reference: "ANSSI-PG-083 v3.00 (2026-03-20), section 2.2.1.1 (ReglePQSecuAsym)",
     },
+    // EdDSA repose sur le logarithme discret sur courbe elliptique, comme
+    // ECDSA : ReglePQSecuAsym ne distingue pas les schemas, elle exclut la
+    // famille. Aucune taille et aucune date ne rattrapent ce que Shor casse.
+    Row {
+        id: "ED25519",
+        verdict: Verdict::NonCompliant,
+        reference: "ANSSI-PG-083 v3.00 (2026-03-20), section 2.2.1.1 (ReglePQSecuAsym)",
+    },
+    Row {
+        id: "ED448",
+        verdict: Verdict::NonCompliant,
+        reference: "ANSSI-PG-083 v3.00 (2026-03-20), section 2.2.1.1 (ReglePQSecuAsym)",
+    },
     Row {
         id: "DH",
         verdict: Verdict::NonCompliant,
@@ -166,6 +179,19 @@ static NIST_FIPS_203: &[Row] = &[
         id: "ECDH",
         verdict: Verdict::Undetermined,
         reference: "NIST SP 800-131A Rev. 3 ipd (2024-11): the verdict turns on the named curve and on the intended lifetime; no dated threshold is modelled yet",
+    },
+    // FIPS 186-5 a approuve EdDSA, contrairement a DSA qu'il retire. Le cadre
+    // NIST ne condamne donc pas Ed25519 aujourd'hui, et le seul point ouvert
+    // est la duree de vie visee - la meme entree manquante que pour ECDSA.
+    Row {
+        id: "ED25519",
+        verdict: Verdict::Undetermined,
+        reference: "FIPS 186-5 (2023-02-03) approves EdDSA; the verdict turns on the intended lifetime, and no dated threshold is modelled yet",
+    },
+    Row {
+        id: "ED448",
+        verdict: Verdict::Undetermined,
+        reference: "FIPS 186-5 (2023-02-03) approves EdDSA; the verdict turns on the intended lifetime, and no dated threshold is modelled yet",
     },
     Row {
         id: "DH",

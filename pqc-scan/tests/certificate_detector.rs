@@ -240,3 +240,53 @@ fn anonymisation_keeps_the_key_size() {
         .count();
     assert!(sized > 0, "every strength was dropped by --anonymize");
 }
+
+#[test]
+fn an_edwards_certificate_is_no_longer_a_silence() {
+    // Until Ed25519 entered the table, this certificate produced nothing at
+    // all: not a wrong verdict, no verdict. For an inventory tool that is the
+    // worst failure mode, because a clean report and an unread file look the
+    // same.
+    let findings = scan(certificates().join("ed25519.pem"), false);
+    let named: Vec<&str> = findings
+        .iter()
+        .map(|finding| finding.algorithm.as_str())
+        .collect();
+    assert!(
+        named.contains(&"ED25519"),
+        "an Ed25519 certificate produced {named:?}"
+    );
+}
+
+#[test]
+fn the_remediation_names_the_scheme_that_was_found() {
+    // The reason Ed25519 is a row and not an alias of ECDSA. Hybridation keeps
+    // the classical half, so the advice must name the half actually deployed:
+    // « keep ECDSA » on a certificate holding none would be wrong twice over.
+    let findings = scan(certificates().join("ed25519.pem"), false);
+    let target = findings
+        .iter()
+        .find(|finding| finding.algorithm.as_str() == "ED25519")
+        .and_then(|finding| finding.remediation.as_ref())
+        .map(|remediation| remediation.target.to_string());
+    assert_eq!(target.as_deref(), Some("ML-DSA-65 hybridised with ED25519"));
+}
+
+#[test]
+fn an_implied_curve_is_reported_like_a_stated_one() {
+    // RFC 8410 section 3 requires the parameters field to be absent: the OID
+    // alone fixes the curve. The certificate does state the size, just not
+    // where the other families put it.
+    let findings = scan(certificates().join("ed448.pem"), false);
+    let strength = findings
+        .iter()
+        .find(|finding| finding.strength.is_known())
+        .map(|finding| finding.strength.clone());
+    assert_eq!(
+        strength,
+        Some(KeyStrength::NamedCurve {
+            name: "Curve448".to_owned(),
+            bits: NonZeroU32::new(448).expect("non zero"),
+        })
+    );
+}

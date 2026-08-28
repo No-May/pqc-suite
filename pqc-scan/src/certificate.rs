@@ -68,6 +68,20 @@ struct SignatureOid {
 /// signature half still resolves through the registry aliases, so an uncovered
 /// OID is a missing digest, not a missing finding.
 const SIGNATURE_OIDS: &[SignatureOid] = &[
+    // EdDSA pur : l'OID nomme le schema et rien d'autre. Le condensat est
+    // interne au mecanisme (RFC 8032), il n'apparait pas dans l'algorithme de
+    // signature du certificat, donc `digest` est absent - ce n'est pas une
+    // ligne incomplete.
+    SignatureOid {
+        oid: "1.3.101.112",
+        signature: "ED25519",
+        digest: None,
+    },
+    SignatureOid {
+        oid: "1.3.101.113",
+        signature: "ED448",
+        digest: None,
+    },
     SignatureOid {
         oid: "1.2.840.113549.1.1.5",
         signature: "RSA-SIGNATURE",
@@ -154,6 +168,50 @@ const NAMED_CURVES: &[NamedCurve] = &[
         // 521, not 512. The field is a Mersenne prime; rounding it to a power
         // of two would be wrong in the direction that understates the key.
         bits: 521,
+    },
+];
+
+/// A key whose parameters the algorithm identifier fully determines.
+///
+/// RFC 8410 section 3 requires the parameters field to be **absent** for the
+/// Edwards and Montgomery curves: the OID alone fixes the curve. The size is
+/// therefore stated by the certificate, just not in the field the other
+/// families use, and reporting `Unknown` here would understate what the
+/// artefact says.
+struct ImpliedParameters {
+    /// Object identifier of the algorithm, in dotted form.
+    oid: &'static str,
+    /// Curve the identifier implies.
+    name: &'static str,
+    /// Size of the underlying field, in bits.
+    bits: u32,
+}
+
+/// Algorithms whose parameters are implied, RFC 8410 section 3.
+///
+/// The four OIDs were decoded from certificates and keys produced by OpenSSL
+/// 3.0, not transcribed. Sizes are those of the underlying field, which is what
+/// the NIST curve rows above report too, so the two are comparable.
+const IMPLIED_PARAMETERS: &[ImpliedParameters] = &[
+    ImpliedParameters {
+        oid: "1.3.101.110",
+        name: "Curve25519",
+        bits: 255,
+    },
+    ImpliedParameters {
+        oid: "1.3.101.111",
+        name: "Curve448",
+        bits: 448,
+    },
+    ImpliedParameters {
+        oid: "1.3.101.112",
+        name: "Curve25519",
+        bits: 255,
+    },
+    ImpliedParameters {
+        oid: "1.3.101.113",
+        name: "Curve448",
+        bits: 448,
     },
 ];
 
@@ -405,6 +463,19 @@ impl CryptoDetector for CertificateDetector {
 fn subject_key_strength(certificate: &Certificate) -> KeyStrength {
     let spki = certificate.tbs_certificate().subject_public_key_info();
 
+    let algorithm_oid = spki.algorithm.oid.to_string();
+    if let Some(implied) = IMPLIED_PARAMETERS
+        .iter()
+        .find(|entry| entry.oid == algorithm_oid)
+    {
+        if let Some(bits) = NonZeroU32::new(implied.bits) {
+            return KeyStrength::NamedCurve {
+                name: implied.name.to_owned(),
+                bits,
+            };
+        }
+    }
+
     if let Some(parameters) = spki.algorithm.parameters.as_ref() {
         if let Ok(oid) = parameters.decode_as::<der::asn1::ObjectIdentifier>() {
             let dotted = oid.to_string();
@@ -515,8 +586,25 @@ mod tests {
 
     #[test]
     fn an_uncovered_oid_yields_nothing_from_the_table() {
-        // Ed25519. Absent on purpose: the registry has no entry for it, and
-        // inventing one from the OID is not this table's job.
-        assert!(split_signature("1.3.101.112").is_none());
+        // A private enterprise arc, which no standard signature scheme will
+        // ever occupy. This test used to name Ed25519, back when the registry
+        // had no entry for it; the day the gap was closed, the test failed and
+        // said so. A placeholder chosen from the real world dates the same way.
+        assert!(split_signature("1.3.6.1.4.1.99999.1").is_none());
+    }
+
+    #[test]
+    fn every_implied_parameter_names_a_covered_algorithm() {
+        use super::IMPLIED_PARAMETERS;
+        // A row here says « this OID fixes the curve ». If nothing else in the
+        // detector or the registry recognises that OID, the size would be
+        // attached to a finding that is never produced.
+        let registry = StaticRegistry::new();
+        for entry in IMPLIED_PARAMETERS {
+            let known =
+                registry.resolve(entry.oid).is_some() || split_signature(entry.oid).is_some();
+            assert!(known, "{} implies a curve for nothing", entry.oid);
+            assert!(entry.bits > 0, "{} has no size", entry.oid);
+        }
     }
 }
