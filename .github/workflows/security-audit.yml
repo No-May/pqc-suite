@@ -56,3 +56,48 @@ jobs:
       # Regles locales uniquement : `--config=auto` interroge semgrep.dev et
       # remonterait des metadonnees du repo.
       - run: semgrep --error --config .semgrep/
+
+  # Point d'accroche unique du ruleset pour ce workflow.
+  #
+  # Un check requis se designe par son nom, et un job de matrice publie
+  # « test (ubuntu-latest) » et ses jumeaux, jamais « test ». Exiger « test » a
+  # bloque une PR pour toujours ; epingler les trois noms de la matrice marche,
+  # mais laisse passer en silence tout OS ajoute ensuite. Ce job depend de tous
+  # les autres : ajouter un job ou une branche de matrice etend la garde sans
+  # toucher aux reglages du depot.
+  #
+  # `if: always()` est indispensable. Sans lui, un job amont en echec rend
+  # celui-ci `skipped`, et un check requis skippe bloque la PR aussi surement
+  # qu'un check absent - la garde deviendrait un blocage permanent au lieu d'un
+  # verdict.
+  security-audit-complete:
+    needs: [dependencies, static-analysis]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verifier que chaque job amont a reussi
+        # L'expression passe par une variable d'environnement plutot que d'etre
+        # interpolee dans le script. Deux raisons : les expressions GitHub
+        # n'acceptent que l'apostrophe simple comme delimiteur de chaine, ce qui
+        # entre en collision avec le quoting du shell ; et une interpolation
+        # directe dans un bloc `run` est le vecteur d'injection classique des
+        # workflows Actions.
+        env:
+          UPSTREAM_RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          results="$UPSTREAM_RESULTS"
+          echo "resultats amont : $results"
+          # Meme raisonnement que le job no-network : n'avoir rien a verifier
+          # n'est pas un succes. Une liste vide signifie que la dependance a ete
+          # cassee lors d'une edition du workflow, et le check requis se serait
+          # declare satisfait sans avoir rien lu.
+          if [ -z "$results" ]; then
+            echo "aucun resultat amont : la garde n'a rien verifie" >&2
+            exit 1
+          fi
+          for result in $results; do
+            if [ "$result" != "success" ]; then
+              echo "un job amont n'a pas reussi : $result" >&2
+              exit 1
+            fi
+          done
