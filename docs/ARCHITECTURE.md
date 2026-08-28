@@ -8,7 +8,7 @@ que le code concerne.
 
 ---
 
-## ADR-001 — Mono-repo plutot que multi-repo
+## ADR-001 - Mono-repo plutot que multi-repo
 
 **Contexte.** Cinq crates prevues (`pqc-core`, `pqc-scan`, `pqc-migrate`,
 `pqc-compliance`, `pqc-rules`), un seul mainteneur, un compte GitHub gratuit.
@@ -30,7 +30,7 @@ independant.
 
 ---
 
-## ADR-002 — `pqc-core` ne contient que des contrats
+## ADR-002 - `pqc-core` ne contient que des contrats
 
 **Contexte.** Quatre detecteurs, cinq formats de rapport, deux moteurs
 d'evaluation. Sans point de rendez-vous, chacun invente sa representation d'un
@@ -43,7 +43,7 @@ d'erreur. Aucune logique de detection, aucune donnee d'algorithme, aucune E/S.
 implementations peuvent evoluer separement tant que les contrats tiennent.
 
 Le cout est une indirection supplementaire : ajouter un champ a `Finding`
-impose de toucher `pqc-core` avant la crate qui en a besoin. C'est voulu — ce
+impose de toucher `pqc-core` avant la crate qui en a besoin. C'est voulu - ce
 frottement est ce qui empeche le modele de deriver.
 
 **Ecarte.** Mettre le modele dans `pqc-scan` et faire dependre les autres de
@@ -51,7 +51,7 @@ lui : rend `pqc-compliance` dependant d'un scanner dont il n'utilise rien.
 
 ---
 
-## ADR-003 — Codes d'erreur numeriques et stables
+## ADR-003 - Codes d'erreur numeriques et stables
 
 **Contexte.** Les codes apparaissent dans la sortie CLI, dans les identifiants
 de regles SARIF et dans les rapports XML soumis a un auditeur. Un utilisateur
@@ -69,9 +69,16 @@ dans chaque message. Les plages laissent de la place sans renumerotation.
 signale et se poursuit : un langage non supporte est attendu sur n'importe
 quelle base de code reelle et ne doit pas vider un inventaire.
 
+Cette derniere phrase decrit une intention, pas du code en fonctionnement.
+`UnsupportedLanguage` n'est construit nulle part : `collect_files` filtre par
+extension, et un fichier non couvert n'est jamais visite. Cinq des huit
+variantes de `CoreError` sont dans ce cas, marquees comme telles dans
+`error.rs`. C'est acceptable dans une crate de contrats (ADR-002), a condition
+de ne pas les presenter comme du comportement observable.
+
 ---
 
-## ADR-004 — Aucune dependance dans `pqc-core`
+## ADR-004 - Aucune dependance dans `pqc-core`
 
 **Contexte.** `thiserror` supprimerait une trentaine de lignes d'implementation
 de `Display` et `Error`. `serde` serait necessaire des le premier rapport JSON.
@@ -93,7 +100,7 @@ l'entree correspondante dans `DEPENDENCIES.md`.
 
 ---
 
-## ADR-005 — Le registre est un trait, les donnees vivent dans `pqc-rules`
+## ADR-005 - Le registre est un trait, les donnees vivent dans `pqc-rules`
 
 **Contexte.** La table des algorithmes suit les publications ANSSI et NIST. Elle
 change a un rythme different du code.
@@ -116,7 +123,7 @@ pour chaque publication ANSSI.
 
 ---
 
-## ADR-006 — Le score et le verdict de conformite sont deux choses distinctes
+## ADR-006 - Le score et le verdict de conformite sont deux choses distinctes
 
 **Contexte.** Un RSA-2048 dans un service interne est techniquement grave, et
 peut rester conforme si le profil applicable accorde une periode de transition.
@@ -134,7 +141,7 @@ a besoin de voir le trou dans la couverture.
 
 ---
 
-## ADR-007 — Les generateurs de rapport retournent une `String`
+## ADR-007 - Les generateurs de rapport retournent une `String`
 
 **Contexte.** `docs/SECURITY.md` promet qu'aucune donnee n'est ecrite sur disque
 sans demande explicite. Une promesse dans un document ne se verifie pas.
@@ -152,7 +159,7 @@ est loin des tailles visees.
 
 ---
 
-## ADR-008 — Code en anglais, documentation en francais
+## ADR-008 - Code en anglais, documentation en francais
 
 **Contexte.** Le projet vise le territoire francais et sa documentation
 reglementaire est francaise. Le code, lui, est destine a devenir open source.
@@ -169,7 +176,7 @@ citations de clauses, qui ne se traduisent pas sans perte.
 
 ---
 
-## ADR-009 — La base de connaissances est compilee, pas chargee
+## ADR-009 - La base de connaissances est compilee, pas chargee
 
 **Contexte.** La table des algorithmes decide si un systeme est declare conforme.
 Le cahier des charges evoque un corpus YAML, modifiable sans recompilation, pour
@@ -209,8 +216,8 @@ Le test « un remplacement reste dans la meme famille de primitive » a rejete l
 premiere version de la table : `RSA-ENCRYPTION` etait classe `Encryption` et
 pointait vers `ML-KEM-768`, un `KeyExchange`.
 
-Le nom etait le probleme. Dans les artefacts que cet outil examine — suites TLS,
-certificats, configurations — `rsaEncryption` designe du transport de cle, et
+Le nom etait le probleme. Dans les artefacts que cet outil examine - suites TLS,
+certificats, configurations - `rsaEncryption` designe du transport de cle, et
 c'est exactement ce qu'un KEM remplace. L'entree s'appelle desormais
 `RSA-KEY-TRANSPORT`, avec `RSA-ENCRYPTION` conserve en alias. Le chiffrement de
 charge utile par RSA-OAEP migre vers la meme cible, en construction KEM-DEM.
@@ -232,11 +239,11 @@ AES-128 est traite differemment : 64 bits de securite residuelle face a Grover
 le placent sous la recommandation post-quantique de l'ANSSI, d'ou deux lignes
 distinctes pour AES la ou les autres primitives sont sans parametre. Voir la
 note de verification ci-dessous pour ce que cette recommandation dit
-exactement — le statut retenu n'est pas `Deprecated`.
+exactement - le statut retenu n'est pas `Deprecated`.
 
 ---
 
-## ADR-010 — Detection statique par AST, jamais par expression reguliere
+## ADR-010 - Detection statique par AST, jamais par expression reguliere
 
 **Contexte.** Le principe `no_vibe_coding` proscrit les regex fragiles. Un
 scanner cryptographique est particulierement expose : un motif textuel sur
@@ -277,8 +284,8 @@ emis par le detecteur Python.
 La generation de cle asymetrique ne dit pas si la cle signera ou transportera.
 `rsa.generate_private_key` et `ec.generate_private_key` portent donc un
 `caveat` qui remonte jusqu'au rapport, plutot qu'un choix silencieux. Les sites
-qui levent l'ambiguite — `padding.OAEP` pour le transport, `padding.PSS` pour la
-signature — sont mappes sans reserve.
+qui levent l'ambiguite - `padding.OAEP` pour le transport, `padding.PSS` pour la
+signature - sont mappes sans reserve.
 
 ### Severite provisoire
 
@@ -291,8 +298,15 @@ porte pas. Le moteur de regles affine ensuite contre le profil applicable
 ### Anonymisation
 
 Sous `--anonymize`, les extraits de code sont supprimes et le chemin est
-remplace par l'index du fichier dans le scan (`file-0003`). La correlation reste
-possible a l'interieur d'un rapport, pas entre deux rapports.
+remplace par un index prefixe du detecteur (`file-PY-0003`, `file-CERT-0001`).
+La correlation reste possible a l'interieur d'un rapport, pas entre deux
+rapports.
+
+Le prefixe n'est pas decoratif. Chaque detecteur numerote sa propre liste de
+fichiers et un rapport en agrege plusieurs : sans lui, `file-0000` designerait
+un fichier Python, un fichier JavaScript et un certificat dans le meme
+document. Une correlation intra-rapport ne serait pas seulement limitee, elle
+serait fausse.
 
 Un condensat stable d'un scan a l'autre demanderait une fonction de hachage,
 donc une dependance cryptographique que le workspace n'a pas encore. A traiter
@@ -316,14 +330,14 @@ d'exclusion de `.gitleaks.toml`. Affaiblir le detecteur de secrets d'un projet
 cryptographique pour accommoder un nom mal choisi aurait echange une vraie
 protection contre une commodite.
 
-## ADR-011 — Un moteur, une description par langage
+## ADR-011 - Un moteur, une description par langage
 
 ### Contexte
 
 Le detecteur Python a ete ecrit en un seul module : parcours de l'arbre,
 correspondance des appels, construction des constats. Ajouter JavaScript par
 copie de ce module aurait duplique la notation, l'anonymisation, la
-construction des identifiants et le tri — quatre endroits ou une correction
+construction des identifiants et le tri - quatre endroits ou une correction
 future s'applique une fois et manque les autres.
 
 ### Decision
@@ -332,11 +346,11 @@ Le code est separe en deux. `pqc-scan::source` porte le moteur : parcours,
 resolution contre le registre, notation, identifiants, anonymisation. Il ne
 connait aucune grammaire. `pqc-scan::lang` porte une description par langage,
 un `LanguageSpec` : extensions revendiquees, grammaire Tree-sitter, table
-d'API, et deux fonctions d'extraction propres a la grammaire — lire le chemin
+d'API, et deux fonctions d'extraction propres a la grammaire - lire le chemin
 appele a un site d'appel, lire le nieme argument litteral.
 
 Un `LanguageSpec` est une valeur, pas un trait implemente par un type. Il n'y a
-rien a specialiser : chaque langage fournit les memes six champs, dont deux
+rien a specialiser : chaque langage fournit les memes sept champs, dont trois
 pointeurs de fonction. Un trait aurait impose des generiques ou des objets-trait
 pour ne rien gagner.
 
@@ -373,7 +387,7 @@ algorithme.
 Une entree declare donc soit `Resolution::Fixed`, soit
 `Resolution::Argument { index }`. Dans le second cas le moteur lit le litteral
 et le passe a `AlgorithmRegistry::resolve`, qui normalise et suit les alias.
-Un argument qui n'est pas un litteral — une variable, un template interpole —
+Un argument qui n'est pas un litteral - une variable, un template interpole -
 ne resout rien. `createHash(config.digest)` est invisible pour cet outil, et
 c'est le comportement correct : rapporter une valeur que le fichier ne contient
 pas serait une invention.
@@ -386,7 +400,7 @@ probleme.
 La premiere version retombait sur le nom de methode nu quand le receveur
 n'etait pas un identifiant simple. `key.public_key().encrypt(...)` donnait
 `encrypt`. Aucune entree de table ne s'appelait ainsi, donc la faille est restee
-theorique — mais elle attendait la premiere entree a un segment de trop.
+theorique - mais elle attendait la premiere entree a un segment de trop.
 
 Le moteur construit maintenant le chemin complet (`crypto.subtle.digest`,
 `forge.md.sha256.create`) et ne rend rien quand un maillon n'est pas un
@@ -398,7 +412,7 @@ et portant une methode `createHash` produit un constat. Cela demanderait un
 suivi des liaisons, hors du perimetre d'un detecteur qui lit un fichier a la
 fois.
 
-## ADR-012 — Le code de sortie est le contrat avec la CI
+## ADR-012 - Le code de sortie est le contrat avec la CI
 
 ### Contexte
 
@@ -431,9 +445,10 @@ build, et inversement.
 ### Consequences
 
 Un constat filtre par `--min-severity` ne peut pas declencher `--fail-on` : le
-filtre s'applique avant. C'est voulu — remonter un echec pour un constat absent
-du rapport serait inexplicable pour celui qui lit la sortie — mais cela veut
-dire qu'un `--min-severity critical --fail-on high` ne fait jamais echouer.
+filtre s'applique avant. C'est voulu - remonter un echec pour un constat absent
+du rapport serait inexplicable pour celui qui lit la sortie - mais cela veut
+dire qu'un `--min-severity high --fail-on medium` ne fait jamais echouer : le
+filtre retire les constats `medium` avant que le seuil ne les voie.
 
 ### Sortie JSON ecrite a la main
 
@@ -445,7 +460,7 @@ accident.
 Le module `json` du binaire ecrit donc le document directement. Le perimetre est
 volontairement reduit : pas de parsing, pas de type `Value`, pas de reflexion.
 La seule partie qui peut etre fausse sans qu'un test s'en apercoive est
-l'echappement des chaines — un extrait de code est de la donnee utilisateur —
+l'echappement des chaines - un extrait de code est de la donnee utilisateur -
 donc c'est la que sont les tests.
 
 Les tests d'integration relisent la sortie avec `serde_json`, en dependance de
@@ -474,8 +489,8 @@ correspondait a rien, et la garde `if [ ${#binaries[@]} -eq 0 ]` sortait en
 code 0 avec le message « aucun binaire a verifier ».
 
 L'echec n'a ete visible qu'au moment ou le premier binaire est apparu : le
-script n'avait pas le bit d'execution dans l'index Git — il a ete cree depuis
-Windows, ou `core.fileMode` est faux — et le job est tombe en code 126.
+script n'avait pas le bit d'execution dans l'index Git - il a ete cree depuis
+Windows, ou `core.fileMode` est faux - et le job est tombe en code 126.
 
 Deux corrections, la seconde etant la vraie lecon. Le bit d'execution est pose
 dans l'index (`git update-index --chmod=+x`), et le job echoue desormais quand
@@ -492,13 +507,13 @@ La lecon du job `no-network` a ete appliquee au reste de la chaine de controle.
 Quatre autres endroits se declaraient satisfaits sans avoir rien verifie.
 
 `scripts/security-scan.sh` sautait silencieusement tout outil absent du PATH.
-Sur un poste sans semgrep ni trufflehog — la configuration reelle du poste de
-developpement — il affichait « aucun probleme detecte » apres avoir execute deux
+Sur un poste sans semgrep ni trufflehog - la configuration reelle du poste de
+developpement - il affichait « aucun probleme detecte » apres avoir execute deux
 controles sur cinq. Un outil absent est desormais un echec, et le script liste
 ce qui n'a pas tourne.
 
 Le hook `pre-push` sautait le scan gitleaks quand la branche n'avait pas
-d'amont, c'est-a-dire a sa premiere poussee — le moment ou tous les commits sont
+d'amont, c'est-a-dire a sa premiere poussee - le moment ou tous les commits sont
 nouveaux, donc celui ou le scan compte le plus. Il se rabat maintenant sur
 `origin/main..HEAD`. Un gitleaks absent du PATH y est aussi un echec et non un
 saut.
@@ -526,7 +541,7 @@ absente.
 Deux issues possibles : retirer l'affirmation, ou l'implementer. La seconde
 coute huit lignes, alors la voici. `network` seule declenche un `compile_error!`
 dans chaque crate ; une feature `allow-network` la libere. La garde ne rend rien
-impossible — elle oblige a ecrire l'intention dans un diff relisible. La
+impossible - elle oblige a ecrire l'intention dans un diff relisible. La
 protection reelle reste `deny.toml` et `strace`.
 
 `--all-features` active les deux, donc la CI reste verte, et un nouveau job
@@ -559,7 +574,7 @@ qui prend le gros du temps du job, et dans `scripts/security-scan.sh` en local.
 Comme les autres controles depuis la revue precedente, il echoue s'il ne trouve
 aucune action a verifier.
 
-## ADR-013 — Decodage X.509 par `x509-cert`, et ce qu'un certificat rapporte
+## ADR-013 - Decodage X.509 par `x509-cert`, et ce qu'un certificat rapporte
 
 ### Contexte
 
@@ -592,15 +607,20 @@ tourner. Les deux sont rapportes separement.
 
 `sha1WithRSAEncryption` nomme a la fois un schema de signature et un condensat.
 Ne rapporter que la moitie signature perdrait le SHA-1, qui sur un certificat
-est un constat d'aujourd'hui et non un constat quantique — les collisions SHA-1
+est un constat d'aujourd'hui et non un constat quantique - les collisions SHA-1
 sont pratiques depuis 2017.
 
 Une table explicite de dix OID composites les separe en paire. Meme regle que
 les tables de langage : un OID absent de la table ne produit pas de deviné, il
 produit seulement la moitie signature, que les alias du registre resolvent
-deja. `RSASSA-PSS` et Ed25519 y figurent sans condensat : le premier le porte
-dans les parametres d'algorithme, le second le fige dans le schema. Ni l'un ni
-l'autre ne se lit dans l'OID.
+deja. `RSASSA-PSS` y figure sans condensat : il le porte dans les parametres
+d'algorithme, pas dans l'OID.
+
+Ed25519 est un cas different, et une lacune assumee : il est absent de la table
+d'OID **et** du registre. Un certificat Ed25519 ne produit donc aucun constat,
+silencieusement. L'ajouter demande de trancher son statut contre PG-083 plutot
+que de le deduire, ce qui n'a pas ete fait. La limite est listee dans
+`README.md`.
 
 ### Jamais d'extrait
 
@@ -615,7 +635,7 @@ Pour la meme raison, `.key` ne figure pas dans les extensions revendiquees.
 ### Un fichier illisible : erreur ou saut
 
 Un `.pem` qui n'est pas un certificat est le cas ordinaire dans une arborescence
-reelle — c'est une cle privee. Le sauter est la bonne reponse, comme
+reelle - c'est une cle privee. Le sauter est la bonne reponse, comme
 `collect_files` saute un fichier illisible : un mauvais fichier ne doit pas
 annuler un inventaire.
 
@@ -638,7 +658,7 @@ L'arrivee de `x509-cert` a fait passer `gitleaks detect --source . --no-git` de
 zero a six constats. Diagnostic : ils viennent tous de
 `target/debug/deps/libpem_rfc7468-*.rmeta`, les metadonnees de compilation de la
 crate `pem-rfc7468` que `x509-cert` tire pour le decodage PEM. Le texte
-signale est l'exemple de documentation de cette crate — un litteral de cle
+signale est l'exemple de documentation de cette crate - un litteral de cle
 Ed25519, accompagne dans son propre source de la mention « NOTE: do not actually
 put private key literals into your source code!!! ».
 
@@ -656,7 +676,7 @@ ete refusee. Le critere qui separe les deux :
 
 `target/` est ignore par Git : rien de ce qu'il contient ne peut partir dans
 l'historique, et rien de ce qu'il contient n'a ete ecrit ici. `api_map.rs` part
-dans l'historique, donc l'exclure aurait ouvert un angle mort reel — le
+dans l'historique, donc l'exclure aurait ouvert un angle mort reel - le
 correctif etait de renommer le champ.
 
 L'exclusion vise le segment de chemin exact : `(^|/)target/`. Verifie par sonde,
@@ -711,7 +731,7 @@ refuse une citation sans millesime. C'est exactement ainsi que « ANSSI, RGS
 annexe B1 » avait pu designer pendant des mois un document de 2014 sans que rien
 ne le signale. Le test a ete verifie par sonde, en retirant la date de FIPS 202.
 
-## ADR-014 — `pqc-migrate` planifie une migration, il ne la fait pas
+## ADR-014 - `pqc-migrate` planifie une migration, il ne la fait pas
 
 ### Contexte
 
@@ -733,12 +753,12 @@ remplit aucune.
 **Ce n'est pas un changement de code, c'est un changement de protocole.**
 Remplacer RSA en transport de cle par ML-KEM change le format sur le fil. Les
 deux extremites doivent changer ensemble. Un outil qui reecrit un cote produit un
-systeme qui compile et n'interopere plus — une panne en production, pas une
+systeme qui compile et n'interopere plus - une panne en production, pas une
 erreur de compilation.
 
 **Ce n'est pas une substitution d'appel.** RSA-OAEP expose `encrypt(donnees)`.
 ML-KEM expose une encapsulation qui rend un couple (chiffre, secret partage),
-apres quoi un DEM — AES-GCM — chiffre reellement les donnees. On passe d'un appel
+apres quoi un DEM - AES-GCM - chiffre reellement les donnees. On passe d'un appel
 a une construction KEM-DEM. Et puisque l'ANSSI recommande l'hybridation
 (PG-083 v3.00, section 2.2.2), la cible n'est pas ML-KEM mais ML-KEM compose avec
 un mecanisme classique : un cran de restructuration de plus.
@@ -765,13 +785,13 @@ Trois sorties :
 
 1. **Plan.** Pour chaque constat : la cible, la forme recommandee (hybridation le
    cas echeant), ce qui doit changer aux deux extremites, les contraintes
-   declenchees — taille, format persiste, interoperabilite — et l'ordre des
+   declenchees - taille, format persiste, interoperabilite - et l'ordre des
    operations.
 2. **Impact.** Le graphe des usages : quels sites d'appel partagent une cle,
    quels certificats la portent, ce qu'un changement entraine ailleurs.
 3. **Reecritures locales.** Uniquement les transformations qui preservent la
    semantique et ne traversent aucune frontiere : un condensat non
-   interoperable — cle de cache, empreinte de fichier, deduplication — passant de
+   interoperable - cle de cache, empreinte de fichier, deduplication - passant de
    SHA-1 a SHA-256. Diff en dry-run, jamais applique sans confirmation.
 
 Tout le reste est **refuse avec un motif**. Le refus motive est une
@@ -804,12 +824,12 @@ l'inventaire.
 ### Reserve honnete
 
 Il existe un cas ou une migration automatisee se concoit : un systeme ferme dont
-on controle les deux extremites et dont le format est interne — du chiffrement au
+on controle les deux extremites et dont le format est interne - du chiffrement au
 repos avec une enveloppe versionnee. Meme la, il faut migrer les donnees deja
 stockees, ce qui est un plan de bascule et non un correctif de code. La
 conclusion tient.
 
-## ADR-015 — Une cible de migration est une composition, pas un identifiant
+## ADR-015 - Une cible de migration est une composition, pas un identifiant
 
 ### Contexte
 
@@ -830,15 +850,15 @@ ANSSI-PG-083 v3.00, lu le 28 aout, est explicite sur les deux :
 L'outil ne se contentait donc pas de proposer autre chose que ce que l'ANSSI
 recommande : il recommandait une configuration que la reference qu'il cite
 declare non conforme. Sur un outil de conformite ANSSI, c'est le pire mode de
-defaillance possible — il ne se trompe pas en silence, il se trompe avec
+defaillance possible - il ne se trompe pas en silence, il se trompe avec
 autorite.
 
 ### Decision
 
 `Replacement::target` devient un `MigrationTarget` a deux formes :
 
-- `Direct(id)` — le mecanisme remplace l'observe seul.
-- `Hybrid { post_quantum, classical }` — il doit etre compose avec un mecanisme
+- `Direct(id)` - le mecanisme remplace l'observe seul.
+- `Hybrid { post_quantum, classical }` - il doit etre compose avec un mecanisme
   classique.
 
 Toute primitive asymetrique cassee par Shor pointe desormais vers une cible
@@ -887,5 +907,5 @@ remplacement transparent.
 L'outil ne propose pas SLH-DSA comme alternative a l'hybridation de signature :
 `Remediation` ne porte qu'une cible. PG-083 recommande par ailleurs, en cas
 d'hybridation de signatures, que les deux mecanismes disposent d'une preuve de
-securite dans le meme modele d'adversaire — une contrainte que l'outil ne sait
+securite dans le meme modele d'adversaire - une contrainte que l'outil ne sait
 pas encore exprimer non plus. Les deux sont dans la liste d'avant-publication.

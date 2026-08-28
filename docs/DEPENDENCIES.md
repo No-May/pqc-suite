@@ -9,7 +9,12 @@ surface d'API justifiee par l'usage reel.
 
 ## Etat actuel
 
-Trois dependances externes, toutes dans `pqc-scan`.
+Huit dependances externes, toutes dans `pqc-scan`, plus une dependance de
+developpement (`serde_json`) qui n'est jamais liee dans le binaire livre.
+
+`tree-sitter` et ses trois grammaires, `walkdir`, `lexopt`, `x509-cert`, `der`.
+Elles imposent au workspace un MSRV de 1.85, annonce dans `README.md` et
+verifie par la CI.
 
 `pqc-core` n'a aucune dependance et ne doit pas en acquerir (ADR-004).
 `pqc-rules` non plus : sa table est compilee, pas parsee (ADR-009).
@@ -50,7 +55,7 @@ Utilisee par : `pqc-scan`
 Raison       : parcours recursif qui gere les boucles de liens symboliques et
                les erreurs de permission par entree. Une recursion maison sur
                `std::fs::read_dir` fait une trentaine de lignes mais boucle
-               indefiniment sur un lien cyclique — un deni de service declenche
+               indefiniment sur un lien cyclique - un deni de service declenche
                par le depot inspecte.
 Alternatives : `ignore`, plus riche (regles .gitignore) mais tire `regex` et
                `globset` pour une fonction dont le scanner n'a pas besoin.
@@ -134,7 +139,7 @@ Utilisee par : `pqc-scan`, tests d'integration uniquement
 Raison       : relire la sortie JSON produite a la main. Une comparaison de
                chaines ne prouverait que la coherence du writer avec lui-meme.
                Jamais liee dans le binaire livre.
-Alternatives : aucune — c'est precisement l'independance de l'implementation qui
+Alternatives : aucune - c'est precisement l'independance de l'implementation qui
                fait la valeur du test.
 Licence      : MIT OR Apache-2.0
 Reseau       : non
@@ -146,7 +151,7 @@ Raison       : decodage X.509. `openssl-sys` est interdit (voir plus haut), et
                ecrire un decodeur DER a la main pour l'outil dont toute la
                valeur est l'exactitude aurait ete le choix fragile : le parsing
                de certificat est un nid a CVE classique.
-Alternatives : `x509-parser` (rusticata), rejetee sur la taille de l'arbre —
+Alternatives : `x509-parser` (rusticata), rejetee sur la taille de l'arbre -
                30 crates transitives contre 12, dont `nom`, `time` et
                `num-bigint` dont le projet n'a presque pas l'usage. Decodeur
                ecrit a la main, rejete ci-dessus.

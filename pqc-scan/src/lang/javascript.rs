@@ -1,7 +1,7 @@
 //! JavaScript and TypeScript: grammar hooks and API table.
 //!
-//! Both grammars share the node kinds this module touches — `call_expression`,
-//! `member_expression`, `string` — so they share the extraction functions and
+//! Both grammars share the node kinds this module touches - `call_expression`,
+//! `member_expression`, `string` - so they share the extraction functions and
 //! the table. They stay two specs because they claim different extensions and
 //! parse with different grammars: a `.ts` file parsed as JavaScript produces
 //! error nodes around every type annotation.

@@ -7,7 +7,7 @@
 //! That choice is recorded as ADR-009 in `docs/ARCHITECTURE.md`. The short
 //! version: this table decides whether a system is declared compliant, so it
 //! belongs in the artefact that was audited, not in a file sitting next to it.
-//! An organisation needing its own table implements the trait instead — the
+//! An organisation needing its own table implements the trait instead - the
 //! extension point exists without shipping a parser to everyone.
 //!
 //! # Example

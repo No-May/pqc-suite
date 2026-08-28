@@ -23,6 +23,14 @@ use std::path::PathBuf;
 ///
 /// Marked `#[non_exhaustive]`: downstream crates must keep a catch-all arm so
 /// that adding a variant is not a breaking change.
+/// # Variantes de contrat
+///
+/// Five of the eight variants are not constructed anywhere in the workspace
+/// today: `UnsupportedLanguage`, `UnknownAlgorithm`, `ProfileConflict`,
+/// `RuleSyntax` and `ReportWrite`. They belong to detectors and engines that
+/// are specified and not yet written. They are kept because the error codes are
+/// a published contract (ADR-003) and renumbering later would break consumers,
+/// but nothing in this crate should be read as evidence that they can occur.
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum CoreError {

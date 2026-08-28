@@ -1,9 +1,9 @@
 //! Certificates on disk, PEM or DER.
 //!
 //! A certificate states its cryptography in two places, and they answer
-//! different questions. The signature algorithm says how the issuer signed it —
+//! different questions. The signature algorithm says how the issuer signed it -
 //! a problem for whoever must re-issue the chain. The subject public key says
-//! what the holder's key is — a problem for whoever must rotate the key. Both
+//! what the holder's key is - a problem for whoever must rotate the key. Both
 //! are reported, separately.
 //!
 //! # No excerpt, ever
@@ -49,9 +49,13 @@ struct SignatureOid {
     signature: &'static str,
     /// Digest the OID names, when it names one.
     ///
-    /// `None` for RSASSA-PSS and Ed25519: the first carries its digest in the
-    /// algorithm parameters, the second fixes it in the scheme. Neither is read
-    /// from the OID, so neither is guessed.
+    /// `None` for RSASSA-PSS, which carries its digest in the algorithm
+    /// parameters rather than in the OID.
+    ///
+    /// Ed25519 is a different case: it is absent from this table entirely,
+    /// because the registry has no entry for it. An Ed25519 certificate
+    /// therefore produces no finding at all - a silent gap, recorded in
+    /// `docs/ARCHITECTURE.md`.
     digest: Option<&'static str>,
 }
 
@@ -262,7 +266,9 @@ impl CryptoDetector for CertificateDetector {
 
         for (index, path) in files.iter().enumerate() {
             let display_path = if request.anonymize {
-                PathBuf::from(format!("file-{index:04}"))
+                // Voir la note dans `source.rs` : l'etiquette porte le prefixe
+                // du detecteur pour rester unique dans un rapport agrege.
+                PathBuf::from(format!("file-{ID_PREFIX}-{index:04}"))
             } else {
                 path.clone()
             };

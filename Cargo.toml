@@ -2,14 +2,14 @@
 resolver = "2"
 members = ["pqc-core", "pqc-rules", "pqc-scan"]
 
-# Les crates restantes (pqc-scan, pqc-migrate, pqc-compliance) sont ajoutees au
+# Les crates restantes (pqc-migrate, pqc-compliance) sont ajoutees au
 # fur et a mesure. Un membre declare mais absent fait echouer toute commande
 # cargo, hooks pre-commit compris : on ne declare que ce qui existe.
 
 [workspace.package]
 version = "0.1.0"
 edition = "2021"
-rust-version = "1.76"
+rust-version = "1.85"
 license = "AGPL-3.0-only"
 repository = "https://github.com/No-May/pqc-suite"
 authors = ["PQC-Suite contributors"]

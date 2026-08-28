@@ -71,9 +71,10 @@ mod tests {
     }
 
     #[test]
-    fn no_provisional_score_falls_back_to_the_maximum() {
-        // RiskScore::new returns None above the cap; every rating must stay
-        // under it, otherwise a weighting bug would silently read as 100.
+    fn no_rating_saturates_the_scale() {
+        // `RiskScore::new` returns None above the cap and `provisional_rating`
+        // falls back to MAX. Reaching that fallback would mean a weighting bug
+        // reading as a maximal score, so every rating must stay under it.
         let registry = StaticRegistry::new();
         for algorithm in registry.algorithms() {
             let (_, score) = provisional_rating(algorithm);

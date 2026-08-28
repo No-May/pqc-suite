@@ -21,6 +21,18 @@ pub enum ReportFormat {
 }
 
 impl ReportFormat {
+    /// Every format, so a test enumerates them from one place.
+    ///
+    /// A hand-written list in the test would let a new variant slip through
+    /// unchecked, which is the failure the test exists to prevent.
+    pub const ALL: [Self; 5] = [
+        Self::Json,
+        Self::Sarif,
+        Self::Html,
+        Self::AnssiXml,
+        Self::ExecutiveSummary,
+    ];
+
     /// Extension a file of this format should carry, without the leading dot.
     #[must_use]
     pub const fn extension(self) -> &'static str {
@@ -40,7 +52,10 @@ pub struct ReportInput<'a> {
     pub findings: &'a [Finding],
     /// Profile the scan was evaluated against.
     pub profile: &'a ComplianceProfile,
-    /// Root that was scanned, hashed when the scan ran under `--anonymize`.
+    /// Root that was scanned, replaced by a placeholder under `--anonymize`.
+    ///
+    /// The root is the one path an index cannot stand in for: there is only
+    /// one of it, and it is the argument the user typed.
     pub scanned_root: &'a str,
 }
 
@@ -69,14 +84,7 @@ mod tests {
 
     #[test]
     fn every_format_has_an_extension() {
-        let formats = [
-            ReportFormat::Json,
-            ReportFormat::Sarif,
-            ReportFormat::Html,
-            ReportFormat::AnssiXml,
-            ReportFormat::ExecutiveSummary,
-        ];
-        for format in formats {
+        for format in ReportFormat::ALL {
             assert!(
                 !format.extension().is_empty(),
                 "{format:?} has no extension"

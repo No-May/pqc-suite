@@ -18,8 +18,8 @@
 //!
 //! Callees are matched literally, never by pattern. The engine builds a dotted
 //! path from the call site (`crypto.subtle.digest`, `hashlib.sha1`), so an entry
-//! is as specific as the source is. A receiver that is not a plain path — the
-//! result of a call, an index, a `this` — yields no callee at all rather than a
+//! is as specific as the source is. A receiver that is not a plain path - the
+//! result of a call, an index, a `this` - yields no callee at all rather than a
 //! bare method name that would match half a codebase.
 //!
 //! The field holding that path is named `callee`, not `key`. In this project

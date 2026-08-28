@@ -114,7 +114,7 @@ fn callee_at(node: Node<'_>, source: &[u8]) -> Option<String> {
 
 /// `a.b.c` when every link is an identifier or an attribute access.
 ///
-/// Anything else — a call result, a subscript, a parenthesised expression — is
+/// Anything else - a call result, a subscript, a parenthesised expression - is
 /// not a path we can name, so it yields nothing. Falling back to the bare
 /// method name would match unrelated code that happens to share it.
 fn dotted_path(node: Node<'_>, source: &[u8]) -> Option<String> {

@@ -181,7 +181,7 @@ mod tests {
     #[test]
     fn leaves_non_ascii_alone() {
         let mut json = Json::new();
-        json.string("clé — ✓");
-        assert_eq!(json.finish(), "\"clé — ✓\"");
+        json.string("clé - ✓");
+        assert_eq!(json.finish(), "\"clé - ✓\"");
     }
 }

@@ -54,7 +54,8 @@ pub struct ScanRequest {
     pub profile: ComplianceProfile,
     /// Paths excluded from the walk, as given by `--exclude`.
     pub excluded: Vec<PathBuf>,
-    /// Hash file names and drop source excerpts, as given by `--anonymize`.
+    /// Replace file names with an index and drop source excerpts, as given
+    /// by `--anonymize`. Nothing is hashed: see ADR-010.
     pub anonymize: bool,
 }
 

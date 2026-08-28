@@ -14,19 +14,18 @@ yanked = "deny"
 ignore = []
 
 [licenses]
+# Liste tenue au plus juste : cargo-deny signale toute entree qu'aucune crate
+# du graphe ne porte, et une licence autorisee « au cas ou » laisse passer une
+# dependance que personne n'a relue. Ajouter une entree fait donc partie de la
+# revue d'ajout d'une dependance, pas de sa preparation.
 allow = [
     # Identifiant SPDX exact, celui declare par les crates du workspace.
     # La forme courte "AGPL-3.0" est depreciee depuis la scission en
     # "-only" / "-or-later", et cargo-deny compare les chaines telles quelles.
     "AGPL-3.0-only",
     "Apache-2.0",
-    "Apache-2.0 WITH LLVM-exception",
     "MIT",
-    "BSD-2-Clause",
-    "BSD-3-Clause",
-    "ISC",
     "Unicode-3.0",
-    "Zlib",
 ]
 confidence-threshold = 0.93
 

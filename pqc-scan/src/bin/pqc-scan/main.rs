@@ -7,7 +7,7 @@
 //! Exit status is the contract with a CI pipeline, so it is deliberately not
 //! "0 when nothing went wrong": a scan that completes and finds a broken
 //! primitive has done its job and must still fail the build. See
-//! [`cli::USAGE`].
+//! [`cli::usage`].
 
 // The binary links the whole library, which pulls the grammar crates; the lint
 // is evaluated per target and only sees the names this file uses directly.
@@ -38,7 +38,7 @@ fn main() -> ExitCode {
     let options = match cli::parse(std::env::args_os().skip(1)) {
         Ok(Outcome::Run(options)) => *options,
         Ok(Outcome::Help) => {
-            emit(cli::USAGE);
+            emit(&cli::usage());
             return ExitCode::SUCCESS;
         }
         Ok(Outcome::Version) => {

@@ -277,12 +277,41 @@ fn javascript_does_not_read_a_python_file() {
 #[test]
 fn typescript_reports_nothing_for_lookalikes() {
     let findings = SourceDetector::typescript()
-        .scan(&request(fixtures(), false))
-        .expect("fixtures directory should be scannable");
+        .scan(&request(fixtures().join("no_crypto.ts"), false))
+        .expect("fixture should be scannable");
     assert!(
         findings.is_empty(),
         "identifiers that merely look like crypto were reported: {findings:?}"
     );
+}
+
+#[test]
+fn typescript_reads_calls_through_type_annotations() {
+    // Sans ce test, remplacer la grammaire TSX par une grammaire cassee, ou
+    // retirer TypeScript de `lang::ALL`, laisserait la suite verte : le seul
+    // autre test TypeScript verifie une absence de constat.
+    let findings = SourceDetector::typescript()
+        .scan(&request(fixtures().join("legacy_crypto.ts"), false))
+        .expect("fixture should be scannable");
+    let found = algorithms(&findings);
+
+    assert!(found.contains("SHA-1"), "annotated call missed: {found:?}");
+    assert!(
+        found.contains("ECDH"),
+        "annotated return type missed: {found:?}"
+    );
+    assert!(
+        found.contains("SHA-256"),
+        "generic function missed: {found:?}"
+    );
+
+    for finding in &findings {
+        assert!(
+            finding.id.as_str().starts_with("TS-"),
+            "a TypeScript finding did not carry the TS prefix: {}",
+            finding.id
+        );
+    }
 }
 
 #[test]

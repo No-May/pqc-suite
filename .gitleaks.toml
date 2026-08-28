@@ -25,22 +25,38 @@ regex = '''-----BEGIN (RSA |EC |DSA |OPENSSH |PGP )?PRIVATE KEY-----'''
 tags = ["key", "secret"]
 
 [allowlist]
-description = "Fixtures de test, documentation, artefacts de compilation"
+description = "Artefacts de compilation, auto-reference, exemple de documentation"
+
+# Le critere, verifie par sonde a chaque modification de cette section : une
+# exclusion ne doit couvrir aucun contenu ou un vrai secret pourrait passer
+# inapercu. Une exclusion par chemin sur du contenu commite echoue a ce critere,
+# d'ou la forme retenue ici - une seule chaine exacte plutot qu'un repertoire.
+#
+# Deux exclusions par chemin ont ete retirees apres verification :
+# `.*/tests/fixtures/.*` couvrait tout le contenu de toutes les fixtures, donc
+# du contenu commite ; et l'exclusion des certificats de test s'est revelee
+# inutile, gitleaks ne signalant pas un certificat legitime. Sans elle, une cle
+# privee collee dans une fixture `.pem` est bien signalee, ce qui est
+# exactement le scenario contre lequel `certificate.rs` met en garde.
+regexes = [
+    # L'exemple de documentation dans SECURITY.md, qui illustre le motif que la
+    # regle pqc-url-with-credentials attrape. Chaine exacte : une vraie URL avec
+    # identifiants dans la meme page resterait signalee.
+    '''^scheme://utilisateur:motdepasse@$''',
+]
+
 paths = [
-    '''docs/.*\.md$''',
-    '''.*/tests/fixtures/.*''',
+    # Cette configuration elle-meme : elle contient les regex, pas des secrets.
     '''\.gitleaks\.toml$''',
     # target/ contient les metadonnees de compilation des crates tierces, donc
     # leurs exemples de documentation. `pem-rfc7468`, tiree par `x509-cert`,
-    # illustre son API avec un litteral de cle privee Ed25519 — accompagne dans
+    # illustre son API avec un litteral de cle privee Ed25519 - accompagne dans
     # son propre source de la mention « do not actually put private key
     # literals into your source code ». `gitleaks detect --no-git` le trouve
     # dans le .rmeta et le signale, a chaque scan, sur chaque poste.
     #
-    # Le critere qui autorise cette exclusion et pas les autres : target/ est
-    # ignore par Git et ne peut pas atteindre un commit. Renommer un champ mal
-    # nomme etait le bon correctif parce que le fichier concerne, lui, part dans
-    # l'historique. Une exclusion ne se justifie que si elle ne couvre rien de
-    # commitable.
+    # Repond au critere : target/ est ignore par Git et ne peut pas atteindre un
+    # commit. Renommer un champ mal nomme etait le bon correctif dans le cas
+    # d'`api_map.rs`, parce que ce fichier-la part dans l'historique.
     '''(^|/)target/''',
 ]

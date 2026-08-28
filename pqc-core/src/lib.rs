@@ -10,14 +10,14 @@
 //!
 //! # Where things live
 //!
-//! - [`algorithm`] — primitive identity, quantum exposure, ANSSI status,
+//! - [`algorithm`] - primitive identity, quantum exposure, ANSSI status,
 //!   post-quantum replacement, and the registry lookup trait.
-//! - [`detector`] — [`CryptoDetector`], the contract of a scanner.
-//! - [`finding`] — [`Finding`] and its supporting types.
-//! - [`compliance`] — profiles and the verdict they produce.
-//! - [`rule`] — scoring rules and [`RuleEngine`].
-//! - [`report`] — [`ReportGenerator`] and the output formats.
-//! - [`error`] — [`CoreError`] and the `PQC-xxxx` codes.
+//! - [`detector`] - [`CryptoDetector`], the contract of a scanner.
+//! - [`finding`] - [`Finding`] and its supporting types.
+//! - [`compliance`] - profiles and the verdict they produce.
+//! - [`rule`] - scoring rules and [`RuleEngine`].
+//! - [`report`] - [`ReportGenerator`] and the output formats.
+//! - [`error`] - [`CoreError`] and the `PQC-xxxx` codes.
 //!
 //! # Data flow
 //!

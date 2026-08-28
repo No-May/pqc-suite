@@ -232,7 +232,12 @@ impl CryptoDetector for SourceDetector {
 
         for (index, path) in files.iter().enumerate() {
             let display_path = if request.anonymize {
-                PathBuf::from(format!("file-{index:04}"))
+                // Le prefixe du langage fait partie de l'etiquette : chaque
+                // detecteur numerote sa propre liste de fichiers, et un rapport
+                // en agrege plusieurs. Sans lui, `file-0000` designerait un
+                // fichier Python, un fichier JavaScript et un certificat dans le
+                // meme rapport.
+                PathBuf::from(format!("file-{}-{index:04}", self.spec.id_prefix))
             } else {
                 path.clone()
             };

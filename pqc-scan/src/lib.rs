@@ -3,7 +3,7 @@
 //! Two detectors, both implementing [`pqc_core::detector::CryptoDetector`].
 //!
 //! [`SourceDetector`] is static analysis of source files through Tree-sitter,
-//! with one instance per supported language — Python, JavaScript and TypeScript
+//! with one instance per supported language - Python, JavaScript and TypeScript
 //! today, Go and Rust on the same mechanism later.
 //!
 //! [`CertificateDetector`] reads X.509 certificates, PEM or DER. It reports the

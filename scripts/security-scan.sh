@@ -1,5 +1,9 @@
 #!/usr/bin/env bash
-# Scan de securite complet, execute localement et par .github/workflows/security-audit.yml.
+# Scan de securite complet, execute localement.
+#
+# La CI ne lance pas ce script : `security-audit.yml` rejoue les memes controles
+# en etapes separees, pour que l'echec designe l'outil en cause. Les deux listes
+# doivent donc etre tenues ensemble.
 #
 # Remplace les fonctions de GitHub Advanced Security (CodeQL, secret scanning)
 # indisponibles sur un compte Free en repo prive.
@@ -37,7 +41,7 @@ available() {
     if command -v "$1" >/dev/null 2>&1; then
         return 0
     fi
-    skipped+=("$1 — $2")
+    skipped+=("$1 - $2")
     return 1
 }
 

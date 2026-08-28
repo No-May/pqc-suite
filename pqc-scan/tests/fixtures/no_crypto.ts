@@ -1,9 +1,9 @@
 /**
  * Fixture: aucun usage cryptographique, avec annotations de type.
  *
- * Les noms choisis ici ressemblent a des appels crypto sans en etre. Le fichier
- * sert aussi a verifier que la grammaire TypeScript lit les memes constructions
- * a travers les annotations.
+ * Les noms choisis ici ressemblent a des appels crypto sans en etre. La lecture
+ * des memes constructions a travers les annotations de type est verifiee par
+ * `legacy_crypto.ts`, qui contient de vrais appels.
  */
 
 interface Digest {

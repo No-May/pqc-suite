@@ -1,8 +1,8 @@
 """Fixture: usages cryptographiques a detecter.
 
 Ce fichier n'est pas execute. Il sert de reference au detecteur Python : chaque
-appel ci-dessous doit produire exactement un constat, et les commentaires
-indiquent lequel.
+appel commente doit produire le constat indique. Les appels non commentes, comme
+les `hashes.SHA256()` imbriques, en produisent aussi : ils sont dans la table.
 """
 
 import hashlib

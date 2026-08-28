@@ -131,7 +131,7 @@ fn to_algorithm(entry: &Entry, id: AlgorithmId) -> Algorithm {
 
 #[cfg(test)]
 // Les tests ont le droit de paniquer : c'est leur mode de signalement.
-#[allow(clippy::expect_used)]
+#[allow(clippy::expect_used, clippy::panic)]
 mod tests {
     use super::{normalise, StaticRegistry};
     use crate::table::ENTRIES;
@@ -269,14 +269,26 @@ mod tests {
         // respectent pas RegleSecuAsym. Une cible directe sur une primitive
         // asymetrique cassee recommanderait donc une configuration que la
         // reference declare non conforme.
+        //
+        // Le filtre porte sur la famille et non sur le seul risque : une
+        // fonction de hachage affaiblie migre sans hybridation, et une entree
+        // asymetrique cassee sans remplacement du tout doit echouer ici plutot
+        // que d'etre ignoree.
         let registry = StaticRegistry::new();
         for algorithm in registry.algorithms() {
-            let Some(replacement) = algorithm.replacement.as_ref() else {
-                continue;
-            };
             if algorithm.risk != QuantumRisk::Broken {
                 continue;
             }
+            if !matches!(
+                algorithm.primitive,
+                Primitive::KeyExchange | Primitive::Signature | Primitive::Encryption
+            ) {
+                continue;
+            }
+            let replacement = algorithm
+                .replacement
+                .as_ref()
+                .unwrap_or_else(|| panic!("{} is broken and carries no replacement", algorithm.id));
             assert!(
                 replacement.target.is_hybrid(),
                 "{} recommends a bare post-quantum target",

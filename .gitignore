@@ -4,9 +4,11 @@
 *.pdb
 
 # Secrets et configuration locale. Seul .env.example est versionne.
+# PQC-Suite ne lit aucune variable d'environnement et n'a aucun fichier de
+# configuration : il n'y a donc pas de `.env.example`. Ces regles restent pour
+# qu'un `.env` depose par erreur dans l'arborescence ne parte pas dans un commit.
 .env
 .env.*
-!.env.example
 *.pem
 *.key
 *.p12
@@ -43,6 +45,11 @@ cargo-audit-report.json
 # Vendoring (regenere par scripts/, trop volumineux pour le repo)
 /vendor/
 .cargo/config.toml
+
+# Zone de depot des livraisons preparees hors du poste. Rien de ce qui y atterrit
+# n'a vocation a etre versionne : ce sont des archives dont le contenu est, une
+# fois extrait, deja suivi par ailleurs.
+/_staging/
 
 # Outils et editeurs
 .vscode/

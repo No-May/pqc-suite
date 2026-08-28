@@ -15,7 +15,7 @@ peut etre colle par inadvertance, et moins de contenu a auditer avant publicatio
 | Role | Titulaire | Droits |
 |---|---|---|
 | Owner | No-May | complet, gestion des secrets Actions |
-| Maintainer | aucun | — |
+| Maintainer | aucun | - |
 | Contributor | aucun | fork + PR uniquement |
 
 Aucun outside collaborator. 2FA obligatoire sur le compte proprietaire.
@@ -34,14 +34,20 @@ public.
 
 La ruleset GitHub `protect-main` cible la branche par defaut et applique :
 
-- `Restrict deletions` — suppression de `main` interdite ;
-- `Block force pushes` — reecriture d'historique interdite ;
-- `Require linear history` — pas de commit de merge.
+- `Restrict deletions` : suppression de `main` interdite ;
+- `Block force pushes` : reecriture d'historique interdite ;
+- `Require linear history` : pas de commit de merge ;
+- `Require a pull request before merging` : pas de push direct sur `main`.
 
 Les rulesets sont disponibles sur un compte Free ; les branch protection rules
-classiques ne le sont pas. La regle `Require a pull request before merging` est
-ajoutee une fois la branche `main` initialisee, sans quoi le premier push est
-refuse.
+classiques ne le sont pas. La derniere regle ne peut etre activee qu'une fois la
+branche `main` initialisee, sans quoi le premier push est refuse.
+
+Deux regles restent desactivees, et il faut le savoir : `Require signed commits`
+(aucune cle GPG configuree) et surtout `Require status checks to pass`. Une pull
+request dont la CI est rouge peut donc etre fusionnee. Avec zero approbation
+requise, rien n'empeche aujourd'hui de fusionner du code casse autrement que la
+discipline.
 
 En complement, les hooks locaux refusent le commit et le push sur `main` sans
 attendre l'aller-retour reseau.
@@ -98,6 +104,6 @@ passe par Settings > Secrets and variables > Actions.
 | Branch protection rules | indisponible | rulesets (disponibles) + hooks locaux |
 | Required reviews | indisponible | discipline PR, pas d'automatisation possible |
 | CODEOWNERS applique | indisponible | fichier documentaire |
-| Secret scanning / push protection | indisponible | gitleaks, trufflehog, git-secrets |
+| Secret scanning / push protection | indisponible | gitleaks (obligatoire), trufflehog (verifie seulement) |
 | CodeQL | indisponible | semgrep, clippy, cargo audit |
 | Runners self-hosted | non utilise | runners GitHub |

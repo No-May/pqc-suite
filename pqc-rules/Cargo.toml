@@ -1,6 +1,6 @@
 [package]
 name = "pqc-rules"
-description = "Algorithm knowledge base and scoring rules for the PQC-Suite tooling"
+description = "Algorithm knowledge base for the PQC-Suite tooling"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

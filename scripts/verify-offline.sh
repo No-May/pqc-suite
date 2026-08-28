@@ -25,8 +25,10 @@ trap 'rm -f "$trace"' EXIT
 # c'est le contenu de la trace qui nous interesse.
 strace -f -e trace=network -o "$trace" "$@" >/dev/null 2>&1 || true
 
-# socket(AF_UNIX) est legitime (DNS local, notifications systeme). Seules les
-# familles AF_INET/AF_INET6 constituent une violation.
+# Seules les familles AF_INET et AF_INET6 constituent une violation. Un socket
+# AF_UNIX ne sort pas de la machine : il sert aux notifications systeme et aux
+# bus locaux. La resolution DNS, elle, ouvre bien un socket AF_INET et serait
+# donc signalee.
 violations=$(grep -E 'socket\(AF_INET6?' "$trace" || true)
 
 if [ -n "$violations" ]; then

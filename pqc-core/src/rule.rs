@@ -72,7 +72,9 @@ pub struct Rule {
 
 /// Applies a rule set to findings.
 ///
-/// Implemented by `pqc-rules`. The engine is intentionally read-only with
+/// To be implemented by `pqc-rules`; no implementation exists yet, and
+/// `pqc-scan::rating` carries the provisional scoring in the meantime. The
+/// engine is intentionally read-only with
 /// respect to findings: it returns a decision, the caller decides what to do
 /// with it. That keeps the scoring path testable without constructing a full
 /// [`Finding`] graph.

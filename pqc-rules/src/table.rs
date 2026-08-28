@@ -6,9 +6,13 @@
 //!
 //! Identifiers are parameterless where the parameter does not change the
 //! post-quantum verdict. Shor's algorithm breaks RSA-2048 and RSA-4096 alike,
-//! so a single `RSA-ENCRYPTION` entry covers both and the detector reports the
-//! observed key size as evidence. AES is the exception: 128 and 256 bits land
-//! on opposite sides of the Grover margin, so they are separate rows.
+//! so a single `RSA-KEY-TRANSPORT` entry covers both. AES is the exception:
+//! 128 and 256 bits land on opposite sides of the Grover margin, so they are
+//! separate rows.
+//!
+//! No detector reports the observed key size today. That is a known gap, not an
+//! omission of this module: it becomes blocking the day a row depends on the
+//! size, which the dated ANSSI rules on RSA moduli will require.
 
 use pqc_core::algorithm::{AnssiStatus, NistStandard, Primitive, QuantumRisk};
 
@@ -172,7 +176,7 @@ pub(crate) const ENTRIES: &[Entry] = &[
         risk: QuantumRisk::Broken,
         // Plus severe que RSA et ECDSA, et pour une raison anterieure au
         // quantique : FIPS 186-5 section 4 retire la generation de signature
-        // DSA — « This standard no longer approves the DSA for digital
+        // DSA - « This standard no longer approves the DSA for digital
         // signature generation ». Seule la verification de signatures
         // anterieures reste permise.
         //
@@ -261,7 +265,7 @@ pub(crate) const ENTRIES: &[Entry] = &[
         risk: QuantumRisk::Weakened,
         // `Compliant` et non `Deprecated`. L'ANSSI ne deprecie pas AES-128 :
         // RegleTailleCleSym fixe le minimum a 128 bits, qu'il respecte. C'est
-        // RecoPQTailleCleSym qu'il ne respecte pas — « lorsqu'une securite
+        // RecoPQTailleCleSym qu'il ne respecte pas - « lorsqu'une securite
         // post-quantique est visee, il est recommande d'employer des cles
         // symetriques d'au moins 192 bits ».
         //

@@ -41,7 +41,8 @@ impl fmt::Display for AlgorithmId {
 /// Cryptographic function a primitive performs.
 ///
 /// This drives replacement selection: a KEM cannot stand in for a signature
-/// scheme, so `pqc-migrate` refuses any mapping that crosses families.
+/// scheme, and `replacements_stay_within_the_same_primitive_family` in
+/// `pqc-rules` rejects any table row that crosses families.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[non_exhaustive]
 pub enum Primitive {
@@ -50,6 +51,10 @@ pub enum Primitive {
     /// Digital signature: RSA-PSS, ECDSA, ML-DSA, SLH-DSA.
     Signature,
     /// Asymmetric encryption of a payload, as opposed to key establishment.
+    ///
+    /// Reserved: no registry row uses it today. `rsaEncryption` denotes key
+    /// transport in the artefacts this tool reads, so it is filed under
+    /// `KeyExchange` - see the modelling note in `docs/ARCHITECTURE.md`.
     Encryption,
     /// Cryptographic hash function.
     Hash,
@@ -86,6 +91,9 @@ pub enum NistStandard {
     /// FIPS 204, ML-DSA (formerly CRYSTALS-Dilithium).
     Fips204,
     /// FIPS 205, SLH-DSA (formerly SPHINCS+).
+    ///
+    /// Reserved: SLH-DSA is in the registry but no row names it as a
+    /// replacement target, so this variant is never constructed today.
     Fips205,
 }
 

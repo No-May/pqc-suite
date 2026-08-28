@@ -53,6 +53,26 @@ jobs:
       - run: cargo fetch --locked
       - run: cargo test --workspace --all-features --offline
 
+  msrv:
+    needs: lint
+    runs-on: ubuntu-latest
+    # `rust-version` dans Cargo.toml et « Rust 1.85 minimum » dans le README
+    # sont des affirmations comme les autres : sans ce job, personne ne compile
+    # jamais avec la version annoncee et elle devient fausse en silence. C'est
+    # ce qui s'est produit avec 1.76, restee declaree apres l'ajout de
+    # `x509-cert`, qui exige 1.85.
+    env:
+      # Prioritaire sur rust-toolchain.toml, qui epingle le toolchain de
+      # developpement et non le minimum supporte.
+      RUSTUP_TOOLCHAIN: "1.85"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@6c977a6ca4077a0ceb28ffbe03f59d46e9ac8772 # v1
+        with:
+          toolchain: "1.85"
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+      - run: cargo check --workspace --all-features --all-targets
+
   no-network:
     needs: lint
     runs-on: ubuntu-latest
@@ -84,13 +104,16 @@ jobs:
           fi
       - name: Le drapeau network doit refuser de compiler seul
         run: |
-          # docs/SECURITY.md affirme que la feature `network` ne compile pas sans
-          # `allow-network`. Une affirmation de ce genre doit etre verifiee, sinon
-          # elle se contente d'exister dans la documentation.
-          if cargo check -p pqc-scan --features network >/dev/null 2>&1; then
-            echo "la feature network a compile sans allow-network" >&2
-            exit 1
-          fi
+          # docs/SECURITY.md affirme que les TROIS crates portent la garde. La
+          # verifier sur une seule laisserait les deux autres se degrader sans
+          # que rien ne le signale.
+          for crate in pqc-core pqc-rules pqc-scan; do
+            if cargo check -p "$crate" --features network >/dev/null 2>&1; then
+              echo "${crate}: la feature network a compile sans allow-network" >&2
+              exit 1
+            fi
+            echo "${crate}: refus confirme"
+          done
       - name: Verifier l'absence d'appels reseau sur un scan reel
         run: |
           # --help ne parcourt aucun fichier. Un scan complet est le chemin ou

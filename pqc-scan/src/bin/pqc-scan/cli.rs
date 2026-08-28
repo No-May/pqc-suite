@@ -4,7 +4,7 @@
 //! positional argument. `clap` would bring a derive macro, a colour crate and a
 //! terminal-width crate to render a help text this file writes in twenty lines.
 //! `lexopt` is one crate with no dependencies of its own, and the parsing loop
-//! stays readable — which matters more here than the ergonomics, since a
+//! stays readable - which matters more here than the ergonomics, since a
 //! misparsed `--exclude` silently scans a directory the user meant to keep out.
 
 use pqc_core::compliance::{ComplianceProfile, ProfileId};
@@ -12,9 +12,9 @@ use pqc_core::finding::Severity;
 use std::fmt;
 use std::path::PathBuf;
 
-/// Text printed by `--help`.
-pub(crate) const USAGE: &str = "\
-pqc-scan — cryptographic inventory of a source tree
+/// Body of `--help`, without the severity list.
+const USAGE_BODY: &str = "\
+pqc-scan - cryptographic inventory of a source tree
 
 USAGE:
     pqc-scan [OPTIONS] <PATH>
@@ -31,16 +31,29 @@ OPTIONS:
                                   (default: high)
     -h, --help                    Print this help
     -V, --version                 Print the version
+";
 
-SEVERITY BUCKETS:
-    critical, high, medium, low, informational
-
+/// Tail of `--help`, printed after the severity list.
+const USAGE_TAIL: &str = "\
 EXIT STATUS:
     0    scan completed, nothing at or above --fail-on
     1    findings at or above --fail-on
     2    usage error
     3    scan error
 ";
+
+/// Text printed by `--help`.
+///
+/// The severity list is built from [`Severity::ALL`] rather than written out:
+/// a hand-written list drifts from the parser the day a bucket is added, and
+/// the two would then disagree about what the tool accepts.
+pub(crate) fn usage() -> String {
+    let buckets: Vec<&str> = Severity::ALL.into_iter().map(Severity::as_str).collect();
+    format!(
+        "{USAGE_BODY}\nSEVERITY BUCKETS:\n    {}\n\n{USAGE_TAIL}",
+        buckets.join(", ")
+    )
+}
 
 /// What the user asked for.
 #[derive(Debug, PartialEq, Eq)]
