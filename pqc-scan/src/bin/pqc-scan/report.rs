@@ -11,7 +11,7 @@ use crate::json::Json;
 use pqc_core::algorithm::AlgorithmId;
 use pqc_core::compliance::{Assessment, Verdict};
 use pqc_core::error::CoreError;
-use pqc_core::finding::{Finding, Severity};
+use pqc_core::finding::{Finding, KeyStrength, Severity};
 use pqc_core::report::{ReportFormat, ReportGenerator, ReportInput};
 use std::fmt::Write as _;
 
@@ -67,6 +67,34 @@ fn write_finding(json: &mut Json, finding: &Finding, assessment: Option<&Assessm
     json.string(finding.detector.as_str());
     json.key("algorithm");
     json.string(finding.algorithm.as_str());
+
+    // Null rather than a zero or an empty object when nothing was observed:
+    // « the artefact states no size » and « the size is zero » are not the
+    // same statement, and a dated rule about to consume this must tell them
+    // apart.
+    json.key("strength");
+    match &finding.strength {
+        KeyStrength::Unknown => json.null(),
+        KeyStrength::Bits(bits) => {
+            json.begin_object();
+            json.key("bits");
+            json.number(u64::from(bits.get()));
+            json.key("curve");
+            json.null();
+            json.end_object();
+        }
+        KeyStrength::NamedCurve { name, bits } => {
+            json.begin_object();
+            json.key("bits");
+            json.number(u64::from(bits.get()));
+            json.key("curve");
+            json.string(name);
+            json.end_object();
+        }
+        // KeyStrength is non_exhaustive; a shape this writer does not know
+        // must not be rendered as « nothing observed ».
+        _ => json.string("unrecognised"),
+    }
     json.key("severity");
     json.string(finding.severity.as_str());
     json.key("score");
@@ -175,9 +203,14 @@ impl ReportGenerator for TextReport {
         for finding in input.findings {
             // write! to a String cannot fail; the Result is discarded rather
             // than unwrapped, which the workspace lints forbid.
+            let strength = if finding.strength.is_known() {
+                format!(" [{}]", finding.strength)
+            } else {
+                String::new()
+            };
             let _ = writeln!(
                 out,
-                "{}: {}: {} (score {})",
+                "{}: {}: {}{strength} (score {})",
                 finding.location,
                 finding.severity,
                 finding.algorithm,
@@ -269,7 +302,9 @@ mod tests {
     use pqc_core::algorithm::{AlgorithmId, MigrationTarget};
     use pqc_core::compliance::{Assessment, ComplianceProfile, ComplianceRuleSet, ProfileId};
     use pqc_core::detector::DetectorKind;
-    use pqc_core::finding::{Finding, FindingId, Location, Remediation, RiskScore, Severity};
+    use pqc_core::finding::{
+        Finding, FindingId, KeyStrength, Location, Remediation, RiskScore, Severity,
+    };
     use pqc_core::report::{ReportGenerator, ReportInput};
     use pqc_rules::StaticProfile;
     use std::num::NonZeroU32;
@@ -279,6 +314,7 @@ mod tests {
         Finding {
             id: FindingId::new("PY-SHA-1-app.py-1"),
             detector: DetectorKind::StaticSource,
+            strength: KeyStrength::Unknown,
             algorithm: AlgorithmId::new("SHA-1"),
             location: Location {
                 path: PathBuf::from("app.py"),

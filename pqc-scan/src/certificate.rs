@@ -18,13 +18,15 @@
 
 use crate::rating::{provisional_rating, sanitise};
 use crate::walk::collect_files;
-use der::Decode;
+use der::asn1::UintRef;
+use der::{Decode, Reader as _, SliceReader};
 use pqc_core::algorithm::{Algorithm, AlgorithmId, AlgorithmRegistry};
 use pqc_core::detector::{CryptoDetector, DetectorKind, ScanRequest};
 use pqc_core::error::CoreError;
-use pqc_core::finding::{Finding, FindingId, Location, Remediation};
+use pqc_core::finding::{Finding, FindingId, KeyStrength, Location, Remediation};
 use pqc_rules::StaticRegistry;
 use std::collections::BTreeMap;
+use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 use x509_cert::Certificate;
 
@@ -118,6 +120,82 @@ const SIGNATURE_OIDS: &[SignatureOid] = &[
     },
 ];
 
+/// One named elliptic curve, by the OID a certificate carries for it.
+struct NamedCurve {
+    /// Object identifier of the curve, in dotted form.
+    oid: &'static str,
+    /// Name in the spelling the standards use, which is what an operator
+    /// recognises in a configuration file.
+    name: &'static str,
+    /// Size of the field, in bits.
+    bits: u32,
+}
+
+/// Curves covered.
+///
+/// Same rule as the signature table: an OID absent from this list yields no
+/// size rather than a guess. Restricted to the curves that actually appear in
+/// the certificates this tool is pointed at; a longer list would be a claim of
+/// coverage nobody has checked.
+const NAMED_CURVES: &[NamedCurve] = &[
+    NamedCurve {
+        oid: "1.2.840.10045.3.1.7",
+        name: "P-256",
+        bits: 256,
+    },
+    NamedCurve {
+        oid: "1.3.132.0.34",
+        name: "P-384",
+        bits: 384,
+    },
+    NamedCurve {
+        oid: "1.3.132.0.35",
+        name: "P-521",
+        // 521, not 512. The field is a Mersenne prime; rounding it to a power
+        // of two would be wrong in the direction that understates the key.
+        bits: 521,
+    },
+];
+
+/// Bit length of a big-endian integer whose leading zeroes are already stripped.
+///
+/// A 2048-bit modulus is 256 bytes whose top byte has its high bit set, so the
+/// byte count alone is right only when that bit is set. Certificates in the
+/// wild do carry moduli one or two bits short of the round figure, and
+/// reporting 2048 for a 2047-bit key would be the kind of rounding that makes
+/// a threshold rule wrong at exactly the boundary it exists for.
+fn bit_length(bytes: &[u8]) -> Option<NonZeroU32> {
+    let (first, rest) = bytes.split_first()?;
+    // `u8::leading_zeros` already counts within eight bits. Treating it as a
+    // 32-bit count and subtracting 24 is the mistake this comment exists to
+    // prevent: it underflows on every input, and the size silently disappears
+    // from every report.
+    let bits_in_first = 8u32.checked_sub(first.leading_zeros())?;
+    let rest_bits = u32::try_from(rest.len()).ok()?.checked_mul(8)?;
+    NonZeroU32::new(bits_in_first.checked_add(rest_bits)?)
+}
+
+/// Modulus size of an RSA public key, from the DER inside the SPKI bit string.
+///
+/// RFC 8017 appendix A.1.1: `RSAPublicKey ::= SEQUENCE { modulus INTEGER,
+/// publicExponent INTEGER }`. Decoded with `der` rather than by walking the
+/// bytes: a hand-rolled length parser on attacker-supplied input is exactly
+/// what this project refuses elsewhere.
+fn rsa_modulus_bits(key: &[u8]) -> Option<NonZeroU32> {
+    let mut reader = SliceReader::new(key).ok()?;
+    let bits = reader
+        .sequence(|body| {
+            let modulus: UintRef<'_> = body.decode()?;
+            // The exponent is read so the sequence is consumed as the standard
+            // defines it. A trailing field would mean this is not an
+            // RSAPublicKey and the size must not be reported.
+            let _exponent: UintRef<'_> = body.decode()?;
+            Ok::<_, der::Error>(bit_length(modulus.as_bytes()))
+        })
+        .ok()??;
+    Some(bits)
+}
+
 fn split_signature(oid: &str) -> Option<&'static SignatureOid> {
     SIGNATURE_OIDS.iter().find(|entry| entry.oid == oid)
 }
@@ -155,11 +233,20 @@ impl CertificateDetector {
                 .oid
                 .to_string();
 
+            // The signature is the issuer's key, whose size this certificate
+            // does not state. Only the subject public key carries its own
+            // parameters, so only it gets a strength.
             for algorithm in self.signature_algorithms(&signature_oid) {
-                findings.push(self.build_finding(algorithm, display_path, occurrences));
+                findings.push(self.build_finding(
+                    algorithm,
+                    KeyStrength::Unknown,
+                    display_path,
+                    occurrences,
+                ));
             }
             if let Some(algorithm) = self.registry.resolve(&public_key_oid) {
-                findings.push(self.build_finding(algorithm, display_path, occurrences));
+                let strength = subject_key_strength(certificate);
+                findings.push(self.build_finding(algorithm, strength, display_path, occurrences));
             }
         }
         Some(findings)
@@ -189,6 +276,7 @@ impl CertificateDetector {
     fn build_finding(
         &self,
         algorithm: &Algorithm,
+        strength: KeyStrength,
         display_path: &Path,
         occurrences: &mut BTreeMap<String, u32>,
     ) -> Finding {
@@ -208,6 +296,7 @@ impl CertificateDetector {
             )),
             detector: DetectorKind::Certificate,
             algorithm: algorithm.id.clone(),
+            strength,
             location: Location {
                 path: display_path.to_path_buf(),
                 // A certificate has no line and no column. The contract in
@@ -306,6 +395,39 @@ impl CryptoDetector for CertificateDetector {
 /// often as PEM, and a wrong guess would silently report nothing. PEM is tried
 /// first because a DER decoder accepts a surprising amount of garbage before
 /// failing.
+/// Parameters of the subject public key, when the certificate states them.
+///
+/// Two shapes, because the two families state it in different places. RSA
+/// carries the modulus inside the key itself; an elliptic curve key carries a
+/// curve OID in the algorithm parameters and says nothing in the key bits. A
+/// family this function does not cover yields `Unknown`, which is what the
+/// report will then say.
+fn subject_key_strength(certificate: &Certificate) -> KeyStrength {
+    let spki = certificate.tbs_certificate().subject_public_key_info();
+
+    if let Some(parameters) = spki.algorithm.parameters.as_ref() {
+        if let Ok(oid) = parameters.decode_as::<der::asn1::ObjectIdentifier>() {
+            let dotted = oid.to_string();
+            if let Some(curve) = NAMED_CURVES.iter().find(|entry| entry.oid == dotted) {
+                if let Some(bits) = NonZeroU32::new(curve.bits) {
+                    return KeyStrength::NamedCurve {
+                        name: curve.name.to_owned(),
+                        bits,
+                    };
+                }
+            }
+            // A curve OID this table does not carry: the key is elliptic and
+            // its size stays unstated, which is the honest answer.
+            return KeyStrength::Unknown;
+        }
+    }
+
+    spki.subject_public_key
+        .as_bytes()
+        .and_then(rsa_modulus_bits)
+        .map_or(KeyStrength::Unknown, KeyStrength::Bits)
+}
+
 fn decode(bytes: &[u8]) -> Option<Vec<Certificate>> {
     if let Ok(chain) = Certificate::load_pem_chain(bytes) {
         if !chain.is_empty() {
@@ -323,6 +445,7 @@ mod tests {
     use pqc_core::detector::CryptoDetector;
     use pqc_rules::StaticRegistry;
     use std::collections::BTreeSet;
+    use std::num::NonZeroU32;
     use std::path::Path;
 
     #[test]
@@ -353,6 +476,34 @@ mod tests {
                     entry.oid
                 );
             }
+        }
+    }
+
+    #[test]
+    fn bit_length_counts_bits_not_bytes() {
+        use super::bit_length;
+        // The boundary that matters: a modulus one bit short of the round
+        // figure must not be reported as the round figure, because that is
+        // exactly where a threshold rule decides.
+        let full = [0x80u8; 256];
+        assert_eq!(bit_length(&full).map(NonZeroU32::get), Some(2048));
+
+        let mut short = [0xffu8; 256];
+        short[0] = 0x7f;
+        assert_eq!(bit_length(&short).map(NonZeroU32::get), Some(2047));
+
+        assert_eq!(bit_length(&[0x01]).map(NonZeroU32::get), Some(1));
+        assert_eq!(bit_length(&[0xff]).map(NonZeroU32::get), Some(8));
+        assert_eq!(bit_length(&[]), None);
+    }
+
+    #[test]
+    fn curve_oids_are_unique_and_sized() {
+        use super::NAMED_CURVES;
+        let oids: BTreeSet<&str> = NAMED_CURVES.iter().map(|curve| curve.oid).collect();
+        assert_eq!(oids.len(), NAMED_CURVES.len(), "two rows share an OID");
+        for curve in NAMED_CURVES {
+            assert!(curve.bits > 0, "{} has no size", curve.name);
         }
     }
 

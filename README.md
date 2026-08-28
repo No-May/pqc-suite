@@ -101,9 +101,13 @@ dans `docs/ARCHITECTURE.md`.
   exigence de confidentialite longue, qu'un detecteur statique ne connait pas.
 - **Ed25519 n'est pas reconnu.** Ni la table des algorithmes ni la table d'OID
   ne le portent : un certificat Ed25519 ne produit aucun constat.
-- **La taille de cle n'est pas extraite.** Le rapport dit « RSA », pas
-  « RSA-2048 ». Sans consequence sur le verdict aujourd'hui, bloquant le jour ou
-  les seuils dates de l'ANSSI seront appliques.
+- **La taille de cle n'est extraite que des certificats.** Le module RSA et la
+  courbe nommee sont lus et rapportes (ADR-018) ; un `key_size=2048` ecrit dans
+  du code source ne l'est pas encore.
+- **Aucun seuil date n'est applique.** La taille est rapportee, pas encore
+  confrontee a une regle : le module RSA d'au moins 3072 bits a partir de 2031
+  demande en plus une duree de vie attendue, que la ligne de commande ne sait
+  pas recevoir.
 - **Les imports ne sont pas resolus.** Un objet local nomme `crypto` portant une
   methode `createHash` produit un faux constat.
 - **Un algorithme nomme par une variable est invisible.**

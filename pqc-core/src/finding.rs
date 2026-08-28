@@ -150,6 +150,64 @@ pub struct Remediation {
     pub caveat: Option<String>,
 }
 
+/// Parameter size actually observed at a site.
+///
+/// Deliberately not part of [`AlgorithmId`]. The registry is parameterless
+/// where the parameter does not change the post-quantum verdict - Shor breaks
+/// RSA-2048 and RSA-4096 alike, so both resolve to the same row. The size is
+/// still what a dated classical rule turns on, so it is carried beside the
+/// identifier rather than folded into it.
+///
+/// `Unknown` is the honest default and stays the common case: most call sites
+/// name no size, and a detector that guessed one would be inventing the input
+/// a compliance rule is about to consume.
+#[derive(Debug, Clone, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[non_exhaustive]
+pub enum KeyStrength {
+    /// The artefact does not state it, or no detector can read it here.
+    #[default]
+    Unknown,
+    /// Modulus or group size in bits, as stated by the artefact.
+    Bits(NonZeroU32),
+    /// Named elliptic curve, with the size of its field.
+    ///
+    /// Both halves are kept: the name is what an operator recognises in a
+    /// configuration, the size is what a rule compares.
+    NamedCurve {
+        /// Curve name, in the spelling the standards use (`P-256`).
+        name: String,
+        /// Size of the field, in bits.
+        bits: NonZeroU32,
+    },
+}
+
+impl KeyStrength {
+    /// Size in bits, whichever form the observation took.
+    #[must_use]
+    pub const fn bits(&self) -> Option<NonZeroU32> {
+        match self {
+            Self::Unknown => None,
+            Self::Bits(bits) | Self::NamedCurve { bits, .. } => Some(*bits),
+        }
+    }
+
+    /// Whether anything was observed.
+    #[must_use]
+    pub const fn is_known(&self) -> bool {
+        !matches!(self, Self::Unknown)
+    }
+}
+
+impl fmt::Display for KeyStrength {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Unknown => f.write_str("unknown"),
+            Self::Bits(bits) => write!(f, "{bits} bits"),
+            Self::NamedCurve { name, bits } => write!(f, "{name} ({bits} bits)"),
+        }
+    }
+}
+
 /// Stable identifier of a finding across runs.
 ///
 /// Derived by the detector from the location and the observed primitive, never
@@ -187,6 +245,8 @@ pub struct Finding {
     pub detector: DetectorKind,
     /// Primitive that was observed.
     pub algorithm: AlgorithmId,
+    /// Parameter size observed at the site, when the artefact states one.
+    pub strength: KeyStrength,
     /// Where it was observed.
     pub location: Location,
     /// Triage bucket.

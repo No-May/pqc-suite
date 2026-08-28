@@ -43,10 +43,10 @@ struct Row {
 
 /// ANSSI post-quantum migration guidance.
 ///
-/// Undetermined rows are not an oversight. RegleFactorisation sets a minimum
-/// RSA modulus that depends on the intended lifetime, and no detector extracts
-/// a key size today; the profile therefore says it cannot conclude rather than
-/// concluding from nothing.
+/// The rows here do not turn on a size. RegleFactorisation sets a minimum RSA
+/// modulus, but ReglePQSecuAsym rules out the primitive whatever that modulus
+/// is: no size rescues something Shor breaks, so the verdict is reached without
+/// the input the NIST frame is still waiting for.
 static ANSSI_2026: &[Row] = &[
     // Casse par Shor. Aucune taille ne rattrape, donc le verdict ne depend
     // d'aucune entree manquante, contrairement aux seuils de RegleFactorisation.
@@ -150,27 +150,27 @@ static NIST_FIPS_203: &[Row] = &[
     Row {
         id: "RSA-KEY-TRANSPORT",
         verdict: Verdict::Undetermined,
-        reference: "NIST SP 800-131A Rev. 3 ipd (2024-11): the verdict depends on the modulus size, which no detector extracts",
+        reference: "NIST SP 800-131A Rev. 3 ipd (2024-11): the verdict turns on the modulus size and on the intended lifetime; no dated threshold is modelled yet",
     },
     Row {
         id: "RSA-SIGNATURE",
         verdict: Verdict::Undetermined,
-        reference: "NIST SP 800-131A Rev. 3 ipd (2024-11): the verdict depends on the modulus size, which no detector extracts",
+        reference: "NIST SP 800-131A Rev. 3 ipd (2024-11): the verdict turns on the modulus size and on the intended lifetime; no dated threshold is modelled yet",
     },
     Row {
         id: "ECDSA",
         verdict: Verdict::Undetermined,
-        reference: "NIST SP 800-131A Rev. 3 ipd (2024-11): the verdict depends on the named curve, which no detector extracts",
+        reference: "NIST SP 800-131A Rev. 3 ipd (2024-11): the verdict turns on the named curve and on the intended lifetime; no dated threshold is modelled yet",
     },
     Row {
         id: "ECDH",
         verdict: Verdict::Undetermined,
-        reference: "NIST SP 800-131A Rev. 3 ipd (2024-11): the verdict depends on the named curve, which no detector extracts",
+        reference: "NIST SP 800-131A Rev. 3 ipd (2024-11): the verdict turns on the named curve and on the intended lifetime; no dated threshold is modelled yet",
     },
     Row {
         id: "DH",
         verdict: Verdict::Undetermined,
-        reference: "NIST SP 800-131A Rev. 3 ipd (2024-11): the verdict depends on the group size, which no detector extracts",
+        reference: "NIST SP 800-131A Rev. 3 ipd (2024-11): the verdict turns on the group size and on the intended lifetime; no dated threshold is modelled yet",
     },
     Row {
         id: "DSA",
@@ -307,7 +307,7 @@ mod tests {
     use pqc_core::algorithm::{AlgorithmId, AlgorithmRegistry};
     use pqc_core::compliance::{ComplianceProfile, ComplianceRuleSet, ProfileId, Verdict};
     use pqc_core::detector::DetectorKind;
-    use pqc_core::finding::{Finding, FindingId, Location, RiskScore, Severity};
+    use pqc_core::finding::{Finding, FindingId, KeyStrength, Location, RiskScore, Severity};
     use std::collections::BTreeSet;
     use std::path::PathBuf;
 
@@ -316,6 +316,7 @@ mod tests {
             id: FindingId::new("TEST-0001"),
             detector: DetectorKind::StaticSource,
             algorithm: AlgorithmId::new(algorithm),
+            strength: KeyStrength::Unknown,
             location: Location {
                 path: PathBuf::from("sample"),
                 line: None,

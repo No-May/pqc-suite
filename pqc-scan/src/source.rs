@@ -11,7 +11,7 @@ use crate::walk::collect_files;
 use pqc_core::algorithm::{Algorithm, AlgorithmId, AlgorithmRegistry};
 use pqc_core::detector::{CryptoDetector, DetectorKind, ScanRequest};
 use pqc_core::error::CoreError;
-use pqc_core::finding::{Finding, FindingId, Location, Remediation};
+use pqc_core::finding::{Finding, FindingId, KeyStrength, Location, Remediation};
 use pqc_rules::StaticRegistry;
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
@@ -195,6 +195,10 @@ impl SourceDetector {
                 sanitise(&display_path.display().to_string())
             )),
             detector: DetectorKind::StaticSource,
+            // No source-level extraction yet: a key size written as an
+            // argument is read by nothing today. ADR-018 records why the
+            // certificate path came first.
+            strength: KeyStrength::Unknown,
             algorithm: algorithm.id.clone(),
             location,
             severity,

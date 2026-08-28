@@ -1055,3 +1055,65 @@ Le rapport ne porte ni `invocations`, ni `automationDetails`, ni
 possede pas - horodatage d'invocation, identite de la chaine appelante, revision
 du depot - et les inventer pour remplir le document serait exactement ce que ce
 projet reproche a un champ decoratif.
+
+## ADR-018 - La taille de cle est une observation, pas une identite
+
+**Contexte.** Le rapport disait « RSA », jamais « RSA-2048 ». Toutes les regles
+datees en dependent - module d'au moins 2048 bits jusqu'a fin 2030, 3072 a
+partir de 2031 - et le profil `nist-fips-203` rendait `undetermined` sur cinq
+primitives faute de cette entree.
+
+**Decision.** La taille est portee par le constat, dans un champ `strength`, et
+non par l'identifiant du primitif.
+
+**Pourquoi pas dans l'identifiant.** ADR-009 pose que le registre est sans
+parametre la ou le parametre ne change pas le verdict post-quantique : Shor
+casse RSA-2048 et RSA-4096 de la meme facon, donc les deux resolvent vers la
+meme ligne. Introduire `RSA-2048` comme identifiant distinct multiplierait la
+table par le nombre de tailles observables et ferait dependre la resolution
+d'une valeur que la moitie des sites ne declarent pas. La taille est une
+propriete de ce qui a ete observe, pas de ce qui a ete reconnu.
+
+`KeyStrength::Unknown` est la valeur par defaut et reste le cas courant. Un
+detecteur qui devinerait une taille fabriquerait exactement l'entree qu'une
+regle de conformite s'apprete a consommer.
+
+### Ce qui est lu, et ou
+
+Les certificats seulement. La cle publique du sujet porte ses parametres : le
+module pour RSA, dans la cle elle-meme (RFC 8017 annexe A.1.1) ; l'OID de la
+courbe pour les cles elliptiques, dans les parametres de l'algorithme.
+
+L'algorithme de signature n'en recoit aucune : il designe la cle de l'emetteur,
+dont ce certificat ne dit rien. Y reporter la taille du sujet l'attribuerait a
+la mauvaise cle - un test le verifie.
+
+Le decodage passe par `der` et non par une lecture manuelle des octets. Un
+analyseur de longueurs ecrit a la main sur une entree fournie par autrui est
+precisement ce que ce projet refuse ailleurs.
+
+### Le comptage se fait en bits
+
+Un module de 2048 bits tient sur 256 octets, mais un module de 2047 bits aussi.
+Compter les octets et multiplier par huit rend 2048 dans les deux cas, et se
+trompe exactement a la frontiere ou une regle de seuil decide. La longueur est
+donc calculee sur le bit de poids fort, avec un test qui couvre le cas a 2047.
+
+Une remarque de meme nature sur P-521 : le champ est un premier de Mersenne, et
+l'arrondir a 512 sous-estimerait la cle.
+
+### Aucun verdict ne change encore
+
+La taille est rapportee dans les trois formats, et aucun profil ne s'en sert.
+C'est delibere : appliquer un seuil demande de le tirer d'un document primaire
+verifie, et d'une duree de vie attendue que la ligne de commande ne recoit pas.
+Les citations du profil `nist-fips-203` ont ete corrigees en consequence - elles
+disaient « qu'aucun detecteur n'extrait », ce qui vient de devenir faux.
+
+### Limite connue
+
+Les sites de code source ne sont pas couverts. `key_size=2048` en Python est un
+argument nomme, `modulusLength: 2048` en JavaScript une propriete d'objet
+litteral : ni l'un ni l'autre n'est atteignable par le seul crochet
+d'extraction existant, qui lit une chaine en position. C'est un crochet de
+grammaire supplementaire par langage, pas une extension de celui-ci.

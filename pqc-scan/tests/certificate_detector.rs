@@ -7,9 +7,10 @@
 
 use pqc_core::compliance::ComplianceProfile;
 use pqc_core::detector::{CryptoDetector, DetectorKind, ScanRequest};
-use pqc_core::finding::{Finding, Severity};
+use pqc_core::finding::{Finding, KeyStrength, Severity};
 use pqc_scan::CertificateDetector;
 use std::collections::BTreeSet;
+use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 
 fn certificates() -> PathBuf {
@@ -169,4 +170,73 @@ fn anonymise_replaces_the_file_names() {
             "a file name survived anonymisation: {rendered}"
         );
     }
+}
+
+#[test]
+fn an_rsa_subject_key_reports_its_modulus_size() {
+    // The size is what a dated classical rule turns on. Until it was
+    // extracted, the report said « RSA » and a rule about 2048 or 3072 bits
+    // had no input to read.
+    let findings = scan(certificates(), false);
+    let rsa: Vec<&KeyStrength> = findings
+        .iter()
+        .filter(|finding| finding.algorithm.as_str() == "RSA-KEY-TRANSPORT")
+        .map(|finding| &finding.strength)
+        .collect();
+    assert!(!rsa.is_empty(), "the fixtures carry RSA certificates");
+    for strength in rsa {
+        assert_eq!(
+            strength.bits().map(NonZeroU32::get),
+            Some(2048),
+            "unexpected strength: {strength}"
+        );
+    }
+}
+
+#[test]
+fn an_elliptic_subject_key_reports_its_named_curve() {
+    let findings = scan(certificates(), false);
+    let curve = findings
+        .iter()
+        .find(|finding| finding.algorithm.as_str() == "ECDH")
+        .map(|finding| finding.strength.clone());
+    assert_eq!(
+        curve,
+        Some(KeyStrength::NamedCurve {
+            name: "P-256".to_owned(),
+            bits: NonZeroU32::new(256).expect("non zero"),
+        })
+    );
+}
+
+#[test]
+fn a_signature_algorithm_carries_no_strength() {
+    // The signature is made with the issuer's key, whose size this
+    // certificate does not state. Reporting the subject's size there would
+    // attribute it to the wrong key.
+    let findings = scan(certificates(), false);
+    for finding in &findings {
+        if finding.algorithm.as_str() == "SHA-256" || finding.algorithm.as_str() == "SHA-1" {
+            assert!(
+                !finding.strength.is_known(),
+                "{} carries a strength it cannot know",
+                finding.algorithm
+            );
+        }
+    }
+}
+
+#[test]
+fn anonymisation_keeps_the_key_size() {
+    // --anonymize removes what identifies the user's tree: paths and code
+    // excerpts. A modulus size is cryptographic metadata about the artefact,
+    // not about its owner, and it is the whole point of sending the report to
+    // an auditor. Dropping it would make the anonymised report useless for
+    // exactly the reader it exists for.
+    let findings = scan(certificates(), true);
+    let sized = findings
+        .iter()
+        .filter(|finding| finding.strength.is_known())
+        .count();
+    assert!(sized > 0, "every strength was dropped by --anonymize");
 }

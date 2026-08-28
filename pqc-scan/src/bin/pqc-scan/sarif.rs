@@ -27,7 +27,7 @@
 use crate::json::Json;
 use pqc_core::compliance::Verdict;
 use pqc_core::error::CoreError;
-use pqc_core::finding::{Finding, Severity};
+use pqc_core::finding::{Finding, KeyStrength, Severity};
 use pqc_core::report::{ReportFormat, ReportGenerator, ReportInput};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -228,6 +228,16 @@ fn write_result(json: &mut Json, finding: &Finding, input: &ReportInput<'_>) {
     json.begin_object();
     json.key("detector");
     json.string(finding.detector.as_str());
+    json.key("keyBits");
+    match finding.strength.bits() {
+        Some(bits) => json.number(u64::from(bits.get())),
+        None => json.null(),
+    }
+    json.key("curve");
+    json.optional_string(match &finding.strength {
+        KeyStrength::NamedCurve { name, .. } => Some(name.as_str()),
+        _ => None,
+    });
     json.key("severity");
     json.string(finding.severity.as_str());
     json.key("profile");
@@ -278,14 +288,20 @@ fn rank_of(finding: &Finding) -> u8 {
 }
 
 fn message(finding: &Finding, verdict: Option<Verdict>, input: &ReportInput<'_>) -> String {
+    let observed = if finding.strength.is_known() {
+        // Brackets, not parentheses: a named curve already renders as
+        // "P-256 (256 bits)", and nesting parentheses reads as a typo.
+        format!("{} [{}]", finding.algorithm, finding.strength)
+    } else {
+        finding.algorithm.to_string()
+    };
     let mut text = match verdict {
         Some(verdict) => format!(
-            "{} detected. {} under {}.",
-            finding.algorithm,
+            "{observed} detected. {} under {}.",
             verdict.as_str(),
             input.profile
         ),
-        None => format!("{} detected. No profile was evaluated.", finding.algorithm),
+        None => format!("{observed} detected. No profile was evaluated."),
     };
     if let Some(remediation) = &finding.remediation {
         // Phrased against the observed primitive: hybridising ECDH is an
@@ -373,7 +389,9 @@ mod tests {
         Assessment, ComplianceProfile, ComplianceRuleSet, ProfileId, Verdict,
     };
     use pqc_core::detector::DetectorKind;
-    use pqc_core::finding::{Finding, FindingId, Location, Remediation, RiskScore, Severity};
+    use pqc_core::finding::{
+        Finding, FindingId, KeyStrength, Location, Remediation, RiskScore, Severity,
+    };
     use pqc_core::report::{ReportGenerator, ReportInput};
     use pqc_rules::StaticProfile;
     use serde_json::Value;
@@ -385,6 +403,7 @@ mod tests {
             id: FindingId::new(format!("PY-{algorithm}-0001")),
             detector: DetectorKind::StaticSource,
             algorithm: AlgorithmId::new(algorithm),
+            strength: KeyStrength::Unknown,
             location: Location {
                 path: PathBuf::from(path),
                 line: line.and_then(NonZeroU32::new),
