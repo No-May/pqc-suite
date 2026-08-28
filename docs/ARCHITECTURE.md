@@ -559,7 +559,7 @@ le run suivant execute du code que personne ici n'a relu. C'est le vecteur des
 compromissions de chaine d'approvisionnement CI observees ces dernieres annees,
 et `@main` en est la forme la plus exposee.
 
-Les dix-sept references sont desormais des SHA de commit, avec la version
+Les 17 references sont desormais des SHA de commit, avec la version
 lisible en commentaire de fin de ligne. Dependabot est deja configure pour
 `github-actions` et maintient les deux ensemble.
 
@@ -909,3 +909,78 @@ L'outil ne propose pas SLH-DSA comme alternative a l'hybridation de signature :
 d'hybridation de signatures, que les deux mecanismes disposent d'une preuve de
 securite dans le meme modele d'adversaire - une contrainte que l'outil ne sait
 pas encore exprimer non plus. Les deux sont dans la liste d'avant-publication.
+
+## ADR-016 - Le profil de conformite est une table, dans `pqc-rules`
+
+**Contexte.** `--profile` etait accepte, transporte, affiche dans le rapport, et
+ne changeait aucun verdict. Un scan `nist-fips-203` rendait exactement le meme
+resultat qu'un scan `anssi-2026`. Meme classe de defaut que la feature `network`
+avant sa correction : une option qui existe et ne fait rien.
+
+**Decision.** Chaque profil est une table compilee, une ligne par primitive,
+citant la clause dont le verdict est tire. Les tables vivent dans `pqc-rules`,
+a cote de la table des algorithmes.
+
+**Pourquoi pas dans `pqc-compliance`.** Le commentaire du trait le supposait,
+et c'etait une erreur de couche. Un profil est de la connaissance
+cryptographique versionnee, pas un rapport : c'est lui qui decide si un systeme
+est declare conforme, donc il releve du meme raisonnement qu'ADR-009 - il
+appartient a l'artefact qui a ete audite. Le placer dans le crate de reporting
+aurait de plus force `pqc-scan` a dependre de la couche qui le consomme.
+
+**Pourquoi les tables ne derivent pas de la table des algorithmes.** Les deux
+disent quelque chose de la meme primitive, et ce ne sont pas les memes
+affirmations : `AnssiStatus` dit ce que vaut un primitif, un profil dit ce que
+telle publication en fait. Une derivation silencieuse ferait disparaitre le jour
+ou les deux divergeraient - et cette divergence est precisement ce qu'une revue
+doit voir.
+
+### Les deux profils doivent differer
+
+Un test l'exige. PG-083 sections 2.2.2 et 2.2.3 : ML-KEM et ML-DSA seuls ne
+satisfont pas RegleSecuAsym, quel que soit le jeu de parametres. FIPS 203 et 204
+normalisent exactement ce deploiement sans compagnon classique. Sur la meme
+arborescence de fixtures, `anssi-2026` rend 28 non conformes et `nist-fips-203`
+7 non conformes et 21 indetermines. Sans cet invariant, `--profile` pourrait
+redevenir une etiquette sans que personne ne le remarque.
+
+Un second invariant exige que chaque profil couvre chaque primitive du
+registre : ajouter une ligne a la table des algorithmes sans decider ce que
+chaque cadre en dit produirait un `not-applicable` silencieux.
+
+### Cinq verdicts, parce que les sources en distinguent cinq
+
+PG-083 separe les « Regles » des « Recommandations ». Confondre les deux
+rendrait l'outil plus strict que le document qu'il cite : AES-128 ne viole
+aucune Regle et rate RecoPQTailleCleSym. D'ou `recommendation-not-met`.
+
+`undetermined` couvre le cas ou le profil a une regle et le scan n'a pas
+l'entree pour l'appliquer - les seuils dates sur le module RSA, qu'aucun
+detecteur n'extrait aujourd'hui. `compliant` serait une invention, `non-
+compliant` un faux positif. Ce verdict fait echouer le run : meme raisonnement
+que le job `no-network`, un controle qui n'a pas pu s'appliquer ne doit pas se
+declarer satisfait.
+
+`not-applicable` ne fait pas echouer : il signifie que le profil est muet, et
+echouer dessus rendrait rouge tout scan d'une pile non couverte sans rien dire
+d'actionnable.
+
+### Consequence sur le code de sortie
+
+Le contrat d'ADR-012 s'etend : `1` couvre desormais aussi un verdict
+`non-compliant` ou `undetermined`, independamment de `--fail-on`. Un
+`--fail-on critical` ne veut donc plus dire « n'echoue quasiment jamais ». C'est
+assume : la severite est une aide au tri, le verdict est ce que l'outil affirme.
+
+### Limites connues
+
+Les regles datees de PG-083 - module RSA d'au moins 3072 bits a partir de 2031,
+securite post-quantique visee au-dela du 1er janvier 2030 - ne sont pas
+modelisees. Elles demandent deux entrees que le scan n'a pas : la taille de cle
+et la duree de vie attendue du systeme. Le profil `nist-fips-203` rend donc
+`undetermined` sur les primitives dont le verdict depend de la taille, plutot
+que de conclure a partir de rien.
+
+Un profil `Custom` n'a pas de surface d'evaluation dans ce binaire : le scan
+tourne, l'inventaire sort, et le rapport dit qu'aucune conformite n'a ete
+evaluee. Le chargement d'un profil depuis un fichier reste a faire.

@@ -24,9 +24,11 @@
 //! assert!(entry.requires_migration());
 //! ```
 
+mod profile;
 mod registry;
 mod table;
 
+pub use profile::StaticProfile;
 pub use registry::{normalise, StaticRegistry};
 
 // docs/SECURITY.md engage le projet sur l'absence de code reseau. La feature

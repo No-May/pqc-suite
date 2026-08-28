@@ -22,6 +22,15 @@ fn fixtures() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures")
 }
 
+/// A fixture the detectors find nothing in.
+fn no_crypto() -> String {
+    fixtures()
+        .join("no_crypto.py")
+        .to_str()
+        .expect("UTF-8")
+        .to_owned()
+}
+
 fn run(arguments: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_pqc-scan"))
         .args(arguments)
@@ -133,9 +142,17 @@ fn findings_at_the_threshold_fail_the_run() {
     let failing = run(&["--fail-on", "high", root]);
     assert_eq!(failing.status.code(), Some(1));
 
-    // Nothing in the fixtures is Critical: the static detectors never emit it.
-    let passing = run(&["--fail-on", "critical", root]);
-    assert_eq!(passing.status.code(), Some(0));
+    // Nothing in the fixtures is Critical, so the severity threshold alone
+    // would let this pass. It fails on the verdict instead: the fixtures carry
+    // primitives anssi-2026 declares non compliant, and the exit code is the
+    // contract that carries that statement to a pipeline.
+    let on_the_verdict = run(&["--fail-on", "critical", root]);
+    assert_eq!(on_the_verdict.status.code(), Some(1));
+
+    // A tree the profile clears exits 0: the gate reports a verdict, it does
+    // not simply always fail.
+    let clean = run(&["--fail-on", "critical", &no_crypto()]);
+    assert_eq!(clean.status.code(), Some(0));
 }
 
 #[test]
@@ -166,8 +183,14 @@ fn the_text_output_ends_with_a_summary_line() {
     let root = fixtures();
     let output = run(&[root.to_str().expect("UTF-8")]);
     let text = stdout(&output);
-    let last = text.lines().last().unwrap_or_default();
-    assert!(last.contains("findings:"), "unexpected last line: {last}");
+    let mut lines = text.lines().rev();
+    let verdicts = lines.next().unwrap_or_default();
+    let counts = lines.next().unwrap_or_default();
+    assert!(counts.contains("findings:"), "unexpected line: {counts}");
+    assert!(
+        verdicts.starts_with("anssi-2026:"),
+        "unexpected last line: {verdicts}"
+    );
 }
 
 #[test]

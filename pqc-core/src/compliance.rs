@@ -2,7 +2,8 @@
 
 use crate::algorithm::AlgorithmId;
 use crate::error::CoreError;
-use crate::finding::Finding;
+use crate::finding::{Finding, FindingId};
+use std::collections::BTreeMap;
 use std::fmt;
 
 /// Identifier of a user-supplied profile.
@@ -58,16 +59,85 @@ impl fmt::Display for ComplianceProfile {
 }
 
 /// Outcome of evaluating one finding against one profile.
+///
+/// Declared from the verdict most in need of attention to the least, so that
+/// the worst verdict of a scan is the minimum of its verdicts. That ordering
+/// places `NotApplicable` above `Compliant`: a primitive the profile says
+/// nothing about is a gap in coverage, and an auditor should look at it before
+/// looking at one the profile clears.
+///
+/// The scale distinguishes four ways of not being compliant because the sources
+/// do. ANSSI-PG-083 separates rules ("Regle...") from recommendations
+/// ("Reco..."), and collapsing the two would make the tool stricter than the
+/// document it cites.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[non_exhaustive]
 pub enum Verdict {
-    /// The observed primitive satisfies the profile.
-    Compliant,
-    /// The observed primitive violates the profile.
+    /// The observed primitive breaches a rule of the profile.
     NonCompliant,
+    /// The profile carries a rule for this primitive, and the scan lacks the
+    /// input to apply it.
+    ///
+    /// The dated ANSSI thresholds on RSA moduli are the case this exists for:
+    /// the rule depends on a key size no detector extracts today. Reporting
+    /// `Compliant` would be an invention and `NonCompliant` a false positive,
+    /// so the gap is named. It counts as a failure for the exit code: a control
+    /// that could not run must not report success.
+    Undetermined,
+    /// The observed primitive satisfies every rule of the profile and misses a
+    /// recommendation.
+    ///
+    /// AES-128 under ANSSI-PG-083 is the reference case: no rule forbids it,
+    /// RecoPQTailleCleSym advises at least 192 bits of symmetric key.
+    RecommendationNotMet,
     /// The profile has nothing to say about this primitive. Reported as such
     /// rather than as compliant: an auditor needs to see the gap.
     NotApplicable,
+    /// The observed primitive satisfies the profile.
+    Compliant,
+}
+
+impl Verdict {
+    /// Every verdict, from the most in need of attention to the least.
+    pub const ALL: [Self; 5] = [
+        Self::NonCompliant,
+        Self::Undetermined,
+        Self::RecommendationNotMet,
+        Self::NotApplicable,
+        Self::Compliant,
+    ];
+
+    /// Canonical lowercase name, as it appears in reports.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::NonCompliant => "non-compliant",
+            Self::Undetermined => "undetermined",
+            Self::RecommendationNotMet => "recommendation-not-met",
+            Self::NotApplicable => "not-applicable",
+            Self::Compliant => "compliant",
+        }
+    }
+
+    /// Whether this verdict must fail a run that is gating on compliance.
+    ///
+    /// `Undetermined` fails: the profile had something to say and the scan
+    /// could not establish it, which is the same class of silence as a security
+    /// job that passes without having checked anything.
+    ///
+    /// `NotApplicable` does not: it means the profile is silent, and failing on
+    /// it would make every scan of an uncovered stack red without telling the
+    /// operator anything actionable.
+    #[must_use]
+    pub const fn fails_a_gated_run(self) -> bool {
+        matches!(self, Self::NonCompliant | Self::Undetermined)
+    }
+}
+
+impl fmt::Display for Verdict {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
 }
 
 /// A single requirement inside a profile.
@@ -80,6 +150,80 @@ pub struct Requirement {
     /// Reference to the clause this comes from, for example
     /// "ANSSI 2026, section 4.2" or "DORA article 25".
     pub reference: String,
+}
+
+/// Verdicts a scan produced, one per finding.
+///
+/// Built by the caller rather than by the rule set: evaluating a finding and
+/// deciding what to do with the answer are two responsibilities, and a rule set
+/// that accumulated state would be harder to reason about than one that answers
+/// a question.
+///
+/// Absent from a report when the selected profile has no evaluation surface -
+/// an organisation-specific profile this build does not carry. A report then
+/// states the profile and says nothing about conformity, which is honest;
+/// filling the column with `NotApplicable` would not be.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Assessment {
+    profile: ComplianceProfile,
+    verdicts: BTreeMap<FindingId, Verdict>,
+}
+
+impl Assessment {
+    /// Start an empty assessment for `profile`.
+    #[must_use]
+    pub fn new(profile: ComplianceProfile) -> Self {
+        Self {
+            profile,
+            verdicts: BTreeMap::new(),
+        }
+    }
+
+    /// Record the verdict reached for one finding.
+    pub fn record(&mut self, finding: FindingId, verdict: Verdict) {
+        self.verdicts.insert(finding, verdict);
+    }
+
+    /// Profile these verdicts were reached under.
+    #[must_use]
+    pub fn profile(&self) -> &ComplianceProfile {
+        &self.profile
+    }
+
+    /// Verdict for one finding, absent when it was not evaluated.
+    #[must_use]
+    pub fn verdict(&self, finding: &FindingId) -> Option<Verdict> {
+        self.verdicts.get(finding).copied()
+    }
+
+    /// How many findings reached `verdict`.
+    #[must_use]
+    pub fn count(&self, verdict: Verdict) -> usize {
+        self.verdicts
+            .values()
+            .filter(|held| **held == verdict)
+            .count()
+    }
+
+    /// Verdict most in need of attention, absent when nothing was evaluated.
+    #[must_use]
+    pub fn worst(&self) -> Option<Verdict> {
+        self.verdicts.values().copied().min()
+    }
+
+    /// Whether any verdict must fail a run gating on compliance.
+    #[must_use]
+    pub fn fails_a_gated_run(&self) -> bool {
+        self.verdicts
+            .values()
+            .any(|verdict| verdict.fails_a_gated_run())
+    }
+
+    /// Whether nothing was evaluated.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.verdicts.is_empty()
+    }
 }
 
 /// Evaluation surface of a loaded profile.
@@ -109,7 +253,39 @@ pub trait ComplianceRuleSet {
 
 #[cfg(test)]
 mod tests {
-    use super::{ComplianceProfile, ProfileId};
+    use super::{ComplianceProfile, ProfileId, Verdict};
+    use std::collections::BTreeSet;
+
+    #[test]
+    fn the_worst_verdict_of_a_scan_is_the_minimum() {
+        let scan = [
+            Verdict::Compliant,
+            Verdict::NonCompliant,
+            Verdict::NotApplicable,
+        ];
+        assert_eq!(scan.into_iter().min(), Some(Verdict::NonCompliant));
+    }
+
+    #[test]
+    fn an_uncovered_primitive_outranks_a_cleared_one() {
+        // An auditor reads the gaps before the clean rows.
+        assert!(Verdict::NotApplicable < Verdict::Compliant);
+    }
+
+    #[test]
+    fn verdict_names_are_unique() {
+        let names: BTreeSet<&str> = Verdict::ALL.iter().map(|v| v.as_str()).collect();
+        assert_eq!(names.len(), Verdict::ALL.len());
+    }
+
+    #[test]
+    fn a_control_that_could_not_run_fails_the_gate() {
+        assert!(Verdict::Undetermined.fails_a_gated_run());
+        assert!(Verdict::NonCompliant.fails_a_gated_run());
+        assert!(!Verdict::RecommendationNotMet.fails_a_gated_run());
+        assert!(!Verdict::NotApplicable.fails_a_gated_run());
+        assert!(!Verdict::Compliant.fails_a_gated_run());
+    }
 
     #[test]
     fn default_profile_is_anssi() {

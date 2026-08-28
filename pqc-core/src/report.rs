@@ -1,6 +1,6 @@
 //! Report rendering contract.
 
-use crate::compliance::ComplianceProfile;
+use crate::compliance::{Assessment, ComplianceProfile};
 use crate::error::CoreError;
 use crate::finding::Finding;
 
@@ -52,6 +52,14 @@ pub struct ReportInput<'a> {
     pub findings: &'a [Finding],
     /// Profile the scan was evaluated against.
     pub profile: &'a ComplianceProfile,
+    /// Verdicts reached under `profile`, absent when this build carries no
+    /// evaluation surface for it.
+    ///
+    /// A renderer must not substitute its own default here: « the profile said
+    /// nothing » and « no profile could be applied » are different statements,
+    /// and only the second one is a gap in the tool rather than in the scanned
+    /// system.
+    pub assessment: Option<&'a Assessment>,
     /// Root that was scanned, replaced by a placeholder under `--anonymize`.
     ///
     /// The root is the one path an index cannot stand in for: there is only

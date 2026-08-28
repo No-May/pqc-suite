@@ -35,11 +35,27 @@ OPTIONS:
 
 /// Tail of `--help`, printed after the severity list.
 const USAGE_TAIL: &str = "\
+VERDICTS:
+    Each finding is evaluated against --profile. A profile this build does
+    not carry, such as custom:<id>, produces no verdict at all rather than a
+    reassuring one.
+
+    non-compliant             breaches a rule of the profile
+    undetermined              the profile has a rule, the scan lacks the input
+                              to apply it (a key size, for instance)
+    recommendation-not-met    satisfies every rule, misses a recommendation
+    not-applicable            the profile says nothing about this primitive
+    compliant                 satisfies the profile
+
 EXIT STATUS:
-    0    scan completed, nothing at or above --fail-on
-    1    findings at or above --fail-on
+    0    scan completed, nothing at or above --fail-on and no failing verdict
+    1    findings at or above --fail-on, or a non-compliant or undetermined
+         verdict under --profile
     2    usage error
     3    scan error
+
+    An undetermined verdict fails the run on purpose: a control that could
+    not be applied must not report success.
 ";
 
 /// Text printed by `--help`.

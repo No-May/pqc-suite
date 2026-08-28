@@ -16,7 +16,7 @@ de commande utilisable.
 | `pqc-scan` | inventaire cryptographique (sources, certificats, dependances) | sources Python/JS/TS, certificats |
 | `pqc-migrate` | plan de migration et analyse d'impact (ADR-014) | a venir |
 | `pqc-compliance` | rapports ANSSI, DORA article 25, NIS2 | a venir |
-| `pqc-rules` | table des algorithmes, compilee (ADR-009) | registre |
+| `pqc-rules` | table des algorithmes et profils de conformite (ADR-009, ADR-016) | registre, deux profils |
 
 Les arbitrages d'architecture sont dans [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
@@ -52,8 +52,21 @@ cargo run --bin pqc-scan -- --anonymize --min-severity high .
 `--anonymize` supprime les extraits de code et remplace les noms de fichiers par
 leur index : c'est ce qui rend un rapport transmissible a un tiers.
 
-Codes de sortie : `0` rien au-dessus de `--fail-on`, `1` constats atteignant ce
-seuil, `2` erreur d'invocation, `3` erreur de scan. Voir ADR-012.
+`--profile` evalue chaque constat contre un referentiel et rend un verdict :
+`non-compliant`, `undetermined`, `recommendation-not-met`, `not-applicable` ou
+`compliant`. Les deux profils integres ne disent pas la meme chose du meme
+code - PG-083 refuse un ML-KEM-768 seul, FIPS 203 le normalise tel quel :
+
+```bash
+cargo run --bin pqc-scan -- --profile anssi-2026 .
+cargo run --bin pqc-scan -- --profile nist-fips-203 .
+```
+
+Codes de sortie : `0` rien au-dessus de `--fail-on` et aucun verdict en echec,
+`1` constats atteignant ce seuil ou verdict `non-compliant` ou `undetermined`,
+`2` erreur d'invocation, `3` erreur de scan. Voir ADR-012 et ADR-016. Un verdict
+`undetermined` fait echouer le run : un controle qui n'a pas pu s'appliquer ne
+doit pas se declarer satisfait.
 
 `pqc-scan --help` liste les options.
 
@@ -75,9 +88,14 @@ Un outil d'inventaire cryptographique est juge sur ce qu'il rate autant que sur
 ce qu'il trouve. Ce qui suit est a jour ; les arbitrages correspondants sont
 dans `docs/ARCHITECTURE.md`.
 
-- **`--profile` n'a aucun effet sur les verdicts.** Le profil est enregistre
-  dans le rapport, mais aucun moteur de conformite ne l'applique encore. Un scan
-  `nist-fips-203` rend le meme resultat qu'un scan `anssi-2026`.
+- **Les regles datees de l'ANSSI ne sont pas modelisees.** Module RSA d'au moins
+  3072 bits a partir de 2031, securite post-quantique visee au-dela du 1er
+  janvier 2030 : ces seuils demandent la taille de cle et la duree de vie
+  attendue du systeme, que le scan n'a pas. Les verdicts concernes sortent en
+  `undetermined` plutot que d'etre devines.
+- **Un profil `custom:<id>` n'est pas evalue.** Le chargement d'un profil depuis
+  un fichier n'existe pas : le scan tourne, l'inventaire sort, et le rapport dit
+  qu'aucune conformite n'a ete evaluee.
 - **`Severity::Critical` n'est jamais emis.** Il est reserve aux donnees a
   exigence de confidentialite longue, qu'un detecteur statique ne connait pas.
 - **Ed25519 n'est pas reconnu.** Ni la table des algorithmes ni la table d'OID

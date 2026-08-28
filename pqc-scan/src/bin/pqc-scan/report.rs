@@ -9,6 +9,7 @@
 
 use crate::json::Json;
 use pqc_core::algorithm::AlgorithmId;
+use pqc_core::compliance::{Assessment, Verdict};
 use pqc_core::error::CoreError;
 use pqc_core::finding::{Finding, Severity};
 use pqc_core::report::{ReportFormat, ReportGenerator, ReportInput};
@@ -42,19 +43,22 @@ impl ReportGenerator for JsonReport {
         json.key("findings");
         json.begin_array();
         for finding in input.findings {
-            write_finding(&mut json, finding);
+            write_finding(&mut json, finding, input.assessment);
         }
         json.end_array();
 
         json.key("summary");
         write_summary(&mut json, input.findings);
 
+        json.key("compliance");
+        write_compliance(&mut json, input.assessment);
+
         json.end_object();
         Ok(json.finish())
     }
 }
 
-fn write_finding(json: &mut Json, finding: &Finding) {
+fn write_finding(json: &mut Json, finding: &Finding, assessment: Option<&Assessment>) {
     json.begin_object();
 
     json.key("id");
@@ -80,6 +84,16 @@ fn write_finding(json: &mut Json, finding: &Finding) {
         Some(column) => json.number(u64::from(column.get())),
         None => json.null(),
     }
+
+    // Null rather than "not-applicable" when no profile could be applied: a
+    // consumer must be able to tell « the profile cleared nothing about this »
+    // from « no profile was evaluated at all ».
+    json.key("verdict");
+    json.optional_string(
+        assessment
+            .and_then(|held| held.verdict(&finding.id))
+            .map(Verdict::as_str),
+    );
 
     json.key("evidence");
     json.optional_string(finding.evidence.as_deref());
@@ -125,6 +139,24 @@ fn write_summary(json: &mut Json, findings: &[Finding]) {
     json.end_object();
 }
 
+/// Verdict counts, or `null` when this build carries no surface for the profile.
+fn write_compliance(json: &mut Json, assessment: Option<&Assessment>) {
+    let Some(assessment) = assessment else {
+        json.null();
+        return;
+    };
+    json.begin_object();
+    json.key("profile");
+    json.string(&assessment.profile().to_string());
+    json.key("worst");
+    json.optional_string(assessment.worst().map(Verdict::as_str));
+    for verdict in Verdict::ALL {
+        json.key(verdict.as_str());
+        json.number(as_u64(assessment.count(verdict)));
+    }
+    json.end_object();
+}
+
 /// Human-readable output.
 pub(crate) struct TextReport;
 
@@ -151,6 +183,9 @@ impl ReportGenerator for TextReport {
                 finding.algorithm,
                 finding.score.value()
             );
+            if let Some(verdict) = input.assessment.and_then(|held| held.verdict(&finding.id)) {
+                let _ = writeln!(out, "  {}: {verdict}", input.profile);
+            }
             if let Some(evidence) = &finding.evidence {
                 let _ = writeln!(out, "  {evidence}");
             }
@@ -163,11 +198,30 @@ impl ReportGenerator for TextReport {
         }
 
         let _ = writeln!(out, "{}", summary_line(input.findings));
+        if let Some(assessment) = input.assessment {
+            let _ = writeln!(out, "{}", compliance_line(assessment));
+        }
         Ok(out)
     }
 }
 
 /// One line stating what was found, and nothing when nothing was.
+/// One line stating how the scan stands against the profile.
+///
+/// Printed only when a profile could be applied. A run whose profile has no
+/// built-in surface prints nothing here rather than a reassuring zero.
+fn compliance_line(assessment: &Assessment) -> String {
+    if assessment.is_empty() {
+        return format!("{}: nothing to evaluate", assessment.profile());
+    }
+    let counted = Verdict::ALL
+        .iter()
+        .map(|verdict| format!("{} {verdict}", assessment.count(*verdict)))
+        .collect::<Vec<_>>()
+        .join(", ");
+    format!("{}: {counted}", assessment.profile())
+}
+
 fn summary_line(findings: &[Finding]) -> String {
     if findings.is_empty() {
         return "no findings".to_owned();
@@ -209,10 +263,11 @@ fn count(findings: &[Finding], severity: Severity) -> usize {
 mod tests {
     use super::{JsonReport, TextReport};
     use pqc_core::algorithm::{AlgorithmId, MigrationTarget};
-    use pqc_core::compliance::ComplianceProfile;
+    use pqc_core::compliance::{Assessment, ComplianceProfile, ComplianceRuleSet, ProfileId};
     use pqc_core::detector::DetectorKind;
     use pqc_core::finding::{Finding, FindingId, Location, Remediation, RiskScore, Severity};
     use pqc_core::report::{ReportGenerator, ReportInput};
+    use pqc_rules::StaticProfile;
     use std::num::NonZeroU32;
     use std::path::PathBuf;
 
@@ -237,12 +292,46 @@ mod tests {
         }
     }
 
+    /// Verdicts under `anssi-2026`, as the binary computes them.
+    ///
+    /// The helpers render with an assessment rather than without, so the
+    /// verdict path is the one under test by default; the two `_unassessed`
+    /// tests below cover the other case explicitly.
+    fn assess(findings: &[Finding]) -> Assessment {
+        let profile = ComplianceProfile::Anssi2026;
+        let rules = StaticProfile::for_profile(&profile).expect("built-in profile");
+        let mut assessment = Assessment::new(profile);
+        for finding in findings {
+            assessment.record(
+                finding.id.clone(),
+                rules
+                    .evaluate(finding)
+                    .expect("a built-in table never conflicts"),
+            );
+        }
+        assessment
+    }
+
     fn render_json(findings: &[Finding]) -> String {
         let profile = ComplianceProfile::Anssi2026;
+        let assessment = assess(findings);
         JsonReport
             .render(&ReportInput {
                 findings,
                 profile: &profile,
+                assessment: Some(&assessment),
+                scanned_root: "/srv/app",
+            })
+            .expect("json rendering cannot fail")
+    }
+
+    fn render_json_without_a_profile(findings: &[Finding]) -> String {
+        let profile = ComplianceProfile::Custom(ProfileId::new("acme-2027"));
+        JsonReport
+            .render(&ReportInput {
+                findings,
+                profile: &profile,
+                assessment: None,
                 scanned_root: "/srv/app",
             })
             .expect("json rendering cannot fail")
@@ -250,10 +339,12 @@ mod tests {
 
     fn render_text(findings: &[Finding]) -> String {
         let profile = ComplianceProfile::Anssi2026;
+        let assessment = assess(findings);
         TextReport
             .render(&ReportInput {
                 findings,
                 profile: &profile,
+                assessment: Some(&assessment),
                 scanned_root: "/srv/app",
             })
             .expect("text rendering cannot fail")
@@ -264,7 +355,12 @@ mod tests {
         let json = render_json(&[]);
         assert!(json.contains(r#""findings":[]"#));
         assert!(json.contains(r#""total":0"#));
-        assert_eq!(render_text(&[]), "no findings\n");
+        // The profile line stays: a scan that found nothing has evaluated
+        // nothing, and saying so is not the same as declaring conformity.
+        assert_eq!(
+            render_text(&[]),
+            "no findings\nanssi-2026: nothing to evaluate\n"
+        );
     }
 
     #[test]
@@ -341,6 +437,36 @@ mod tests {
         assert!(text.starts_with("app.py:18:12: high: SHA-1 (score 70)\n"));
         assert!(text.contains("  hashlib.sha1(x)\n"));
         assert!(text.contains("  migrate to SHA3-256\n"));
-        assert!(text.ends_with("1 finding: 1 high\n"));
+        assert!(text.contains("1 finding: 1 high\n"));
+    }
+
+    #[test]
+    fn the_text_report_states_the_verdict_under_the_profile() {
+        let text = render_text(&[finding(None)]);
+        assert!(
+            text.contains("  anssi-2026: non-compliant\n"),
+            "unexpected text: {text}"
+        );
+        assert!(
+            text.ends_with("anssi-2026: 1 non-compliant, 0 undetermined, 0 recommendation-not-met, 0 not-applicable, 0 compliant\n"),
+            "unexpected summary: {text}"
+        );
+    }
+
+    #[test]
+    fn the_json_report_carries_the_verdict_of_each_finding() {
+        let json = render_json(&[finding(None)]);
+        assert!(json.contains(r#""verdict":"non-compliant""#), "{json}");
+        assert!(json.contains(r#""worst":"non-compliant""#), "{json}");
+        assert!(json.contains(r#""non-compliant":1"#), "{json}");
+    }
+
+    #[test]
+    fn a_profile_with_no_built_in_surface_yields_a_null_verdict() {
+        // Not "not-applicable": the profile said nothing because none could be
+        // applied, and a consumer must be able to tell the two apart.
+        let json = render_json_without_a_profile(&[finding(None)]);
+        assert!(json.contains(r#""verdict":null"#), "{json}");
+        assert!(json.contains(r#""compliance":null"#), "{json}");
     }
 }

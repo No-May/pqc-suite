@@ -18,10 +18,12 @@ mod json;
 mod report;
 
 use cli::{Format, Options, Outcome};
+use pqc_core::compliance::{Assessment, ComplianceRuleSet};
 use pqc_core::detector::{CryptoDetector, ScanRequest};
 use pqc_core::error::CoreError;
 use pqc_core::finding::Severity;
 use pqc_core::report::{ReportGenerator, ReportInput};
+use pqc_rules::StaticProfile;
 use pqc_scan::{CertificateDetector, SourceDetector};
 use report::{JsonReport, TextReport};
 use std::io::Write as _;
@@ -95,9 +97,12 @@ fn run(options: &Options) -> Result<ExitCode, CoreError> {
         options.root.display().to_string()
     };
 
+    let assessment = assess(&findings, &options.profile)?;
+
     let input = ReportInput {
         findings: &findings,
         profile: &options.profile,
+        assessment: assessment.as_ref(),
         scanned_root: &scanned_root,
     };
 
@@ -114,11 +119,34 @@ fn run(options: &Options) -> Result<ExitCode, CoreError> {
     let reached = findings
         .iter()
         .any(|finding| at_or_above(finding.severity, options.fail_on));
-    Ok(if reached {
+    // A verdict the profile could not reach fails the run too. Same reasoning
+    // as the `no-network` job: a control that did not run must not report
+    // success. It is the only way a scan below --fail-on can still exit 1.
+    let unresolved = assessment.is_some_and(|held| held.fails_a_gated_run());
+    Ok(if reached || unresolved {
         ExitCode::from(EXIT_FINDINGS)
     } else {
         ExitCode::SUCCESS
     })
+}
+
+/// Verdicts for `findings`, or `None` when no built-in profile matches.
+///
+/// A `Custom` profile lands here: the scan still runs and still reports its
+/// inventory, and the report states that no conformity was evaluated. Refusing
+/// to scan would be worse, and inventing verdicts far worse than that.
+fn assess(
+    findings: &[pqc_core::finding::Finding],
+    profile: &pqc_core::compliance::ComplianceProfile,
+) -> Result<Option<Assessment>, CoreError> {
+    let Some(rules) = StaticProfile::for_profile(profile) else {
+        return Ok(None);
+    };
+    let mut assessment = Assessment::new(profile.clone());
+    for finding in findings {
+        assessment.record(finding.id.clone(), rules.evaluate(finding)?);
+    }
+    Ok(Some(assessment))
 }
 
 /// Whether `severity` is at least as urgent as `threshold`.
