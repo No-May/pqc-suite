@@ -14,11 +14,13 @@
 #![allow(unused_crate_dependencies)]
 
 mod cli;
+mod html;
 mod json;
 mod report;
 mod sarif;
 
 use cli::{Format, Options, Outcome};
+use html::HtmlReport;
 use pqc_core::compliance::{Assessment, ComplianceRuleSet};
 use pqc_core::detector::{CryptoDetector, ScanRequest};
 use pqc_core::error::CoreError;
@@ -120,6 +122,7 @@ fn run(options: &Options) -> Result<ExitCode, CoreError> {
             document.push('\n');
             document
         }
+        Format::Html => HtmlReport.render(&input)?,
     };
     emit(&rendered);
 

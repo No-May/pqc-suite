@@ -20,7 +20,7 @@ USAGE:
     pqc-scan [OPTIONS] <PATH>
 
 OPTIONS:
-    -f, --format <text|json|sarif>
+    -f, --format <{formats}>
                                   Output format (default: text)
     -x, --exclude <PATH>          Exclude a path, repeatable
         --anonymize               Drop source excerpts and replace file names
@@ -61,13 +61,15 @@ EXIT STATUS:
 
 /// Text printed by `--help`.
 ///
-/// The severity list is built from [`Severity::ALL`] rather than written out:
-/// a hand-written list drifts from the parser the day a bucket is added, and
-/// the two would then disagree about what the tool accepts.
+/// The severity and format lists are built from the parser's own tables rather
+/// than written out: a hand-written list drifts from the parser the day a
+/// bucket or a format is added, and the two would then disagree about what the
+/// tool accepts.
 pub(crate) fn usage() -> String {
     let buckets: Vec<&str> = Severity::ALL.into_iter().map(Severity::as_str).collect();
+    let body = USAGE_BODY.replace("{formats}", &Format::names().join("|"));
     format!(
-        "{USAGE_BODY}\nSEVERITY BUCKETS:\n    {}\n\n{USAGE_TAIL}",
+        "{body}\nSEVERITY BUCKETS:\n    {}\n\n{USAGE_TAIL}",
         buckets.join(", ")
     )
 }
@@ -95,6 +97,26 @@ pub(crate) enum Format {
     Json,
     /// SARIF 2.1.0, ingested by code hosting platforms and IDEs.
     Sarif,
+    /// Standalone HTML, styled for reading and for printing to PDF.
+    Html,
+}
+
+impl Format {
+    /// Accepted names, in the order `--help` lists them.
+    ///
+    /// Single source for the parser, the error message and the usage text. A
+    /// hand-written list in any of the three drifts the day a format is added,
+    /// and the tool then rejects an option it documents.
+    const ACCEPTED: [(&'static str, Self); 4] = [
+        ("text", Self::Text),
+        ("json", Self::Json),
+        ("sarif", Self::Sarif),
+        ("html", Self::Html),
+    ];
+
+    fn names() -> Vec<&'static str> {
+        Self::ACCEPTED.into_iter().map(|(name, _)| name).collect()
+    }
 }
 
 /// What `parse` decided.
@@ -206,14 +228,16 @@ fn value_of(parser: &mut lexopt::Parser, flag: &str) -> Result<String, UsageErro
 }
 
 fn parse_format(value: &str) -> Result<Format, UsageError> {
-    match value {
-        "text" => Ok(Format::Text),
-        "json" => Ok(Format::Json),
-        "sarif" => Ok(Format::Sarif),
-        other => Err(UsageError(format!(
-            "unknown format: {other}. Expected text, json or sarif."
-        ))),
-    }
+    Format::ACCEPTED
+        .into_iter()
+        .find(|(name, _)| *name == value)
+        .map(|(_, format)| format)
+        .ok_or_else(|| {
+            UsageError(format!(
+                "unknown format: {value}. Expected one of {}.",
+                Format::names().join(", ")
+            ))
+        })
 }
 
 fn parse_severity(value: &str, flag: &str) -> Result<Severity, UsageError> {
@@ -319,6 +343,29 @@ mod tests {
     fn an_unknown_flag_is_rejected() {
         let error = parse(["--recursive", "src"]).err().expect("should fail");
         assert!(error.to_string().contains("--recursive"));
+    }
+
+    #[test]
+    fn every_accepted_format_parses_and_is_documented() {
+        // The usage text and the parser are built from the same table; this
+        // checks the substitution actually happened, since a `{formats}`
+        // placeholder left in place would still print a plausible help screen.
+        let help = super::usage();
+        for (name, expected) in Format::ACCEPTED {
+            assert_eq!(options(&["--format", name, "src"]).format, expected);
+            assert!(help.contains(name), "--help does not mention {name}");
+        }
+        assert!(!help.contains('{'), "a placeholder survived into --help");
+    }
+
+    #[test]
+    fn an_unknown_format_lists_the_accepted_values() {
+        let error = parse(["--format", "pdf", "src"])
+            .err()
+            .expect("should fail");
+        let message = error.to_string();
+        assert!(message.contains("pdf"));
+        assert!(message.contains("sarif"));
     }
 
     #[test]

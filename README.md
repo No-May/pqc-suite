@@ -47,8 +47,14 @@ pas transporte par `git clone`.
 cargo run --bin pqc-scan -- chemin/vers/le/projet
 cargo run --bin pqc-scan -- --format json --exclude vendor .
 cargo run --bin pqc-scan -- --format sarif . > pqc-scan.sarif
+cargo run --bin pqc-scan -- --format html . > rapport.html
 cargo run --bin pqc-scan -- --anonymize --min-severity high .
 ```
+
+`--format html` produit un fichier autonome : CSS inline, aucune police
+distante, aucun script, une feuille `@media print` qui bascule en encre sur
+blanc pour l'impression ou l'export PDF. C'est le format qui se transmet ;
+`--anonymize` s'y applique comme aux autres.
 
 `--anonymize` supprime les extraits de code et remplace les noms de fichiers par
 leur index : c'est ce qui rend un rapport transmissible a un tiers.
@@ -114,9 +120,9 @@ dans `docs/ARCHITECTURE.md`.
 - **Un algorithme nomme par une variable est invisible.**
   `createHash(config.digest)` ne produit rien : rapporter une valeur que le
   fichier ne contient pas serait une invention.
-- **Un seul format de rapport machine.** SARIF 2.1.0 (ADR-017) et le JSON propre
-  au projet. HTML, ANSSI-XML et le resume executif sont declares dans
-  `ReportFormat` mais non implementes : la ligne de commande ne les propose pas.
+- **ANSSI-XML et le resume executif ne sont pas implementes.** Ils sont declares
+  dans `ReportFormat` ; la ligne de commande ne les propose pas. Les formats
+  disponibles sont `text`, `json`, `sarif` (ADR-017) et `html` (ADR-020).
 - **Non couverts** : fichiers de configuration, manifestes de dependances,
   inspection memoire, langages autres que Python, JavaScript et TypeScript.
 

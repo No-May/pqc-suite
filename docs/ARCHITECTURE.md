@@ -1166,3 +1166,61 @@ Ed448 est couvert parce que le meme document le definit et que la verification
 coutait le meme effort. Les autres schemes de signature restent absents, et un
 schema absent de la table ne produit aucun constat. La liste couverte est
 enumeree dans la section « Limites connues » du README.
+
+## ADR-020 - Le rapport HTML est un fichier unique, sans reseau
+
+**Contexte.** Trois formats existaient : texte pour le terminal, JSON pour un
+script, SARIF pour une plateforme. Aucun ne se transmet. Le destinataire d'un
+inventaire cryptographique est le plus souvent un RSSI qui doit le porter en
+comite, et qui ne va pas lire du SARIF.
+
+**Decision.** Un rapport HTML autonome, `--format html`, rendu sur la sortie
+standard comme les autres.
+
+**Aucune ressource externe.** Pas de `<link>`, pas de `@import`, pas de police
+distante, aucun script. Le CSS est inline et les polices sont une pile qui se
+termine sur la police systeme : JetBrains Mono et Inter sont utilisees quand
+elles sont installees, rien n'est telecharge quand elles ne le sont pas. Le
+zero-reseau de l'outil ne servirait a rien si son livrable ouvrait une connexion
+sur le poste de l'auditeur. Un test enumere `http://`, `https://`, `//fonts.`,
+`<link` et `@import` et echoue si l'un d'eux apparait.
+
+**L'echappement est la surface de securite du module.** Les autres formats
+emettent de la donnee ; celui-ci emet un document qu'un navigateur execute. Un
+constat porte un extrait du source scanne, et ce source est fourni par
+l'attaquant des lors qu'on scanne un depot qu'on n'a pas ecrit : un fichier
+contenant `<script>` placerait ce script dans un rapport que l'auditeur ouvre.
+Le chemin du fichier vient du systeme de fichiers, qui n'est pas plus digne de
+confiance : un repertoire peut porter des chevrons dans son nom. Tout ce qui est
+interpole passe donc par `escape`, y compris les valeurs que le projet produit
+lui-meme - une valeur sure aujourd'hui cesse de l'etre le jour ou sa provenance
+change, et se souvenir de laquelle est laquelle est exactement le raisonnement
+qui echoue.
+
+**Imprimable.** Le rendu ecran est sombre, conformement au design system. A
+l'impression un fond sombre vide une cartouche et sort illisible sur la plupart
+des imprimantes, donc `@media print` bascule en encre sur blanc. Un seul
+document, deux supports, pas de second format a maintenir.
+
+**Jamais la couleur seule.** WCAG 2.1 AA, critere 1.4.1 : le verdict et la
+severite sont ecrits a cote de la couleur qui les porte. Un rapport imprime en
+niveaux de gris, ou lu par un daltonien, ne perd rien.
+
+**Pas d'horodatage.** Deux scans d'une arborescence inchangee produisent des
+documents identiques octet pour octet, et un test l'impose. Une date de
+generation casserait cette propriete pour une ligne dont personne n'a besoin :
+le rapport decrit un etat du systeme de fichiers, pas un instant. C'est ce qui
+rend lisible le diff entre deux rapports.
+
+**Un scan vide ne vaut pas un quitus.** La section vide dit explicitement que
+l'absence de constat n'est pas un certificat de conformite et renvoie aux
+limites connues. Un tableau vide se lit comme une bonne nouvelle ; c'est la
+seule chose qu'il ne doit pas dire.
+
+### Les formats acceptes viennent d'une seule table
+
+`--format` etait une suite de bras de `match` d'un cote et une chaine ecrite a
+la main dans `--help` de l'autre. Ajouter `html` demandait de modifier les deux,
+et le jour ou on n'en modifie qu'un, l'outil refuse une option qu'il documente.
+Les deux sont desormais derives de `Format::ACCEPTED`, et un test verifie que
+chaque nom accepte apparait bien dans `--help`.
