@@ -138,11 +138,13 @@ impl SourceDetector {
             {
                 found.push((node, entry));
             }
-            for index in (0..node.child_count()).rev() {
-                if let Some(child) = node.child(index) {
-                    stack.push(child);
-                }
-            }
+            // Cursor rather than child(i): tree-sitter 0.26 takes a u32 index
+            // where child_count() still returns usize, and an index-based walk
+            // would need a cast that the next version could invalidate again.
+            // Reversed so the stack pops children left to right.
+            let mut cursor = node.walk();
+            let children: Vec<_> = node.children(&mut cursor).collect();
+            stack.extend(children.into_iter().rev());
         }
 
         found.sort_by_key(|(node, _)| node.start_byte());
@@ -301,11 +303,13 @@ pub(crate) mod testing {
             if let Some(found) = extract(node, bytes) {
                 return Some(found);
             }
-            for index in (0..node.child_count()).rev() {
-                if let Some(child) = node.child(index) {
-                    stack.push(child);
-                }
-            }
+            // Cursor rather than child(i): tree-sitter 0.26 takes a u32 index
+            // where child_count() still returns usize, and an index-based walk
+            // would need a cast that the next version could invalidate again.
+            // Reversed so the stack pops children left to right.
+            let mut cursor = node.walk();
+            let children: Vec<_> = node.children(&mut cursor).collect();
+            stack.extend(children.into_iter().rev());
         }
         None
     }

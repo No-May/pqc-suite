@@ -24,7 +24,7 @@ chaine d'approvisionnement, leur code est dans ce depot et passe par la meme
 revue. Elles sont declarees avec chemin ET version explicite, `cargo deny`
 traitant une dependance sans version comme un joker.
 
-### tree-sitter 0.25
+### tree-sitter 0.26
 
 Utilisee par : `pqc-scan`
 Raison       : analyse syntaxique incrementale, tolerante aux erreurs. Un
@@ -36,9 +36,23 @@ Alternatives : `rustpython-parser`, limite a Python, alors que quatre langages
                modelisations distinctes. `syn` ne couvre que Rust.
 Licence      : MIT
 Reseau       : non
-Note         : porte la MSRV du workspace de 1.75 a 1.76. Tire `regex` et
-               `regex-syntax` pour son moteur de requetes, que le detecteur
-               n'utilise pas : la marche dans l'arbre est explicite.
+Note         : declare `rust-version` 1.77, sous le plancher 1.85 du workspace,
+               qui vient de `x509-cert`. Tire `regex` et `regex-syntax` pour son
+               moteur de requetes, que le detecteur n'utilise pas : la marche
+               dans l'arbre est explicite.
+
+La version 0.26 et non 0.27 : **0.27 declare `rust-version` 1.90**, ce qui
+releverait la MSRV du workspace de 1.85 a 1.90. Relever le plancher exclut des
+environnements dont la chaine de compilation est figee - exactement le public
+vise par un outil hors-ligne destine a des systemes sous contrainte. Un gain de
+version mineure ne le justifie pas. A rediscuter le jour ou une autre
+dependance impose 1.90 de toute facon.
+
+Le passage de 0.25 a 0.26 a demande une adaptation : `Node::child(i)` prend
+desormais un `u32` alors que `child_count()` rend toujours un `usize`. La marche
+dans l'arbre passe par un curseur (`node.walk()` puis `node.children()`) plutot
+que par un cast : un `try_into()` serait a refaire a la prochaine version qui
+rebouge ce type.
 
 ### tree-sitter-python 0.25
 
@@ -118,9 +132,11 @@ Alternatives : analyser les `.ts` avec la grammaire JavaScript. Rejete, les
 Licence      : MIT
 Reseau       : non
 
-La version 0.23 et non 0.25 : c'est la derniere publiee, et elle s'interface
-avec `tree-sitter` 0.25 via `tree-sitter-language`, qui est le point de
-compatibilite entre grammaires et bibliotheque.
+La version 0.23 et non 0.26 : c'est la derniere publiee, et elle s'interface
+avec `tree-sitter` 0.26 via `tree-sitter-language`, qui est le point de
+compatibilite entre grammaires et bibliotheque. Les quatre crates partagent un
+seul `tree-sitter-language` dans l'arbre de dependances, verifie au
+`cargo tree`.
 
 ### lexopt 0.3
 
