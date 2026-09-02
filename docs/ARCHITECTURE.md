@@ -1224,3 +1224,86 @@ la main dans `--help` de l'autre. Ajouter `html` demandait de modifier les deux,
 et le jour ou on n'en modifie qu'un, l'outil refuse une option qu'il documente.
 Les deux sont desormais derives de `Format::ACCEPTED`, et un test verifie que
 chaque nom accepte apparait bien dans `--help`.
+
+## ADR-021 - Le CSV est une surface d'execution, pas un simple export
+
+**Contexte.** Les formats existants servent une machine (JSON, SARIF) ou un
+lecteur (HTML). Il manquait celui que lit une personne qui pilote une machine :
+un analyste qui veut un tableau croise par primitif, un filtre sur un
+repertoire, un decompte par verdict.
+
+**Decision.** `--format csv`, une ligne plate par constat, treize colonnes.
+
+**Les valeurs sont eclatees, pas mises en forme.** `P-256 (256 bits)` est une
+chaine qu'un humain lit et qu'un tableau croise ne sait pas grouper. Le CSV
+porte `key_bits` et `named_curve` dans deux colonnes distinctes. C'est la
+difference entre un export lisible et un export exploitable.
+
+**Le danger est l'ouverture du fichier, pas son ecriture.** Excel et LibreOffice
+evaluent comme une formule toute cellule dont la valeur commence par `=`, `+`,
+`-` ou `@`, a l'ouverture, sans autre garde-fou qu'un avertissement que
+l'utilisateur clique. Un constat porte un extrait du source scanne et un chemin
+lu sur le disque, tous deux fournis par l'attaquant des lors qu'on scanne un
+depot qu'on n'a pas ecrit. Une ligne de code commencant par `=` devient donc une
+formule dans le tableur de l'auditeur, et cette position a deja servi a atteindre
+le shell.
+
+C'est la meme classe de defaut que le balisage non echappe d'ADR-020, dans un
+autre support : **le rapport n'est pas le terminus de la donnee, et le lecteur
+suivant execute ce qu'on lui tend.** La parade est celle que les tableurs
+definissent eux-memes - prefixer d'une apostrophe, qu'ils retirent a l'affichage
+en traitant le reste comme du texte. La valeur reste lisible, ce qui compte :
+supprimer l'extrait retirerait la preuve que la ligne existe pour porter.
+
+La tabulation et le retour chariot sont dans la liste des amorces au meme titre
+que les quatre caracteres connus : Excel les accepte comme blancs avant une
+formule, donc `\t=cmd` passerait une garde qui ne regarde que `=`, `+`, `-` et
+`@`.
+
+Le neutralisant s'applique a **tous** les champs, y compris ceux que le projet
+produit lui-meme. Une garde dont la justesse depend de qui l'appelle est une
+garde qui casse le jour ou un appelant change ; et les colonnes numeriques ici
+sont toutes des valeurs positives que le programme met en forme.
+
+**RFC 4180, et deux ecarts assumes.** Les enregistrements sont separes par CRLF,
+comme la section 2.1 l'exige. Le document s'ouvre sur une marque d'ordre des
+octets UTF-8, que la RFC ne prevoit pas : sans elle, Excel sous Windows lit un
+chemin accentue en mojibake, et les chemins accentues sont la norme chez les
+utilisateurs vises. Le cout est un `\u{feff}` en tete pour un parseur naif ; la
+sortie JSON existe pour ce lecteur-la.
+
+**Pas de XLSX.** Il faudrait `rust_xlsxwriter`, qui tire un compresseur et une
+implementation de ZIP, pour un format que le CSV couvre a l'usage. Contre
+`DEPENDENCIES.md`, contre le build reproductible, contre la surface d'audit. Un
+analyste ouvre le CSV et enregistre en XLSX. La question se reposera le jour ou
+plusieurs onglets ou une mise en forme conditionnelle seront demandes.
+
+**Une colonne `verdict` n'est jamais vide.** Un run sans profil applicable ecrit
+`not-evaluated`. Une cellule vide serait indiscernable d'un verdict que le
+profil a refuse de rendre, et les deux enonces sont differents.
+
+### Verification, pas citation
+
+Le comportement decrit ci-dessus a ete reproduit, pas repris d'une source. Un
+CSV a deux lignes - `=1+1` nu et `'=1+1` neutralise - converti en XLSX par
+LibreOffice avec l'evaluation des formules activee a l'import, donne dans
+`xl/worksheets/sheet1.xml` :
+
+    <c r="B2" t="n"><f aca="false">1+1</f><v>2</v></c>   <!-- nu : formule vivante -->
+    <c r="B3" t="s"><v>4</v></c>                          <!-- neutralise : chaine -->
+
+ou l'entree 4 de `sharedStrings.xml` vaut `&apos;=1+1`. La cellule nue est
+devenue une formule evaluee ; la cellule neutralisee est restee du texte.
+
+A noter pour qui rejouerait le test : LibreOffice n'evalue **pas** les formules
+a l'import CSV par defaut depuis qu'il a durci ce point, il faut l'activer dans
+le filtre d'import. Excel, lui, les evalue par defaut. Le test a donc ete mene
+avec le reglage qui reproduit le comportement d'Excel, pas avec celui qui
+arrangeait la demonstration.
+
+### Un accesseur plutot qu'un `match`
+
+`KeyStrength` est `non_exhaustive`, donc un `match` depuis une autre crate exige
+un bras generique - et un bras generique est exactement l'endroit ou une
+variante nouvelle disparait sans erreur de compilation. `named_curve()` a ete
+ajoute a cote de `bits()` pour que le rapporteur n'ait pas a matcher du tout.

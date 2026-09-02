@@ -97,6 +97,8 @@ pub(crate) enum Format {
     Json,
     /// SARIF 2.1.0, ingested by code hosting platforms and IDEs.
     Sarif,
+    /// One flat row per finding, for analysis in a spreadsheet.
+    Csv,
     /// Standalone HTML, styled for reading and for printing to PDF.
     Html,
 }
@@ -107,10 +109,11 @@ impl Format {
     /// Single source for the parser, the error message and the usage text. A
     /// hand-written list in any of the three drifts the day a format is added,
     /// and the tool then rejects an option it documents.
-    const ACCEPTED: [(&'static str, Self); 4] = [
+    const ACCEPTED: [(&'static str, Self); 5] = [
         ("text", Self::Text),
         ("json", Self::Json),
         ("sarif", Self::Sarif),
+        ("csv", Self::Csv),
         ("html", Self::Html),
     ];
 

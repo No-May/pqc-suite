@@ -12,6 +12,8 @@ pub enum ReportFormat {
     Json,
     /// SARIF 2.1.0, consumed by code hosting platforms and IDEs.
     Sarif,
+    /// One flat row per finding, for analysis in a spreadsheet.
+    Csv,
     /// Standalone HTML, styled for printing to PDF.
     Html,
     /// XML shaped for ANSSI audit submission.
@@ -25,9 +27,10 @@ impl ReportFormat {
     ///
     /// A hand-written list in the test would let a new variant slip through
     /// unchecked, which is the failure the test exists to prevent.
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Json,
         Self::Sarif,
+        Self::Csv,
         Self::Html,
         Self::AnssiXml,
         Self::ExecutiveSummary,
@@ -39,6 +42,7 @@ impl ReportFormat {
         match self {
             Self::Json => "json",
             Self::Sarif => "sarif",
+            Self::Csv => "csv",
             Self::Html | Self::ExecutiveSummary => "html",
             Self::AnssiXml => "xml",
         }

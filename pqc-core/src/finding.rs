@@ -191,6 +191,20 @@ impl KeyStrength {
         }
     }
 
+    /// Curve name, when the observation took that form.
+    ///
+    /// Exists so that a reporter splitting the observation across two columns
+    /// does not have to match on the enum. `KeyStrength` is `non_exhaustive`,
+    /// so a match outside this crate needs a wildcard arm, and a wildcard arm
+    /// is where a new variant goes missing without a compiler error.
+    #[must_use]
+    pub fn named_curve(&self) -> Option<&str> {
+        match self {
+            Self::NamedCurve { name, .. } => Some(name),
+            _ => None,
+        }
+    }
+
     /// Whether anything was observed.
     #[must_use]
     pub const fn is_known(&self) -> bool {
@@ -265,12 +279,32 @@ pub struct Finding {
 
 #[cfg(test)]
 mod tests {
-    use super::{Location, RiskScore, Severity, RISK_SCORE_MAX};
+    use super::{KeyStrength, Location, RiskScore, Severity, RISK_SCORE_MAX};
     use std::num::NonZeroU32;
     use std::path::PathBuf;
 
     fn line(n: u32) -> Option<NonZeroU32> {
         NonZeroU32::new(n)
+    }
+
+    #[test]
+    fn a_curve_name_is_readable_without_matching_the_enum() {
+        // The accessor exists so that a reporter splitting the observation
+        // across two columns needs no wildcard arm. If it ever stopped
+        // answering, those columns would silently empty.
+        // The bit count is irrelevant here, so the test uses the one value
+        // that needs no fallible constructor: pqc-core's tests carry no
+        // `expect_used` waiver, and adding one for a fixture would be a poor
+        // trade.
+        let curve = KeyStrength::NamedCurve {
+            name: "P-256".to_owned(),
+            bits: NonZeroU32::MIN,
+        };
+        assert_eq!(curve.named_curve(), Some("P-256"));
+        assert_eq!(curve.bits(), Some(NonZeroU32::MIN));
+
+        assert_eq!(KeyStrength::Bits(NonZeroU32::MIN).named_curve(), None);
+        assert_eq!(KeyStrength::Unknown.named_curve(), None);
     }
 
     #[test]

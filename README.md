@@ -47,9 +47,16 @@ pas transporte par `git clone`.
 cargo run --bin pqc-scan -- chemin/vers/le/projet
 cargo run --bin pqc-scan -- --format json --exclude vendor .
 cargo run --bin pqc-scan -- --format sarif . > pqc-scan.sarif
+cargo run --bin pqc-scan -- --format csv . > constats.csv
 cargo run --bin pqc-scan -- --format html . > rapport.html
 cargo run --bin pqc-scan -- --anonymize --min-severity high .
 ```
+
+`--format csv` sort une ligne plate par constat, avec la taille de cle eclatee
+en `key_bits` et `named_curve` pour qu'un tableau croise puisse grouper dessus.
+Toute valeur commencant par `=`, `+`, `-` ou `@` est neutralisee : un tableur
+evaluerait la cellule comme une formule a l'ouverture, et l'extrait vient d'un
+code que quelqu'un d'autre a ecrit (ADR-021).
 
 `--format html` produit un fichier autonome : CSS inline, aucune police
 distante, aucun script, une feuille `@media print` qui bascule en encre sur
@@ -122,7 +129,8 @@ dans `docs/ARCHITECTURE.md`.
   fichier ne contient pas serait une invention.
 - **ANSSI-XML et le resume executif ne sont pas implementes.** Ils sont declares
   dans `ReportFormat` ; la ligne de commande ne les propose pas. Les formats
-  disponibles sont `text`, `json`, `sarif` (ADR-017) et `html` (ADR-020).
+  disponibles sont `text`, `json`, `sarif` (ADR-017), `csv` (ADR-021) et `html`
+  (ADR-020). Pas de XLSX : la dependance ne se justifie pas face au CSV.
 - **Non couverts** : fichiers de configuration, manifestes de dependances,
   inspection memoire, langages autres que Python, JavaScript et TypeScript.
 
