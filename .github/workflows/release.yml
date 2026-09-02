@@ -212,4 +212,8 @@ jobs:
           fi
           test -f pqc-suite.spdx.json
 
-          gh release edit "$GITHUB_REF_NAME" --draft=false
+          # `--repo` sur toutes les commandes `gh` de ce job : il ne fait pas
+          # de checkout, donc rien ne lui permet de deduire le depot d'un
+          # dossier .git. Son absence ici a fait echouer release #2 apres que
+          # les six sommes eurent ete verifiees.
+          gh release edit "$GITHUB_REF_NAME" --repo "$REPOSITORY" --draft=false
