@@ -31,9 +31,14 @@ personne le remarque.
 
 ## Signalement d'une vulnerabilite
 
-**Utiliser le signalement prive de GitHub** : onglet Security du depot, bouton
-« Report a vulnerability ». Le rapport n'est visible que du mainteneur, et la
-discussion se tient dans un espace prive jusqu'a la publication d'un correctif.
+**Il n'y a pas de canal de signalement ouvert a ce jour.** Le depot est prive :
+personne d'exterieur ne peut ni le lire ni y ouvrir quoi que ce soit. Cette
+section decrit le canal qui sera en place a la publication, pas un canal
+disponible maintenant.
+
+A la publication : **signalement prive de GitHub**, onglet Security du depot,
+bouton « Report a vulnerability ». Le rapport n'est visible que du mainteneur, et
+la discussion se tient dans un espace prive jusqu'a ce qu'un correctif existe.
 
 Pas d'adresse de courriel. Ce projet ne publie pas de contact nominatif : une
 adresse dediee serait un point de collecte de plus a proteger, et une adresse
@@ -53,10 +58,12 @@ de correction contractuel : c'est un projet a un seul mainteneur, et annoncer un
 engagement de service qu'il ne peut pas tenir vaudrait moins que de ne rien
 annoncer.
 
-**Prerequis de configuration.** Le signalement prive doit etre active dans les
-reglages du depot (Settings > Code security > Private vulnerability reporting).
-Tant qu'il ne l'est pas, le bouton n'existe pas et cette section decrit un canal
-qui n'a pas d'existence.
+**Prerequis de configuration.** Le signalement prive n'est pas un reglage qu'on
+oublie d'activer : GitHub ne le propose **que sur les depots publics**. Sur un
+depot prive, la section n'apparait pas dans Settings > Advanced Security, et
+aucun contournement ne la fait apparaitre. Le geste est donc a faire au moment du
+passage en public, dans le meme lot : Settings > Advanced Security > Private
+vulnerability reporting > Enable.
 
 ## Gestion des secrets
 
@@ -132,5 +139,12 @@ sur des chemins courts se renverse par force brute. Voir ADR-010.
 
 ## Versions supportees
 
-Le projet est en developpement initial. Aucune version n'est encore publiee, donc
-aucune n'est supportee.
+| Version | Supportee |
+|---|---|
+| 0.2.x | oui, sur la derniere version mineure publiee |
+| < 0.2 | non |
+
+Le projet est avant 1.0 : le support porte sur la derniere version publiee, et
+une correction prend la forme d'une nouvelle version, jamais d'un correctif
+retroporte. Un depot a un seul mainteneur qui annoncerait du retroportage
+annoncerait un engagement qu'il ne tiendrait pas.

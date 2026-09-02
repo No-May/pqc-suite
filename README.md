@@ -9,23 +9,34 @@ compiler seule, et un job de CI trace un scan complet pour verifier qu'aucune
 socket ne s'ouvre - parce qu'une affirmation de ce genre qui n'est pas testee
 devient fausse tot ou tard sans que personne le remarque.
 
-```
-$ pqc-scan --profile anssi-2026 .
-src/auth.py:42:12: high: RSA-KEY-TRANSPORT (score 70)
-  anssi-2026: non-compliant
-  private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-  migrate to ML-KEM-768 hybridised with ECDH
-  caveat: key generation does not state the usage; confirm against the decryption call
+Sortie reelle sur les fixtures du depot, reproductible telle quelle :
 
+```
+$ pqc-scan --profile anssi-2026 pqc-scan/tests/fixtures
+...
+pqc-scan/tests/fixtures/legacy_crypto.go:25:12: high: RSA-KEY-TRANSPORT (score 70)
+  anssi-2026: non-compliant
+  key, _ := rsa.GenerateKey(rand.Reader, 2048)
+  migrate to ML-KEM-768 hybridised with ECDH
+  caveat: key generation does not state the usage; confirm against the signing or decryption call
+...
 68 findings: 48 high, 20 informational
 anssi-2026: 48 non-compliant, 0 undetermined, 0 recommendation-not-met, 0 not-applicable, 20 compliant
-coverage: 51 file(s) opened, 29 not analysed (6 (no extension), 6 md, 6 toml)
+coverage: 17 file(s) opened, 0 not analysed
 ```
 
-La derniere ligne est le point qui distingue cet outil d'une expression
-reguliere sur un depot : **il dit ce qu'il n'a pas ouvert**. Un tableau de
-constats vide se lit de deux facons - « il n'y a rien » et « personne n'a
-regarde » - et seule cette ligne les separe.
+Deux lignes portent l'essentiel.
+
+**Le `caveat`.** `rsa.GenerateKey` produit une cle que l'appelant utilisera pour
+signer ou pour dechiffrer ; le site d'appel ne le dit pas. L'outil rapporte
+l'ambiguite au lieu de trancher, parce qu'une cible de migration que le code
+contredit coute plus cher qu'une ligne a verifier.
+
+**La derniere ligne.** Elle dit ce que le scan **n'a pas ouvert**, par extension
+de fichier. Un tableau de constats vide se lit de deux facons - « il n'y a
+rien » et « personne n'a regarde » - et seule cette ligne les separe. Sur un
+depot reel elle ressemble plutot a `51 file(s) opened, 41 not analysed (9 yml,
+8 md, 6 (no extension))`.
 
 ## Ce que ca fait
 
@@ -47,10 +58,14 @@ regarde » - et seule cette ligne les separe.
 | Crate | Role | Etat |
 |---|---|---|
 | `pqc-core` | modele de findings, traits de detection, codes d'erreur | interfaces |
-| `pqc-scan` | inventaire cryptographique (sources, certificats) | Python, JS, TS, Go, Rust, certificats |
-| `pqc-migrate` | plan de migration et analyse d'impact (ADR-014) | a venir |
-| `pqc-compliance` | rapports ANSSI, DORA article 25, NIS2 | a venir |
 | `pqc-rules` | table des algorithmes et profils de conformite (ADR-009, ADR-016) | registre, deux profils |
+| `pqc-scan` | inventaire cryptographique (sources, certificats) | Python, JS, TS, Go, Rust, certificats |
+
+Le workspace ne contient que ces trois crates. `pqc-migrate` (plan de migration,
+ADR-014) et `pqc-compliance` (rapports DORA article 25, NIS2) sont des
+intentions d'architecture, pas du code : rien de leur nom n'existe dans le
+depot. Un membre declare mais absent fait echouer toute commande cargo, hooks
+compris, donc on ne declare que ce qui existe.
 
 Les arbitrages d'architecture sont dans [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
@@ -65,13 +80,22 @@ Details, pieges de plateforme et compilation hors ligne dans
 
 ### Installer un binaire publie
 
-Les binaires de chaque version sont sur la page des releases, avec leur somme
-SHA-256 et une nomenclature logicielle au format SPDX. Cinq cibles : Linux
-x86_64 (glibc et musl), macOS Intel et Apple Silicon, Windows x86_64.
+Chaque version publie cinq binaires - Linux x86_64 en glibc et en musl, macOS
+Intel et Apple Silicon, Windows x86_64 - avec leur somme SHA-256 et une
+nomenclature logicielle au format SPDX calculee depuis le meme `Cargo.lock`.
 
 ```bash
-sha256sum --check pqc-scan-<version>-<cible>.tar.gz.sha256
+tar -xzf pqc-scan-0.2.0-x86_64-unknown-linux-gnu.tar.gz
+sha256sum --check pqc-scan-0.2.0-x86_64-unknown-linux-gnu.tar.gz.sha256
+./pqc-scan-0.2.0-x86_64-unknown-linux-gnu/pqc-scan --help
 ```
+
+La somme protege contre une alteration en transit, pas contre un compromis du
+depot : il n'y a pas encore de cle de signature, et `docs/SECURITY.md` le dit
+plutot que de laisser croire l'inverse.
+
+`aarch64-unknown-linux-gnu` n'est pas publie. La cible compile, c'est la chaine
+de compilation croisee qui manque en integration continue.
 
 ## Mise en place
 
@@ -187,6 +211,11 @@ dans `docs/ARCHITECTURE.md`.
   `.go` non analyses ». Pas de pourcentage : le denominateur serait arbitraire
   (une image compte-t-elle ? un fichier de verrouillage ?) et le chiffre en
   dirait plus sur la forme du depot que sur le scan (ADR-023).
+- **Les repertoires de metadonnees VCS sont ecartes du decompte.** `.git`,
+  `.hg` et `.svn` ne sont ni analyses ni comptes comme non analyses : un depot
+  aux objets non compresses y met des milliers de fichiers sans extension, et
+  la ligne de couverture, qui est justement celle qui doit rester lisible,
+  devient illisible. Les nommer comme racine du scan reste possible.
 - **Non couverts** : fichiers de configuration, manifestes de dependances,
   inspection memoire, et tout langage autre que les cinq listes plus haut.
 
@@ -203,8 +232,10 @@ visibles dans le code.
   configuration de detection de secrets voit encore un secret pose devant elle.
 - Un detecteur ne rapporte que ce que le fichier **nomme litteralement**. La
   sous-detection est la defaillance choisie ; l'invention ne l'est pas.
-- Les 25 references d'action GitHub sont **epinglees par SHA**, et un script
-  refuse la regression.
+- Toute reference d'action GitHub est **epinglee par SHA**, et
+  `scripts/check-action-pins.sh` refuse la regression. Pas de compte annonce
+  ici : un chiffre juste le jour ou on l'ecrit est faux au commit suivant, et
+  c'est le script qui doit porter la garantie.
 
 Le detail des arbitrages est dans [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md),
 sous forme de decisions datees avec leurs alternatives rejetees.
@@ -216,8 +247,9 @@ refuse par la ruleset serveur et par les hooks locaux.
 
 [CONTRIBUTING.md](CONTRIBUTING.md) dit ce qui fait refuser une modification.
 Voir aussi [docs/GOVERNANCE.md](docs/GOVERNANCE.md) et
-[docs/SECURITY.md](docs/SECURITY.md) - qui porte le canal de signalement des
-vulnerabilites.
+[docs/SECURITY.md](docs/SECURITY.md). Le depot etant prive, il n'y a pas encore
+de canal de signalement de vulnerabilite ouvert : GitHub ne propose le
+signalement prive que sur les depots publics.
 
 ## Licence
 

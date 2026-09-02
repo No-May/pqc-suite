@@ -40,6 +40,7 @@ pub(crate) fn collect_files(
     let mut files: Vec<PathBuf> = WalkDir::new(root)
         .follow_links(false)
         .into_iter()
+        .filter_entry(|entry| !is_vcs_metadata(entry))
         .filter_map(Result::ok)
         .map(walkdir::DirEntry::into_path)
         .filter(|path| path.is_file())
@@ -52,6 +53,31 @@ pub(crate) fn collect_files(
     // derived from this order.
     files.sort();
     Ok(files)
+}
+
+/// Metadata directories a version control system keeps for itself.
+///
+/// These are pruned before anything else looks at the tree, so they are absent
+/// from the analysis *and* from the coverage count. Counting them would be
+/// worse than skipping them: a repository with loose objects puts thousands of
+/// extension-less blobs in the "not analysed" line, and the one figure that
+/// says what the scan did not open becomes unreadable. They are also not the
+/// working tree - a blob in `.git/objects` is a compressed copy of a file that
+/// is already being scanned at its real path, so counting it would double the
+/// same source.
+///
+/// The root itself is never pruned, so naming such a directory as the scan root
+/// still works. Only encountering one during a walk prunes it.
+fn is_vcs_metadata(entry: &walkdir::DirEntry) -> bool {
+    const VCS_DIRECTORIES: [&str; 3] = [".git", ".hg", ".svn"];
+
+    if entry.depth() == 0 || !entry.file_type().is_dir() {
+        return false;
+    }
+    entry
+        .file_name()
+        .to_str()
+        .is_some_and(|name| VCS_DIRECTORIES.contains(&name))
 }
 
 fn has_extension(path: &Path, extensions: &[&str]) -> bool {
@@ -90,7 +116,11 @@ pub(crate) fn inventory(request: &ScanRequest, claimed: &[&str]) -> Result<Cover
     }
 
     let mut coverage = Coverage::new();
-    for entry in WalkDir::new(root).follow_links(false) {
+    let walk = WalkDir::new(root)
+        .follow_links(false)
+        .into_iter()
+        .filter_entry(|entry| !is_vcs_metadata(entry));
+    for entry in walk {
         let Ok(entry) = entry else {
             // The walk could not stat this entry. Counted, because a directory
             // the process cannot enter is a hole in the inventory and silence
@@ -124,8 +154,101 @@ fn extension_label(path: &Path) -> String {
 #[cfg(test)]
 #[allow(clippy::expect_used)]
 mod tests {
-    use super::has_extension;
+    use super::{collect_files, has_extension, inventory};
+    use pqc_core::compliance::ComplianceProfile;
+    use pqc_core::detector::ScanRequest;
     use std::path::Path;
+
+    /// A directory removed when the test that made it ends.
+    ///
+    /// Twenty lines rather than a `tempfile` dev-dependency: the walk is the
+    /// only thing in this workspace that needs a scratch tree, and a crate in
+    /// `Cargo.lock` shows up in the published SBOM whether it ships in the
+    /// binary or not.
+    struct TempTree(std::path::PathBuf);
+
+    impl TempTree {
+        fn new(label: &str) -> Self {
+            use std::sync::atomic::{AtomicUsize, Ordering};
+            static COUNTER: AtomicUsize = AtomicUsize::new(0);
+
+            let unique = COUNTER.fetch_add(1, Ordering::Relaxed);
+            let path = std::env::temp_dir()
+                .join(format!("pqc-scan-{label}-{}-{unique}", std::process::id()));
+            std::fs::create_dir_all(&path).expect("scratch directory");
+            Self(path)
+        }
+
+        fn path(&self) -> &Path {
+            &self.0
+        }
+    }
+
+    impl Drop for TempTree {
+        fn drop(&mut self) {
+            // A failure here would mask the assertion that already failed.
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    /// A tree with a `.git` holding a file the detectors would otherwise claim.
+    ///
+    /// `.py` rather than an extension-less blob: the point to prove is that the
+    /// prune happens before the extension test, not that extension-less files
+    /// are ignored - which they already are.
+    fn tree_with_a_git_directory(label: &str) -> TempTree {
+        let dir = TempTree::new(label);
+        std::fs::write(dir.path().join("app.py"), "import hashlib\n").expect("working tree file");
+        std::fs::create_dir(dir.path().join(".git")).expect("metadata directory");
+        std::fs::write(dir.path().join(".git").join("stale.py"), "x = 1\n").expect("metadata file");
+        dir
+    }
+
+    fn request_for(root: &Path) -> ScanRequest {
+        ScanRequest {
+            root: root.to_path_buf(),
+            profile: ComplianceProfile::Anssi2026,
+            excluded: Vec::new(),
+            anonymize: false,
+        }
+    }
+
+    #[test]
+    fn a_git_directory_is_not_analysed() {
+        let dir = tree_with_a_git_directory("analysed");
+        let request = request_for(dir.path());
+
+        let files = collect_files(&request, &["py"]).expect("walk");
+
+        assert_eq!(files.len(), 1, "only the working tree file: {files:?}");
+        assert!(files.first().is_some_and(|path| path.ends_with("app.py")));
+    }
+
+    #[test]
+    fn a_git_directory_is_not_counted_as_unanalysed_either() {
+        // The regression this guards: pruning only the analysis would move the
+        // object store into the coverage line, where thousands of blobs drown
+        // the one figure that says what the scan did not open.
+        let dir = tree_with_a_git_directory("counted");
+        let request = request_for(dir.path());
+
+        let coverage = inventory(&request, &["py"]).expect("walk");
+
+        assert_eq!(coverage.claimed(), 1);
+        assert_eq!(coverage.unclaimed(), 0, "{:?}", coverage.by_extension());
+    }
+
+    #[test]
+    fn a_git_directory_named_as_the_root_is_still_scanned() {
+        // The documented escape hatch. Pruning at depth 0 would make it false.
+        let dir = tree_with_a_git_directory("root");
+        let request = request_for(&dir.path().join(".git"));
+
+        let files = collect_files(&request, &["py"]).expect("walk");
+
+        assert_eq!(files.len(), 1, "{files:?}");
+        assert!(files.first().is_some_and(|path| path.ends_with("stale.py")));
+    }
 
     #[test]
     fn matches_the_extension_case_insensitively() {
