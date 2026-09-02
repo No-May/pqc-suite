@@ -89,7 +89,15 @@ jobs:
       - uses: dtolnay/rust-toolchain@6c977a6ca4077a0ceb28ffbe03f59d46e9ac8772 # v1
         with:
           toolchain: stable
-          targets: ${{ matrix.target }}
+
+      # `rust-toolchain.toml` epingle 1.98.0, et cargo respecte ce fichier
+      # quelle que soit la chaine que l'action vient d'installer. Passer la
+      # cible en entree de l'action la pose donc sur `stable`, pas sur la
+      # chaine qui compile : les trois cibles natives passaient, les deux
+      # cibles croisees echouaient sur `can't find crate for core`. La poser
+      # ici la pose sur la chaine reellement active.
+      - name: Installer la cible pour la chaine epinglee
+        run: rustup target add ${{ matrix.target }}
 
       - name: Installer la chaine musl
         if: endsWith(matrix.target, '-musl')
