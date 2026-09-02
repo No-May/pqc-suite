@@ -17,7 +17,7 @@ workspace = true
 # empecher d'accepter n'importe quelle version d'une crate tierce. La regle ne
 # distingue pas les crates internes : on donne donc la version, quitte a la
 # tenir alignee sur [workspace.package].
-pqc-core = { path = "../pqc-core", version = "0.1.0" }
+pqc-core = { path = "../pqc-core", version = "0.2.0" }
 
 [features]
 default = []

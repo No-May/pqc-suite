@@ -1,0 +1,34 @@
+name: Regle ou reference incorrecte
+description: Un verdict, un mapping de migration ou une citation ne correspond pas au document source.
+labels: ["rules"]
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        Les tables de `pqc-rules` decident si un systeme est declare conforme.
+        C'est la piece la plus sensible du projet : un signalement ici est
+        traite avant une demande de fonctionnalite.
+  - type: input
+    id: primitif
+    attributes:
+      label: Primitif ou regle concernee
+      placeholder: RSA-KEY-TRANSPORT, RegleSecuAsym, profil nist-fips-203
+    validations:
+      required: true
+  - type: textarea
+    id: source
+    attributes:
+      label: Document primaire
+      description: >-
+        Titre, edition datee, et la section exacte. Une correction sans source
+        primaire ne peut pas etre appliquee : le projet exige une edition datee
+        pour chaque reference, et un test le verifie.
+      placeholder: "ANSSI-PG-083 v3.00 du 2026-03-20, section 2.2.2"
+    validations:
+      required: true
+  - type: textarea
+    id: ecart
+    attributes:
+      label: Ce que le document dit, et ce que l'outil rend
+    validations:
+      required: true

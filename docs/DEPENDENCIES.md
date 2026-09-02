@@ -138,6 +138,31 @@ compatibilite entre grammaires et bibliotheque. Les quatre crates partagent un
 seul `tree-sitter-language` dans l'arbre de dependances, verifie au
 `cargo tree`.
 
+### tree-sitter-go 0.25
+
+Utilisee par : `pqc-scan`
+Raison       : grammaire Go. Go est l'un des deux langages ou s'ecrit
+               aujourd'hui de l'infrastructure destinee a vivre au-dela de 2030,
+               et sa bibliotheque standard porte la cryptographie directement,
+               ce qui rend le nom du primitif lisible au site d'appel.
+Alternatives : aucune, c'est la grammaire de reference du projet tree-sitter.
+Licence      : MIT
+Reseau       : non
+
+### tree-sitter-rust 0.24
+
+Utilisee par : `pqc-scan`
+Raison       : grammaire Rust. Meme argument que pour Go, avec une difference
+               qui se lit dans la table : Rust n'a pas de cryptographie en
+               bibliotheque standard, donc chaque entree nomme une crate tierce
+               et le site d'appel est une fonction associee a un type plutot
+               qu'un chemin de module.
+Alternatives : `syn` parse du Rust valide et abandonne sur un fichier qui ne
+               compile pas. Un scanner doit rendre un resultat sur du code
+               casse, ce qu'ADR-010 pose comme exigence.
+Licence      : MIT
+Reseau       : non
+
 ### lexopt 0.3
 
 Utilisee par : `pqc-scan` (binaire)

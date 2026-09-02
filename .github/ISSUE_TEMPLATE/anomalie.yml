@@ -1,0 +1,32 @@
+name: Anomalie
+description: Plantage, sortie invalide, code de retour inattendu, probleme de rapport.
+labels: ["bug"]
+body:
+  - type: textarea
+    id: commande
+    attributes:
+      label: Commande executee
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: obtenu
+    attributes:
+      label: Ce qui s'est passe
+      description: Sortie complete, y compris stderr et le code de retour.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: attendu
+    attributes:
+      label: Ce qui etait attendu
+    validations:
+      required: true
+  - type: input
+    id: plateforme
+    attributes:
+      label: Plateforme et version
+      placeholder: "Windows 11, pqc-scan 0.2.0"
+    validations:
+      required: true

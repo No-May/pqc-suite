@@ -281,12 +281,25 @@ fn the_text_output_ends_with_a_summary_line() {
     let output = run(&[root.to_str().expect("UTF-8")]);
     let text = stdout(&output);
     let mut lines = text.lines().rev();
+    // Three trailing lines, in this order: what was found, how it stands
+    // against the profile, and what the walk did not open. The coverage line
+    // comes last because it qualifies the two above it - a clean verdict over
+    // a tree the tool cannot parse is not a clean run.
+    let coverage = lines.next().unwrap_or_default();
     let verdicts = lines.next().unwrap_or_default();
     let counts = lines.next().unwrap_or_default();
     assert!(counts.contains("findings:"), "unexpected line: {counts}");
     assert!(
         verdicts.starts_with("anssi-2026:"),
-        "unexpected last line: {verdicts}"
+        "unexpected verdict line: {verdicts}"
+    );
+    assert!(
+        coverage.starts_with("coverage:"),
+        "unexpected last line: {coverage}"
+    );
+    assert!(
+        coverage.contains("not analysed"),
+        "the coverage line must name the gap: {coverage}"
     );
 }
 

@@ -58,11 +58,48 @@ mod walk;
 // validate its JSON output. `unused_crate_dependencies` is evaluated per
 // target and does not see either use from the library, so both are named here.
 use lexopt as _;
+use pqc_core::coverage::Coverage;
+use pqc_core::detector::ScanRequest;
+use pqc_core::error::CoreError;
 #[cfg(test)]
 use serde_json as _;
+use tree_sitter_go as _;
+use tree_sitter_rust as _;
 
 pub use certificate::CertificateDetector;
 pub use source::SourceDetector;
+
+/// Inventory the tree against the extensions this build can open.
+///
+/// The counterpart of the detectors: they say what they found, this says what
+/// nobody looked at. A report carrying only findings cannot tell "nothing here"
+/// from "nobody opened it", and those are the two readings of the same empty
+/// table.
+///
+/// # Errors
+///
+/// Returns [`CoreError::PathNotFound`] when the root does not exist, and
+/// [`CoreError::PermissionDenied`] when it cannot be read. Individual entries
+/// that cannot be read are counted, not raised.
+pub fn measure_coverage(request: &ScanRequest) -> Result<Coverage, CoreError> {
+    walk::inventory(request, &claimed_extensions())
+}
+
+/// Every extension this build claims, from the detectors' own declarations.
+///
+/// Derived rather than written out: a hand-kept list would drift the day a
+/// language is added, and the coverage figure would then quietly count files
+/// the scanner does open.
+fn claimed_extensions() -> Vec<&'static str> {
+    let mut extensions: Vec<&'static str> = lang::ALL
+        .iter()
+        .flat_map(|spec| spec.extensions.iter().copied())
+        .chain(certificate::EXTENSIONS.iter().copied())
+        .collect();
+    extensions.sort_unstable();
+    extensions.dedup();
+    extensions
+}
 
 // docs/SECURITY.md engage le projet sur l'absence de code reseau. La feature
 // `network` existe pour rendre cette limite visible dans le manifeste ; seule,

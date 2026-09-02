@@ -1,19 +1,53 @@
 # PQC-Suite
 
-Outillage d'inventaire, de migration et de conformite cryptographique
-post-quantique. Fonctionne integralement hors ligne : aucun appel reseau, aucune
-telemetrie, aucun compte.
+Inventaire cryptographique et evaluation de conformite post-quantique, pour du
+code source et des certificats X.509.
 
-Etat : interfaces, base de connaissances cryptographique, detection statique
-Python / JavaScript / TypeScript, inventaire de certificats X.509, et une ligne
-de commande utilisable.
+**Hors ligne par construction** : aucun appel reseau, aucune telemetrie, aucun
+compte, aucune donnee envoyee nulle part. La feature `network` refuse de
+compiler seule, et un job de CI trace un scan complet pour verifier qu'aucune
+socket ne s'ouvre - parce qu'une affirmation de ce genre qui n'est pas testee
+devient fausse tot ou tard sans que personne le remarque.
+
+```
+$ pqc-scan --profile anssi-2026 .
+src/auth.py:42:12: high: RSA-KEY-TRANSPORT (score 70)
+  anssi-2026: non-compliant
+  private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+  migrate to ML-KEM-768 hybridised with ECDH
+  caveat: key generation does not state the usage; confirm against the decryption call
+
+68 findings: 48 high, 20 informational
+anssi-2026: 48 non-compliant, 0 undetermined, 0 recommendation-not-met, 0 not-applicable, 20 compliant
+coverage: 51 file(s) opened, 29 not analysed (6 (no extension), 6 md, 6 toml)
+```
+
+La derniere ligne est le point qui distingue cet outil d'une expression
+reguliere sur un depot : **il dit ce qu'il n'a pas ouvert**. Un tableau de
+constats vide se lit de deux facons - « il n'y a rien » et « personne n'a
+regarde » - et seule cette ligne les separe.
+
+## Ce que ca fait
+
+- **Detection statique par arbre syntaxique** (Tree-sitter) sur **Python,
+  JavaScript, TypeScript, Go et Rust**. Pas d'expression reguliere : un appel
+  est reconnu par sa position dans l'arbre, pas par sa forme dans le texte.
+- **Inventaire de certificats X.509**, PEM et DER, avec extraction de la taille
+  de cle : module RSA, courbe nommee, parametres implicites RFC 8410.
+- **Deux referentiels de conformite** - ANSSI-PG-083 et NIST FIPS 203 - qui ne
+  disent pas la meme chose du meme code, et un verdict par constat sur une
+  echelle de cinq valeurs.
+- **Cinq formats de sortie** : texte, JSON, SARIF 2.1.0, CSV, et un rapport HTML
+  autonome imprimable.
+- **Un code de sortie qui est un contrat de CI** : `0` ne veut pas dire « rien
+  ne s'est mal passe ».
 
 ## Modules
 
 | Crate | Role | Etat |
 |---|---|---|
 | `pqc-core` | modele de findings, traits de detection, codes d'erreur | interfaces |
-| `pqc-scan` | inventaire cryptographique (sources, certificats, dependances) | sources Python/JS/TS, certificats |
+| `pqc-scan` | inventaire cryptographique (sources, certificats) | Python, JS, TS, Go, Rust, certificats |
 | `pqc-migrate` | plan de migration et analyse d'impact (ADR-014) | a venir |
 | `pqc-compliance` | rapports ANSSI, DORA article 25, NIS2 | a venir |
 | `pqc-rules` | table des algorithmes et profils de conformite (ADR-009, ADR-016) | registre, deux profils |
@@ -22,12 +56,22 @@ Les arbitrages d'architecture sont dans [docs/ARCHITECTURE.md](docs/ARCHITECTURE
 
 ## Prerequis
 
-Rust 1.85 minimum, impose par `x509-cert` et ses dependances. Le toolchain de
-developpement est epingle dans `rust-toolchain.toml` ; un job de CI verifie que
-le workspace compile bien avec la version minimale annoncee.
+Rust 1.85 minimum, impose par `x509-cert` et ses dependances. Un job de CI
+compile avec cette version exacte : le chiffre annonce ici est verifie, il n'est
+pas declaratif.
 
-Outillage de securite, requis pour que les hooks soient actifs :
-`gitleaks`, `cargo-audit`, `cargo-deny`, `trufflehog`, `semgrep`.
+Details, pieges de plateforme et compilation hors ligne dans
+[docs/BUILD.md](docs/BUILD.md).
+
+### Installer un binaire publie
+
+Les binaires de chaque version sont sur la page des releases, avec leur somme
+SHA-256 et une nomenclature logicielle au format SPDX. Cinq cibles : Linux
+x86_64 (glibc et musl), macOS Intel et Apple Silicon, Windows x86_64.
+
+```bash
+sha256sum --check pqc-scan-<version>-<cible>.tar.gz.sha256
+```
 
 ## Mise en place
 
@@ -45,6 +89,7 @@ pas transporte par `git clone`.
 
 ```bash
 cargo run --bin pqc-scan -- chemin/vers/le/projet
+cargo run --bin pqc-scan -- --exclude target --exclude node_modules .
 cargo run --bin pqc-scan -- --format json --exclude vendor .
 cargo run --bin pqc-scan -- --format sarif . > pqc-scan.sarif
 cargo run --bin pqc-scan -- --format csv . > constats.csv
@@ -57,6 +102,12 @@ en `key_bits` et `named_curve` pour qu'un tableau croise puisse grouper dessus.
 Toute valeur commencant par `=`, `+`, `-` ou `@` est neutralisee : un tableur
 evaluerait la cellule comme une formule a l'ouverture, et l'extrait vient d'un
 code que quelqu'un d'autre a ecrit (ADR-021).
+
+Le rapport HTML ouvre sur trois chiffres : le nombre de **fichiers** touches
+(l'unite de chantier, pas le nombre de constats), le nombre de constats, et la
+part de non-conformes ecrite sur son denominateur. Suit une repartition par
+primitif a remplacer, qui est ce a partir de quoi une migration se chiffre. Voir
+ADR-022, y compris pour ce que ces chiffres ne disent pas.
 
 `--format html` produit un fichier autonome : CSS inline, aucune police
 distante, aucun script, une feuille `@media print` qui bascule en encre sur
@@ -131,17 +182,42 @@ dans `docs/ARCHITECTURE.md`.
   dans `ReportFormat` ; la ligne de commande ne les propose pas. Les formats
   disponibles sont `text`, `json`, `sarif` (ADR-017), `csv` (ADR-021) et `html`
   (ADR-020). Pas de XLSX : la dependance ne se justifie pas face au CSV.
+- **La couverture d'analyse est comptee, pas ponderee.** Le rapport dit combien
+  de fichiers aucun detecteur n'a ouverts, et par extension - « 412 fichiers
+  `.go` non analyses ». Pas de pourcentage : le denominateur serait arbitraire
+  (une image compte-t-elle ? un fichier de verrouillage ?) et le chiffre en
+  dirait plus sur la forme du depot que sur le scan (ADR-023).
 - **Non couverts** : fichiers de configuration, manifestes de dependances,
-  inspection memoire, langages autres que Python, JavaScript et TypeScript.
+  inspection memoire, et tout langage autre que les cinq listes plus haut.
 
-## Contribution
+## Comment ce projet est tenu
 
-Branche puis pull request, y compris en solo. Push direct sur `main` refuse par
-la ruleset serveur et par les hooks locaux. Messages de commit au format
-Conventional Commits.
+Une regle structure tout le reste : **une affirmation non verifiee devient
+fausse tot ou tard sans que personne le remarque.** Elle a des consequences
+visibles dans le code.
 
-Voir [docs/GOVERNANCE.md](docs/GOVERNANCE.md) et
-[docs/SECURITY.md](docs/SECURITY.md).
+- Toute reference a une norme cite une **edition datee**, et un test le verifie.
+- Tout controle « rien a faire » **echoue** au lieu de passer : le scan de
+  securite local echoue si un outil manque, le job de synthese echoue si la
+  liste des resultats amont est vide, et un auto-test verifie que la
+  configuration de detection de secrets voit encore un secret pose devant elle.
+- Un detecteur ne rapporte que ce que le fichier **nomme litteralement**. La
+  sous-detection est la defaillance choisie ; l'invention ne l'est pas.
+- Les 25 references d'action GitHub sont **epinglees par SHA**, et un script
+  refuse la regression.
+
+Le detail des arbitrages est dans [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md),
+sous forme de decisions datees avec leurs alternatives rejetees.
+
+## Contribuer
+
+Branche puis pull request, y compris en solo : le push direct sur `main` est
+refuse par la ruleset serveur et par les hooks locaux.
+
+[CONTRIBUTING.md](CONTRIBUTING.md) dit ce qui fait refuser une modification.
+Voir aussi [docs/GOVERNANCE.md](docs/GOVERNANCE.md) et
+[docs/SECURITY.md](docs/SECURITY.md) - qui porte le canal de signalement des
+vulnerabilites.
 
 ## Licence
 

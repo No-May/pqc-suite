@@ -1,0 +1,7 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Vulnerabilite de securite
+    url: https://github.com/No-May/pqc-suite/security/advisories/new
+    about: >-
+      Ne pas ouvrir d'issue publique. Le signalement prive de GitHub garde le
+      rapport et la discussion invisibles jusqu'a la publication d'un correctif.

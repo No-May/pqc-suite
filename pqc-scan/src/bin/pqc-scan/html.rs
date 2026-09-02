@@ -37,9 +37,11 @@
 //! nobody needs: the report describes a state of the filesystem, not a moment.
 
 use pqc_core::compliance::{Assessment, Verdict};
+use pqc_core::coverage::Coverage;
 use pqc_core::error::CoreError;
 use pqc_core::finding::{Finding, Severity};
 use pqc_core::report::{ReportFormat, ReportGenerator, ReportInput};
+use pqc_core::summary::Summary;
 use std::fmt::Write as _;
 
 const TOOL_NAME: &str = "pqc-scan";
@@ -53,6 +55,7 @@ const STYLE: &str = "\
   --bg: #0a0e1a; --panel: #111827; --raised: #1a2332; --border: #1e293b;
   --text: #e2e8f0; --muted: #94a3b8;
   --cyan: #00d4ff; --green: #10b981; --amber: #f59e0b; --red: #ef4444;
+  --bar: #2b4a63;
 }
 * { box-sizing: border-box; }
 body {
@@ -92,6 +95,23 @@ tbody tr:nth-child(even) { background: var(--panel); }
 .informational, .not-applicable { color: var(--muted); }
 .compliant { color: var(--green); }
 .empty { color: var(--muted); font-style: italic; }
+.headline { display: flex; flex-wrap: wrap; gap: 0.75rem; padding: 0; margin: 0;
+            list-style: none; }
+.headline li { background: var(--panel); border: 1px solid var(--border);
+               border-radius: 4px; padding: 0.75rem 1rem; min-width: 9rem; }
+.headline .value { display: block; font-size: 1.75rem; font-weight: 600;
+                   line-height: 1.2; }
+.headline .label { color: var(--muted); font-size: 0.85rem; }
+.headline .note { display: block; color: var(--muted); font-size: 0.8rem; }
+/* Horizontal bars. One hue for the whole series: the primitive is named in the
+   row, so colour carries no identity here and must not be read as a status. */
+.plan { display: grid; grid-template-columns: auto 1fr auto; gap: 2px 0.75rem;
+        align-items: center; }
+.plan .name { font-size: 0.9rem; white-space: nowrap; }
+.plan .track { min-width: 4rem; }
+.plan .bar { display: block; height: 18px; background: var(--bar);
+             border-radius: 0 4px 4px 0; }
+.plan .count { font-variant-numeric: tabular-nums; }
 footer { margin-top: 2rem; padding-top: 1rem; border-top: 1px solid var(--border);
          color: var(--muted); font-size: 0.85rem; }
 @media print {
@@ -99,10 +119,14 @@ footer { margin-top: 2rem; padding-top: 1rem; border-top: 1px solid var(--border
      an unreadable page and an empty cartridge. */
   :root { --bg: #ffffff; --panel: #f5f5f5; --raised: #eeeeee;
           --border: #cccccc; --text: #111111; --muted: #444444;
-          --cyan: #005f7a; --green: #0f6b4f; --amber: #8a5200; --red: #a11; }
+          --cyan: #005f7a; --green: #0f6b4f; --amber: #8a5200; --red: #a11;
+          --bar: #666666; }
   body { padding: 0; font-size: 11pt; }
   h2 { margin-top: 1.5rem; }
   tr { break-inside: avoid; }
+  /* A bar whose fill the printer strips is a row of blank space. The count is
+     written beside it either way, so the data survives regardless. */
+  .plan .bar { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 }";
 
 /// Standalone HTML output.
@@ -138,8 +162,12 @@ impl ReportGenerator for HtmlReport {
             escape(input.scanned_root),
         );
 
+        let summary = Summary::of(input.findings, input.assessment);
+        write_headline(&mut out, &summary, input.findings.len());
+        write_coverage(&mut out, input.coverage);
         write_severity_counts(&mut out, input.findings);
         write_compliance_counts(&mut out, input.assessment);
+        write_migration_plan(&mut out, &summary);
         write_findings(&mut out, input);
 
         let _ = writeln!(
@@ -152,6 +180,173 @@ impl ReportGenerator for HtmlReport {
 
         Ok(out)
     }
+}
+
+/// The three numbers a reader should carry away.
+///
+/// Deliberately not a single score. The count of files is the unit of work, the
+/// count of findings the unit of observation, and the share of non-compliant
+/// findings is written over its denominator because the denominator is what
+/// makes it mean anything: it rises when compliant code is added and does not
+/// move when a system is migrated.
+fn write_headline(out: &mut String, summary: &Summary, findings: usize) {
+    let _ = writeln!(out, "<h2>At a glance</h2>\n<ul class=\"headline\">");
+    let _ = writeln!(
+        out,
+        "<li><span class=\"value\">{}</span> \
+         <span class=\"label\">files affected</span>\
+         <span class=\"note\">the unit of migration work</span></li>",
+        summary.files_touched()
+    );
+    let _ = writeln!(
+        out,
+        "<li><span class=\"value\">{findings}</span> \
+         <span class=\"label\">findings</span>\
+         <span class=\"note\">observations, not jobs</span></li>"
+    );
+    if summary.has_evaluation() {
+        let _ = writeln!(
+            out,
+            "<li><span class=\"value\">{} / {}</span> \
+             <span class=\"label\">non-compliant</span>\
+             <span class=\"note\">of the findings evaluated</span></li>",
+            summary.non_compliant(),
+            summary.evaluated()
+        );
+    } else {
+        let _ = writeln!(
+            out,
+            "<li><span class=\"value\">&mdash;</span> \
+             <span class=\"label\">non-compliant</span>\
+             <span class=\"note\">no profile was applied</span></li>"
+        );
+    }
+    let _ = writeln!(out, "</ul>");
+}
+
+/// What the walk opened, and what it walked past.
+///
+/// Placed second, right under the headline, because it qualifies everything
+/// below it: an empty findings table over a tree the tool cannot parse reads
+/// exactly like an empty table over a clean one, and only this section tells
+/// them apart.
+///
+/// No percentage. A coverage ratio needs a denominator and there is no
+/// defensible one - a tree with a vendored dependency directory would report a
+/// few percent and alarm a reader about the shape of the repository rather than
+/// about the scan. A count per extension names what is missing and points at
+/// the fix.
+///
+/// Only the ten largest gaps are listed. A repository has a long tail of
+/// extensions, and a table of forty rows stops being read; the total above it
+/// stays exact.
+fn write_coverage(out: &mut String, coverage: Option<&Coverage>) {
+    let _ = writeln!(out, "<h2>What was analysed</h2>");
+    let Some(coverage) = coverage else {
+        let _ = writeln!(
+            out,
+            "<p class=\"empty\">Coverage was not measured for this run, so this report \
+             cannot say what the scan did not open.</p>"
+        );
+        return;
+    };
+    if coverage.saw_nothing() {
+        let _ = writeln!(
+            out,
+            "<p class=\"empty\">The walk found no file at all under the scanned root.</p>"
+        );
+        return;
+    }
+
+    let _ = writeln!(out, "<ul class=\"counts\">");
+    let _ = writeln!(
+        out,
+        "<li><span class=\"value\">{}</span> <span class=\"label\">files opened</span></li>",
+        coverage.claimed()
+    );
+    let _ = writeln!(
+        out,
+        "<li><span class=\"value\">{}</span> \
+         <span class=\"label\">not analysed</span></li>",
+        coverage.unclaimed()
+    );
+    if coverage.unreadable() > 0 {
+        let _ = writeln!(
+            out,
+            "<li class=\"undetermined\"><span class=\"value\">{}</span> \
+             <span class=\"label\">unreadable</span></li>",
+            coverage.unreadable()
+        );
+    }
+    let _ = writeln!(out, "</ul>");
+
+    let rows = coverage.by_extension();
+    if rows.is_empty() {
+        let _ = writeln!(
+            out,
+            "<p class=\"empty\">Every file under the root carries an extension this build \
+             can open. That is not a guarantee that every one of them was parsed.</p>"
+        );
+        return;
+    }
+
+    let _ = writeln!(
+        out,
+        "<p>No detector in this build claims the following extensions. Files carrying \
+         them were never opened, so nothing was found in them and nothing could be.</p>\n\
+         <table>\n<thead><tr><th>Extension</th><th>Files not analysed</th></tr></thead>\n\
+         <tbody>"
+    );
+    for (extension, count) in rows.into_iter().take(10) {
+        let _ = writeln!(
+            out,
+            "<tr><td class=\"mono\">{}</td><td>{count}</td></tr>",
+            escape(extension)
+        );
+    }
+    let _ = writeln!(out, "</tbody>\n</table>");
+}
+
+/// Observations per primitive that has a migration target, as a bar per row.
+///
+/// The sizing of the work: "12 RSA, 8 ECDSA" is what a migration plan is costed
+/// from, where a total of forty-five findings is not.
+///
+/// One hue for every bar. The primitive is named in its own row, so colour
+/// carries no identity here, and a second hue would be read as a status next to
+/// the severity and verdict badges - which is the one thing it must not mean.
+///
+/// Every bar is labelled with its count, so the chart needs no axis and no
+/// hover layer: there is nothing a tooltip would add that the row does not
+/// already state. That is what lets the section stay script-free.
+fn write_migration_plan(out: &mut String, summary: &Summary) {
+    let _ = writeln!(out, "<h2>Primitives to replace</h2>");
+    let rows = summary.to_replace();
+    let Some(largest) = rows.first().map(|row| row.1) else {
+        let _ = writeln!(
+            out,
+            "<p class=\"empty\">No finding carries a migration target. Either nothing \
+             was found, or the primitives observed have no replacement in the rule \
+             base yet.</p>"
+        );
+        return;
+    };
+
+    let _ = writeln!(out, "<div class=\"plan\">");
+    for (algorithm, count) in rows {
+        // Integer arithmetic on two counts this program produced. `largest` is
+        // non-zero because it comes from a row that exists, and the ratio is
+        // capped at 100 by construction.
+        let width = count.saturating_mul(100) / largest;
+        let _ = writeln!(
+            out,
+            "<span class=\"name mono\">{}</span>\
+             <span class=\"track\"><span class=\"bar\" style=\"width:{width}%\"></span></span>\
+             <span class=\"count\">{count}</span>",
+            escape(algorithm.as_str())
+        );
+    }
+    let _ = writeln!(out, "</div>");
 }
 
 fn write_severity_counts(out: &mut String, findings: &[Finding]) {
@@ -319,6 +514,7 @@ mod tests {
     use super::{escape, HtmlReport};
     use pqc_core::algorithm::{AlgorithmId, MigrationTarget};
     use pqc_core::compliance::{Assessment, ComplianceProfile, ComplianceRuleSet, Verdict};
+    use pqc_core::coverage::Coverage;
     use pqc_core::detector::DetectorKind;
     use pqc_core::finding::{
         Finding, FindingId, KeyStrength, Location, Remediation, RiskScore, Severity,
@@ -367,6 +563,7 @@ mod tests {
                 findings,
                 profile: &profile,
                 assessment: Some(&assessment),
+                coverage: None,
                 scanned_root: "/srv/app",
             })
             .expect("html rendering cannot fail")
@@ -462,11 +659,147 @@ mod tests {
                 findings: &[finding(None)],
                 profile: &profile,
                 assessment: None,
+                coverage: None,
                 scanned_root: "/srv/app",
             })
             .expect("html rendering cannot fail");
         assert!(document.contains("No compliance profile was evaluated"));
         assert!(document.contains("not evaluated"));
+    }
+
+    #[test]
+    fn the_headline_counts_files_not_only_findings() {
+        // Three findings in one file are one job. A report that leads with the
+        // finding count alone oversizes the work by the number of call sites.
+        let mut second = finding(None);
+        second.id = FindingId::new("PY-SHA-1-0002");
+        let document = render(&[finding(None), second]);
+        assert!(
+            document.contains("files affected"),
+            "the headline does not name the unit of work"
+        );
+        assert!(document.contains(">1</span> <span class=\"label\">files affected"));
+    }
+
+    #[test]
+    fn the_share_is_written_over_its_denominator() {
+        // "71 %" alone is a number whose meaning depends on a denominator the
+        // reader cannot see.
+        let document = render(&[finding(None)]);
+        assert!(document.contains("1 / 1"));
+        assert!(document.contains("of the findings evaluated"));
+    }
+
+    #[test]
+    fn a_headline_without_a_profile_does_not_read_as_clean() {
+        // Printing "0 non-compliant" for a run that evaluated nothing is the
+        // worst possible summary: it looks like a pass.
+        let profile = ComplianceProfile::Anssi2026;
+        let document = HtmlReport
+            .render(&ReportInput {
+                findings: &[finding(None)],
+                profile: &profile,
+                assessment: None,
+                coverage: None,
+                scanned_root: "/srv/app",
+            })
+            .expect("html rendering cannot fail");
+        assert!(document.contains("no profile was applied"));
+        assert!(!document.contains(">0</span> <span class=\"label\">non-compliant"));
+    }
+
+    #[test]
+    fn the_plan_is_ordered_and_every_bar_is_labelled() {
+        let mut rare = finding(None);
+        rare.id = FindingId::new("PY-MD5-0001");
+        rare.algorithm = AlgorithmId::new("MD5");
+        let common = finding(None);
+        let mut common_again = finding(None);
+        common_again.id = FindingId::new("PY-SHA-1-0002");
+
+        let document = render(&[common, common_again, rare]);
+        let sha = document.find("SHA-1</span>").expect("SHA-1 row");
+        let md5 = document.find("MD5</span>").expect("MD5 row");
+        assert!(sha < md5, "the larger group must come first");
+    }
+
+    #[test]
+    fn no_bar_is_wider_than_its_track() {
+        // The width is a ratio of two counts this program produced; a bar past
+        // 100% would overflow the grid column and push the count off the page.
+        let document = render(&[finding(None)]);
+        for fragment in document.split("style=\"width:").skip(1) {
+            let width: usize = fragment
+                .split('%')
+                .next()
+                .and_then(|value| value.parse().ok())
+                .expect("a width is an integer percentage");
+            assert!(width <= 100, "a bar reached {width}%");
+        }
+    }
+
+    #[test]
+    fn an_empty_plan_says_why_it_is_empty() {
+        let document = render(&[]);
+        assert!(document.contains("No finding carries a migration target"));
+    }
+
+    #[test]
+    fn an_unmeasured_coverage_is_not_a_clean_one() {
+        // The section must never be silent: a missing coverage figure and a
+        // full one render the same empty table of findings otherwise.
+        let document = render(&[finding(None)]);
+        assert!(document.contains("What was analysed"));
+        assert!(document.contains("cannot say what the scan did not open"));
+    }
+
+    #[test]
+    fn the_gap_is_named_by_extension_not_by_a_ratio() {
+        let mut coverage = Coverage::new();
+        for _ in 0..412 {
+            coverage.record_unclaimed("go");
+        }
+        coverage.record_claimed();
+        let profile = ComplianceProfile::Anssi2026;
+        let document = HtmlReport
+            .render(&ReportInput {
+                findings: &[],
+                profile: &profile,
+                assessment: None,
+                coverage: Some(&coverage),
+                scanned_root: "/srv/app",
+            })
+            .expect("html rendering cannot fail");
+        let section = document
+            .split("<h2>What was analysed</h2>")
+            .nth(1)
+            .and_then(|rest| rest.split("<h2>").next())
+            .expect("the coverage section");
+        assert!(section.contains("412"));
+        assert!(section.contains("go"));
+        // The count is the whole point. A ratio would need a denominator this
+        // tool cannot defend, so one appearing here would have been invented.
+        assert!(
+            !section.contains('%'),
+            "a coverage ratio reached the report: {section}"
+        );
+    }
+
+    #[test]
+    fn an_unreadable_entry_is_reported_apart_from_a_missing_parser() {
+        let mut coverage = Coverage::new();
+        coverage.record_unreadable();
+        let profile = ComplianceProfile::Anssi2026;
+        let document = HtmlReport
+            .render(&ReportInput {
+                findings: &[],
+                profile: &profile,
+                assessment: None,
+                coverage: Some(&coverage),
+                scanned_root: "/srv/app",
+            })
+            .expect("html rendering cannot fail");
+        assert!(document.contains("unreadable"));
     }
 
     #[test]

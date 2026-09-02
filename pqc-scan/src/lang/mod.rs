@@ -27,8 +27,10 @@
 //! `key` carrying string literals is what a secret scanner is built to flag, and
 //! gitleaks did flag it.
 
+pub(crate) mod go;
 pub(crate) mod javascript;
 pub(crate) mod python;
+pub(crate) mod rust;
 
 use tree_sitter::{Language, Node};
 
@@ -101,6 +103,8 @@ pub static ALL: &[&LanguageSpec] = &[
     &python::PYTHON,
     &javascript::JAVASCRIPT,
     &javascript::TYPESCRIPT,
+    &go::GO,
+    &rust::RUST,
 ];
 
 #[cfg(test)]

@@ -64,6 +64,18 @@ impl SourceDetector {
         Self::over(&lang::javascript::TYPESCRIPT)
     }
 
+    /// Detector for Go sources.
+    #[must_use]
+    pub fn go() -> Self {
+        Self::over(&lang::go::GO)
+    }
+
+    /// Detector for Rust sources.
+    #[must_use]
+    pub fn rust() -> Self {
+        Self::over(&lang::rust::RUST)
+    }
+
     /// One detector per supported language, in a stable order.
     #[must_use]
     pub fn all() -> Vec<Self> {

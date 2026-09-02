@@ -34,7 +34,7 @@ use x509_cert::Certificate;
 ///
 /// `.key` is deliberately absent. A file named that way holds private key
 /// material, and this tool has no reason to open one.
-const EXTENSIONS: &[&str] = &["pem", "crt", "cer", "der"];
+pub(crate) const EXTENSIONS: &[&str] = &["pem", "crt", "cer", "der"];
 
 /// Prefix of the finding identifiers this detector produces.
 const ID_PREFIX: &str = "CERT";

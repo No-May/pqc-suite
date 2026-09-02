@@ -1,5 +1,6 @@
 //! File discovery.
 
+use pqc_core::coverage::{Coverage, NO_EXTENSION};
 use pqc_core::detector::ScanRequest;
 use pqc_core::error::CoreError;
 use std::path::{Path, PathBuf};
@@ -60,6 +61,64 @@ fn has_extension(path: &Path, extensions: &[&str]) -> bool {
     extensions
         .iter()
         .any(|candidate| candidate.eq_ignore_ascii_case(found))
+}
+/// Classify every file under the root against the extensions the tool claims.
+///
+/// One walk, the same exclusions and the same predicate the analysis uses, so
+/// the answer comes from the code that does the work rather than from a second
+/// list kept in parallel. A coverage figure produced by a different code path
+/// than the analysis is exactly the claim that drifts without anyone noticing.
+///
+/// `claimed` is the union of every detector's declared extensions, lowercase
+/// and without the dot.
+///
+/// # Errors
+///
+/// Same as [`collect_files`]: only an unreachable root is an error.
+pub(crate) fn inventory(request: &ScanRequest, claimed: &[&str]) -> Result<Coverage, CoreError> {
+    let root = request.root.as_path();
+
+    if !root.exists() {
+        return Err(CoreError::PathNotFound {
+            path: root.to_path_buf(),
+        });
+    }
+    if root.is_dir() && std::fs::read_dir(root).is_err() {
+        return Err(CoreError::PermissionDenied {
+            path: root.to_path_buf(),
+        });
+    }
+
+    let mut coverage = Coverage::new();
+    for entry in WalkDir::new(root).follow_links(false) {
+        let Ok(entry) = entry else {
+            // The walk could not stat this entry. Counted, because a directory
+            // the process cannot enter is a hole in the inventory and silence
+            // would present the scan as complete.
+            coverage.record_unreadable();
+            continue;
+        };
+        let path = entry.into_path();
+        if !path.is_file() || request.is_excluded(&path) {
+            continue;
+        }
+        if has_extension(&path, claimed) {
+            coverage.record_claimed();
+        } else {
+            coverage.record_unclaimed(extension_label(&path));
+        }
+    }
+    Ok(coverage)
+}
+
+/// Lowercase extension of `path`, or [`NO_EXTENSION`].
+///
+/// Lowercased so `.PY` and `.py` are one row: two rows for one language would
+/// understate each of them.
+fn extension_label(path: &Path) -> String {
+    path.extension()
+        .and_then(std::ffi::OsStr::to_str)
+        .map_or_else(|| NO_EXTENSION.to_owned(), str::to_lowercase)
 }
 
 #[cfg(test)]

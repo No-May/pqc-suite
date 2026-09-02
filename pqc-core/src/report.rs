@@ -1,6 +1,7 @@
 //! Report rendering contract.
 
 use crate::compliance::{Assessment, ComplianceProfile};
+use crate::coverage::Coverage;
 use crate::error::CoreError;
 use crate::finding::Finding;
 
@@ -64,6 +65,13 @@ pub struct ReportInput<'a> {
     /// and only the second one is a gap in the tool rather than in the scanned
     /// system.
     pub assessment: Option<&'a Assessment>,
+    /// What the walk opened and what it walked past, when the caller measured
+    /// it.
+    ///
+    /// Absent rather than empty when it was not measured: an empty inventory
+    /// and an unmeasured one are different statements, and only the second one
+    /// means the report cannot say what the scan missed.
+    pub coverage: Option<&'a Coverage>,
     /// Root that was scanned, replaced by a placeholder under `--anonymize`.
     ///
     /// The root is the one path an index cannot stand in for: there is only

@@ -13,14 +13,16 @@ workspace = true
 
 [dependencies]
 # Crates internes : chemin et version explicite, voir Cargo.toml racine.
-pqc-core = { path = "../pqc-core", version = "0.1.0" }
-pqc-rules = { path = "../pqc-rules", version = "0.1.0" }
+pqc-core = { path = "../pqc-core", version = "0.2.0" }
+pqc-rules = { path = "../pqc-rules", version = "0.2.0" }
 
 # Externes. Chacune est justifiee dans docs/DEPENDENCIES.md.
 tree-sitter = "0.26"
 tree-sitter-python = "0.25"
 tree-sitter-javascript = "0.25"
 tree-sitter-typescript = "0.23"
+tree-sitter-go = "0.25"
+tree-sitter-rust = "0.24"
 walkdir = "2.5"
 x509-cert = "0.3"
 der = "0.8"

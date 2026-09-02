@@ -1,0 +1,40 @@
+name: Faux constat ou constat manquant
+description: L'outil rapporte un primitif absent du code, ou n'en rapporte pas un qui y est.
+labels: ["detection"]
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        La sous-detection est un choix : un detecteur ne rapporte que ce que le
+        fichier nomme litteralement. `createHash(config.digest)` ne produit rien,
+        et c'est correct. Un constat manquant reste utile a signaler, mais la
+        reponse peut etre « limite connue » plutot que « bug ».
+  - type: textarea
+    id: extrait
+    attributes:
+      label: Extrait minimal
+      description: Le plus petit fichier qui reproduit. Ne pas coller de code proprietaire.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: langage
+    attributes:
+      label: Langage ou format
+      placeholder: Python, JavaScript, TypeScript, Go, Rust, certificat PEM/DER
+    validations:
+      required: true
+  - type: textarea
+    id: attendu
+    attributes:
+      label: Attendu et obtenu
+      description: Le primitif que l'outil aurait du nommer, et ce qu'il a produit.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Sortie de `pqc-scan --version`.
+    validations:
+      required: true

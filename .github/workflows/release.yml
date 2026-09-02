@@ -1,0 +1,207 @@
+# Publication d'une version : binaires, sommes de controle, SBOM.
+#
+# Declenche par un tag `v*`, jamais par une pull request. Ce workflow ne peut
+# donc pas etre un check requis de la ruleset et il n'a pas de job de synthese,
+# a l'inverse des trois autres : il n'y a pas de PR a garder. Ce qui garde le
+# contenu publie, c'est `ci.yml` sur la branche depuis laquelle le tag est pose.
+#
+# Aucune action tierce en dehors de celles deja epinglees ailleurs dans ce
+# depot. Les etapes de publication passent par `gh`, preinstalle sur les
+# runners : chaque action ajoutee est du code qui s'execute avec le jeton du
+# depot, et une chaine de publication est le dernier endroit ou en ajouter.
+name: release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+env:
+  # Un artefact de publication n'a rien a gagner de la compilation
+  # incrementale, et sa desactivation retire une source de variation entre deux
+  # builds du meme commit.
+  CARGO_INCREMENTAL: "0"
+  CARGO_TERM_COLOR: never
+
+jobs:
+  # Le brouillon est cree en premier pour que chaque job de compilation y
+  # depose son archive au fil de l'eau. Rien n'est visible tant que `finalise`
+  # n'a pas verifie que tout est la.
+  draft:
+    name: draft
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Ouvrir le brouillon de publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "brouillon deja present, reutilise"
+            exit 0
+          fi
+          gh release create "$GITHUB_REF_NAME" --draft --title "$GITHUB_REF_NAME" --notes-file - <<'NOTES'
+          Binaires compiles depuis ce tag, avec leur somme SHA-256 et la
+          nomenclature logicielle au format SPDX.
+
+          Verifier une archive avant de l'executer :
+
+          ```
+          sha256sum --check pqc-scan-<version>-<cible>.tar.gz.sha256
+          ```
+
+          Les sommes protegent contre une alteration en transit. Elles ne
+          protegent pas contre un compromis du depot : le projet ne porte pas
+          encore de cle de signature, ce que docs/SECURITY.md enonce.
+          NOTES
+
+  build:
+    name: ${{ matrix.target }}
+    needs: draft
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+          # musl produit un binaire sans dependance a la glibc du systeme :
+          # c'est celui qui tourne sur une distribution figee ou dans un
+          # conteneur minimal, deux cas frequents en environnement contraint.
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-musl
+          - os: macos-latest
+            target: aarch64-apple-darwin
+          - os: macos-latest
+            target: x86_64-apple-darwin
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@6c977a6ca4077a0ceb28ffbe03f59d46e9ac8772 # v1
+        with:
+          toolchain: stable
+          targets: ${{ matrix.target }}
+
+      - name: Installer la chaine musl
+        if: endsWith(matrix.target, '-musl')
+        run: sudo apt-get update && sudo apt-get install --yes musl-tools
+
+      - name: Compiler
+        # --locked : le binaire publie est compile contre le Cargo.lock du
+        # depot, pas contre ce que crates.io propose le jour de la publication.
+        run: cargo build --release --locked --target ${{ matrix.target }} --bin pqc-scan
+
+      - name: Empaqueter, sommer et deposer
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          stem="pqc-scan-${version}-${TARGET}"
+
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            binary="target/${TARGET}/release/pqc-scan.exe"
+            name="pqc-scan.exe"
+          else
+            binary="target/${TARGET}/release/pqc-scan"
+            name="pqc-scan"
+          fi
+
+          # Un binaire absent doit arreter la publication, pas produire une
+          # archive vide que personne n'ouvre avant de l'executer.
+          test -f "$binary"
+
+          mkdir -p "stage/${stem}"
+          cp "$binary" "stage/${stem}/${name}"
+          cp LICENSE README.md "stage/${stem}/"
+          tar -C stage -czf "${stem}.tar.gz" "${stem}"
+
+          # SHA-256 plutot qu'une signature : le depot ne porte pas encore de
+          # cle GPG, et un job de signature sans cle serait une garde
+          # decorative. Ce que la somme couvre est enonce dans les notes.
+          if command -v sha256sum >/dev/null; then
+            sha256sum "${stem}.tar.gz" > "${stem}.tar.gz.sha256"
+          else
+            shasum -a 256 "${stem}.tar.gz" > "${stem}.tar.gz.sha256"
+          fi
+
+          gh release upload "$GITHUB_REF_NAME" \
+            "${stem}.tar.gz" "${stem}.tar.gz.sha256" --clobber
+
+  sbom:
+    name: sbom
+    needs: draft
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@6c977a6ca4077a0ceb28ffbe03f59d46e9ac8772 # v1
+        with:
+          toolchain: stable
+
+      - name: Produire le SBOM au format SPDX
+        # Une nomenclature logicielle n'est utile que si elle decrit ce qui a
+        # ete publie : elle est calculee depuis le meme Cargo.lock, dans le
+        # meme run que les binaires.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cargo install cargo-sbom --version 0.9.1 --locked
+          cargo sbom --output-format spdx_json_2_3 > pqc-suite.spdx.json
+          test -s pqc-suite.spdx.json
+          sha256sum pqc-suite.spdx.json > pqc-suite.spdx.json.sha256
+          gh release upload "$GITHUB_REF_NAME" \
+            pqc-suite.spdx.json pqc-suite.spdx.json.sha256 --clobber
+
+  finalise:
+    name: finalise
+    needs: [build, sbom]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Verifier les sommes puis publier
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh release download "$GITHUB_REF_NAME" --repo "$REPOSITORY" --dir release --clobber
+
+          cd release
+          shopt -s nullglob
+          sums=(*.sha256)
+          # Ne rien avoir a verifier n'est pas un succes : une publication sans
+          # aucune somme passerait sinon ce job en vert.
+          if [ ${#sums[@]} -eq 0 ]; then
+            echo "aucune somme de controle : le controle n'a rien prouve" >&2
+            exit 1
+          fi
+          for sum in "${sums[@]}"; do
+            sha256sum --check "$sum"
+          done
+
+          # Cinq cibles plus le SBOM. Un job de matrice qui echoue laisse son
+          # archive absente ; sans ce compte, la publication sortirait amputee
+          # d'une plateforme sans que rien ne le signale.
+          archives=(*.tar.gz)
+          if [ ${#archives[@]} -ne 5 ]; then
+            echo "attendu 5 archives, trouve ${#archives[@]}" >&2
+            exit 1
+          fi
+          test -f pqc-suite.spdx.json
+
+          gh release edit "$GITHUB_REF_NAME" --draft=false

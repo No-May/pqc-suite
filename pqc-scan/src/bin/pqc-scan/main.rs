@@ -29,7 +29,7 @@ use pqc_core::error::CoreError;
 use pqc_core::finding::Severity;
 use pqc_core::report::{ReportGenerator, ReportInput};
 use pqc_rules::StaticProfile;
-use pqc_scan::{CertificateDetector, SourceDetector};
+use pqc_scan::{measure_coverage, CertificateDetector, SourceDetector};
 use report::{JsonReport, TextReport};
 use sarif::SarifReport;
 use std::io::Write as _;
@@ -105,10 +105,16 @@ fn run(options: &Options) -> Result<ExitCode, CoreError> {
 
     let assessment = assess(&findings, &options.profile)?;
 
+    // Measured after the detectors have run, and from the same walk rules, so
+    // the report can tell "nothing here" from "nobody opened it". A findings
+    // list alone renders those two identically.
+    let coverage = measure_coverage(&request)?;
+
     let input = ReportInput {
         findings: &findings,
         profile: &options.profile,
         assessment: assessment.as_ref(),
+        coverage: Some(&coverage),
         scanned_root: &scanned_root,
     };
 

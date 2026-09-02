@@ -238,11 +238,46 @@ impl ReportGenerator for TextReport {
         if let Some(assessment) = input.assessment {
             let _ = writeln!(out, "{}", compliance_line(assessment));
         }
+        if let Some(coverage) = input.coverage {
+            let _ = writeln!(out, "{}", coverage_line(coverage));
+        }
         Ok(out)
     }
 }
 
 /// One line stating what was found, and nothing when nothing was.
+/// One line stating what the walk opened and what it walked past.
+///
+/// Printed after the verdicts on purpose: it qualifies everything above it. A
+/// clean run over a tree the tool cannot read is not a clean run, and the CI
+/// log is where that is easiest to miss.
+///
+/// Only the three largest gaps are named. A repository has a long tail of
+/// extensions, and a line listing forty of them stops being read.
+fn coverage_line(coverage: &pqc_core::coverage::Coverage) -> String {
+    if coverage.saw_nothing() {
+        return "coverage: the walk found no file at all".to_owned();
+    }
+    let mut line = format!(
+        "coverage: {} file(s) opened, {} not analysed",
+        coverage.claimed(),
+        coverage.unclaimed()
+    );
+    let largest: Vec<String> = coverage
+        .by_extension()
+        .into_iter()
+        .take(3)
+        .map(|(extension, count)| format!("{count} {extension}"))
+        .collect();
+    if !largest.is_empty() {
+        line.push_str(&format!(" ({})", largest.join(", ")));
+    }
+    if coverage.unreadable() > 0 {
+        line.push_str(&format!(", {} unreadable", coverage.unreadable()));
+    }
+    line
+}
+
 /// One line stating how the scan stands against the profile.
 ///
 /// Printed only when a profile could be applied. A run whose profile has no
@@ -360,6 +395,7 @@ mod tests {
                 findings,
                 profile: &profile,
                 assessment: Some(&assessment),
+                coverage: None,
                 scanned_root: "/srv/app",
             })
             .expect("json rendering cannot fail")
@@ -372,6 +408,7 @@ mod tests {
                 findings,
                 profile: &profile,
                 assessment: None,
+                coverage: None,
                 scanned_root: "/srv/app",
             })
             .expect("json rendering cannot fail")
@@ -385,6 +422,7 @@ mod tests {
                 findings,
                 profile: &profile,
                 assessment: Some(&assessment),
+                coverage: None,
                 scanned_root: "/srv/app",
             })
             .expect("text rendering cannot fail")

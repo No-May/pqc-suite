@@ -328,3 +328,117 @@ fn identifier_prefixes_separate_the_languages() {
     assert!(python_ids.iter().all(|id| id.starts_with("PY-")));
     assert!(javascript_ids.iter().all(|id| id.starts_with("JS-")));
 }
+
+// --- Go et Rust ------------------------------------------------------------
+
+fn go() -> Vec<Finding> {
+    SourceDetector::go()
+        .scan(&request(fixtures(), false))
+        .expect("fixtures directory should be scannable")
+}
+
+fn rust() -> Vec<Finding> {
+    SourceDetector::rust()
+        .scan(&request(fixtures(), false))
+        .expect("fixtures directory should be scannable")
+}
+
+#[test]
+fn go_finds_every_expected_primitive() {
+    let found = algorithms(&go());
+
+    for expected in [
+        "SHA-1",
+        "SHA-256",
+        "RSA-KEY-TRANSPORT",
+        "RSA-SIGNATURE",
+        "ECDSA",
+        "ED25519",
+        "ECDH",
+    ] {
+        assert!(
+            found.contains(expected),
+            "{expected} was not detected in Go"
+        );
+    }
+}
+
+#[test]
+fn go_reports_nothing_for_a_lookalike_method() {
+    // A local type with a `New` method named `sha1` is not the standard
+    // library. Matching on the bare method name would flag it.
+    let findings = SourceDetector::go()
+        .scan(&request(fixtures().join("no_crypto.go"), false))
+        .expect("single file should be scannable");
+    assert!(
+        findings.is_empty(),
+        "identifiers that merely look like crypto were reported: {findings:?}"
+    );
+}
+
+#[test]
+fn go_does_not_read_a_rust_file() {
+    // The five detectors share one engine; only the extension list separates
+    // them. A grammar applied to the wrong language produces noise, not silence.
+    let findings = SourceDetector::go()
+        .scan(&request(fixtures().join("legacy_crypto.rs"), false))
+        .expect("single file should be scannable");
+    assert!(findings.is_empty(), "Go read a Rust file: {findings:?}");
+}
+
+#[test]
+fn rust_finds_every_expected_primitive() {
+    let found = algorithms(&rust());
+
+    for expected in [
+        "SHA-1",
+        "SHA-256",
+        "SHA3-256",
+        "RSA-KEY-TRANSPORT",
+        "ED25519",
+        "ECDH",
+        "AES-256-GCM",
+    ] {
+        assert!(
+            found.contains(expected),
+            "{expected} was not detected in Rust"
+        );
+    }
+}
+
+#[test]
+fn rust_reports_nothing_for_a_lookalike_type() {
+    let findings = SourceDetector::rust()
+        .scan(&request(fixtures().join("no_crypto.rs"), false))
+        .expect("single file should be scannable");
+    assert!(
+        findings.is_empty(),
+        "identifiers that merely look like crypto were reported: {findings:?}"
+    );
+}
+
+#[test]
+fn a_turbofish_call_resolves_to_nothing_rather_than_to_a_guess() {
+    // `Oaep::new::<Sha256>()` parses to a `generic_function`, which carries no
+    // plain path. Under-reporting is the intended failure: a truncated callee
+    // would attach a primitive to a call the file does not make.
+    let sites = rust()
+        .iter()
+        .filter(|finding| finding.algorithm.as_str() == "RSA-SIGNATURE")
+        .count();
+    assert_eq!(sites, 0, "a turbofish call resolved to a primitive");
+}
+
+#[test]
+fn a_digest_named_by_constant_resolves_to_nothing() {
+    // `ring::digest::digest(&SHA256, ..)` names its algorithm through a
+    // constant, not a literal. Reporting a value the file does not contain
+    // would be an invention.
+    let findings = SourceDetector::rust()
+        .scan(&request(fixtures().join("legacy_crypto.rs"), false))
+        .expect("single file should be scannable");
+    let ring_line = findings
+        .iter()
+        .any(|finding| finding.location.line.is_some_and(|line| line.get() == 26));
+    assert!(!ring_line, "a constant argument resolved to a primitive");
+}

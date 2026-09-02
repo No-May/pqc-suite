@@ -45,8 +45,17 @@ available() {
     return 1
 }
 
-# Ne depend d'aucun outil externe : ce controle tourne toujours.
+# Ne depend d'aucun outil externe : ces controles tournent toujours.
 run "actions epinglees" scripts/check-action-pins.sh
+run "auto-test gitleaks" scripts/gitleaks-selftest.sh
+
+if available actionlint "https://github.com/rhysd/actionlint/releases"; then
+    # Les fichiers de workflow sont du code que rien d'autre ne relit, et c'est
+    # le code dont dependent toutes les autres gardes. Un parseur YAML ne suffit
+    # pas : il valide la syntaxe du document et rien du langage d'expression
+    # GitHub, ce qui a deja laisse passer un workflow refuse a l'execution.
+    run "actionlint" actionlint
+fi
 
 if available gitleaks "https://github.com/gitleaks/gitleaks/releases"; then
     run "gitleaks (arbre de travail)" gitleaks detect --no-git --redact --no-banner --source .

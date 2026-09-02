@@ -17,6 +17,8 @@
 //! - [`compliance`] - profiles and the verdict they produce.
 //! - [`rule`] - scoring rules and [`RuleEngine`].
 //! - [`report`] - [`ReportGenerator`] and the output formats.
+//! - [`summary`] - counts derived from findings, for the head of a report.
+//! - [`coverage`] - what the walk opened and what it walked past.
 //! - [`error`] - [`CoreError`] and the `PQC-xxxx` codes.
 //!
 //! # Data flow
@@ -33,19 +35,23 @@
 
 pub mod algorithm;
 pub mod compliance;
+pub mod coverage;
 pub mod detector;
 pub mod error;
 pub mod finding;
 pub mod report;
 pub mod rule;
+pub mod summary;
 
 pub use algorithm::{Algorithm, AlgorithmId, AlgorithmRegistry, AnssiStatus, QuantumRisk};
 pub use compliance::{ComplianceProfile, ComplianceRuleSet, Verdict};
+pub use coverage::Coverage;
 pub use detector::{CryptoDetector, DetectorKind, ScanRequest};
 pub use error::CoreError;
 pub use finding::{Finding, FindingId, Location, RiskScore, Severity};
 pub use report::{ReportFormat, ReportGenerator};
 pub use rule::{Rule, RuleEngine, RuleId};
+pub use summary::Summary;
 
 // docs/SECURITY.md engage le projet sur l'absence de code reseau. La feature
 // `network` existe pour rendre cette limite visible dans le manifeste ; seule,

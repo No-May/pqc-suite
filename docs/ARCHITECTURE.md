@@ -1307,3 +1307,160 @@ arrangeait la demonstration.
 un bras generique - et un bras generique est exactement l'endroit ou une
 variante nouvelle disparait sans erreur de compilation. `named_curve()` a ete
 ajoute a cote de `bits()` pour que le rapporteur n'ait pas a matcher du tout.
+
+## ADR-022 - Les chiffres de tete d'un rapport, et celui qu'on n'ecrit pas
+
+**Contexte.** Le rapport ouvrait sur un decompte par severite et un decompte par
+verdict. Les deux sont exacts et aucun ne repond a la question qu'un RSSI pose
+en comite : combien de chantiers, sur quoi, et quelle part du parc.
+
+**Decision.** Trois chiffres en tete, plus une repartition par primitif. Le
+calcul vit dans `pqc-core::summary`, pas dans le rapporteur : deux rapporteurs
+qui comptent chacun de leur cote finissent par ne pas dire la meme chose du meme
+scan.
+
+**Le fichier, pas le constat.** Quarante-cinq constats sur six fichiers, ce sont
+six chantiers, pas quarante-cinq. Le nombre de fichiers distincts est l'unite de
+travail ; le nombre de constats reste affiche a cote, nomme comme ce qu'il est.
+
+**La repartition par primitif est le plan de migration.** « 12 RSA, 8 ECDSA »
+se chiffre ; « 45 constats » ne se chiffre pas. Seuls les constats portant une
+cible de migration y figurent : un primitif pour lequel l'outil n'a rien a
+proposer gonflerait le plan d'une ligne sans reponse.
+
+### Le pourcentage porte son denominateur
+
+Une part de non-conformes ecrite « 71 % » est une metrique de vanite : elle monte
+quand on ajoute du code conforme, et elle ne bouge pas quand on migre un systeme.
+Le denominateur n'est pas maitrise par le lecteur - un depot plus gros produit
+plus de constats sans que le risque change.
+
+Elle est donc ecrite **`32 / 45`**, numerateur sur denominateur, et le
+sous-titre precise « of the findings evaluated ». Le chiffre reste disponible
+pour qui le reclame, sans la forme qui survit a une diapositive en perdant son
+sens.
+
+Un run sans profil applicable n'ecrit pas `0`. Un zero se lit comme un resultat
+propre alors qu'il signale une absence d'evaluation ; la case dit explicitement
+qu'aucun profil n'a ete applique.
+
+### La barre, et ce qu'elle n'est pas
+
+Une barre horizontale par primitif, triee par taille decroissante, chaque barre
+etiquetee de son compte. **Une seule teinte pour toute la serie** : le primitif
+est nomme dans sa propre ligne, donc la couleur ne porte aucune identite, et une
+seconde teinte se lirait comme un statut a cote des badges de severite et de
+verdict - la seule chose qu'elle ne doit pas signifier. La teinte est un bleu
+sourd, distinct des cinq couleurs de statut deja utilisees.
+
+Barre de 18 px (sous le plafond de 24), extremite arrondie de 4 px cote donnee et
+carree cote origine, 2 px de fond entre deux lignes. Pas d'axe : chaque barre
+porte son compte, donc un axe repeterait ce que la ligne dit deja.
+
+Pas de survol non plus. Une infobulle demanderait du script, ce qu'ADR-020
+interdit et qu'un test verifie ; et elle n'aurait rien a montrer que la ligne
+n'affiche pas. A l'impression, `print-color-adjust: exact` demande le remplissage
+des barres, mais le compte est ecrit a cote : une imprimante qui supprime les
+fonds retire le graphique, pas la donnee.
+
+### Ce que ces chiffres ne disent pas
+
+Rien sur la part de l'arborescence qu'aucun detecteur n'a ouverte. C'est le trou
+le plus large du rapport, plus large qu'aucun de ces chiffres, et il demande une
+information que les constats ne portent pas : il faudrait que les detecteurs
+remontent ce qu'ils ont lu, ignore faute de parseur, et echoue a lire.
+
+Tant que ce n'est pas mesure, le rapport enonce ces compteurs et **se tait sur
+la couverture** plutot que de laisser croire que le scan a tout vu. Le module
+`summary` le dit dans sa documentation, a l'endroit ou quelqu'un ira chercher a
+ajouter le chiffre.
+
+## ADR-023 - La couverture se compte, elle ne se pondere pas
+
+**Contexte.** Un outil d'inventaire est juge sur ce qu'il rate autant que sur ce
+qu'il trouve, et les deux se ressemblent dans un rapport qui ne liste que des
+constats : un tableau vide se lit « il n'y a rien » et « personne n'a regarde »,
+sans que rien ne les separe.
+
+**Decision.** Le scan inventorie l'arborescence et rapporte trois nombres :
+fichiers ouverts, fichiers qu'aucun detecteur ne revendique, entrees illisibles.
+Les seconds sont detailles par extension.
+
+### Pas de pourcentage
+
+Un taux de couverture demande un denominateur, et il n'y en a pas de defendable.
+Les images comptent-elles ? Les fichiers de verrouillage ? Les dependances
+vendorisees ? Une arborescence avec un `node_modules` afficherait quelques
+pourcents et alarmerait sans raison, la meme arborescence filtree en afficherait
+quatre-vingt-dix. Le chiffre parlerait de la forme du depot, pas du scan.
+
+Ce qui est defendable est un compte par extension. **« 412 fichiers `.go` non
+analyses »** nomme exactement ce qui manque, et designe le correctif - ecrire un
+`LanguageSpec` pour Go - la ou un pourcentage ne designe rien. Un test verifie
+qu'aucun `%` n'atteint cette section du rapport.
+
+### La mesure vient du chemin de code qui fait le travail
+
+L'inventaire passe par `walk::inventory`, dans le meme module et avec le meme
+predicat d'extension que `collect_files` que les detecteurs utilisent, et la
+liste des extensions revendiquees est **derivee** des declarations des
+detecteurs eux-memes (`claimed_extensions`), jamais tenue a la main.
+
+L'alternative etait un parcours separe classant les extensions contre une liste
+propre. Rejetee : un chiffre de couverture produit par un autre chemin de code
+que l'analyse est exactement la sorte d'affirmation qui derive sans que personne
+le remarque, et ce projet a deja paye ce defaut plusieurs fois.
+
+### Illisible n'est pas non couvert
+
+Un fichier ignore faute de parseur est une limite de l'outil ; une entree que le
+processus ne peut pas lire est une condition sur la machine. Les confondre
+cacherait un probleme de droits derriere un parseur manquant, donc les deux sont
+comptes separement.
+
+### Ce que cela a immediatement trouve
+
+Le premier scan du depot par lui-meme a rapporte 10 252 fichiers non analyses,
+dont 7 689 `.o`, malgre un `--exclude target`. La cause n'etait pas la
+couverture mais l'exclusion : avec `.` pour racine, les candidats s'appellent
+`./target/debug/x`, dont le premier composant est `.`, et le test de prefixe ne
+correspondait jamais. L'exclusion ne faisait rien depuis toujours, en silence.
+
+`ScanRequest::is_excluded` ecarte desormais les composants `.` des deux cotes.
+`..` est conserve : un chemin qui remonte n'est pas le meme emplacement, et le
+traiter comme tel laisserait une exclusion couvrir une arborescence voisine.
+
+C'est l'argument pour cette fonctionnalite, obtenu en la construisant : un
+compteur de ce qui n'a pas ete regarde rend visibles les silences du reste.
+
+## ADR-024 - Cinq langages, et ce que chaque table refuse de dire
+
+**Contexte.** Trois langages suffisaient a demontrer le moteur. Go et Rust sont
+les deux ou l'on ecrit aujourd'hui de l'infrastructure qui vivra au-dela de 2030,
+et leur absence etait la premiere ligne de la section « limites connues ».
+
+**Decision.** Un `LanguageSpec` pour chacun. Le moteur n'a pas bouge : un
+fichier, une entree dans `lang::ALL`, une fixture.
+
+**Les grammaires ont ete lues, pas supposees.** Les noms de noeuds et de champs
+viennent d'un arbre syntaxique reel imprime pour l'occasion : en Go un appel est
+un `call_expression` dont le callee qualifie est un `selector_expression` avec
+les champs `operand` et `field` ; en Rust c'est un `scoped_identifier` avec
+`path` et `name`, ou un `field_expression` pour un appel de methode. La
+documentation d'une grammaire est une source secondaire.
+
+### Trois entrees deliberement absentes
+
+`aes.NewCipher` en Go n'enonce ni la longueur de cle ni le mode - les deux sont
+portes par la tranche passee et par l'enveloppe construite autour. L'inscrire
+obligerait a choisir un des identifiants dimensionnes du registre, donc a
+inventer.
+
+MD5 en Rust : la base de regles ne porte aucune ligne pour lui. Un detecteur qui
+nomme un primitif que le registre ne resout pas produit un constat qu'aucun
+profil ne peut evaluer.
+
+Un appel a turbofish - `Oaep::new::<Sha256>()` - produit un noeud
+`generic_function` sans chemin simple, et ne resout rien. La sous-detection est
+la defaillance choisie : un callee tronque rattacherait un primitif a un appel
+que le fichier ne fait pas. Un test le fige.

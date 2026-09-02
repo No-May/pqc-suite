@@ -31,11 +31,32 @@ personne le remarque.
 
 ## Signalement d'une vulnerabilite
 
-Le repo etant prive, il n'y a pas de canal public. Ouvrir une issue avec le
-label `security` ou contacter directement le proprietaire du depot.
+**Utiliser le signalement prive de GitHub** : onglet Security du depot, bouton
+« Report a vulnerability ». Le rapport n'est visible que du mainteneur, et la
+discussion se tient dans un espace prive jusqu'a la publication d'un correctif.
+
+Pas d'adresse de courriel. Ce projet ne publie pas de contact nominatif : une
+adresse dediee serait un point de collecte de plus a proteger, et une adresse
+personnelle rattacherait le depot a une identite civile, ce que la gouvernance
+de ce projet ecarte. Le canal GitHub couvre le besoin sans creer ni l'un ni
+l'autre.
 
 Ne pas ouvrir de pull request contenant un exploit fonctionnel avant que le
-correctif ne soit disponible.
+correctif ne soit disponible : une PR est publique des son ouverture sur un
+depot public, et l'exploit le serait avec elle.
+
+### Ce que le mainteneur s'engage a faire
+
+Accuser reception sous sept jours, dire si le rapport est retenu, et publier un
+avis GitHub une fois le correctif disponible. Le projet n'a ni prime ni delai
+de correction contractuel : c'est un projet a un seul mainteneur, et annoncer un
+engagement de service qu'il ne peut pas tenir vaudrait moins que de ne rien
+annoncer.
+
+**Prerequis de configuration.** Le signalement prive doit etre active dans les
+reglages du depot (Settings > Code security > Private vulnerability reporting).
+Tant qu'il ne l'est pas, le bouton n'existe pas et cette section decrit un canal
+qui n'a pas d'existence.
 
 ## Gestion des secrets
 
