@@ -3,7 +3,13 @@
 #
 # Il remplace les fonctions payantes de GitHub Advanced Security indisponibles
 # sur un compte Free en repo prive : push protection et secret scanning.
-# Voir docs/GOVERNANCE.md, section "Compte gratuit".
+# Voir docs/GOVERNANCE.md, section "Limites connues du compte gratuit".
+#
+# Ce hook est contournable par `git commit --no-verify`, et `core.hooksPath`
+# n'est pas transporte par `git clone` : un depot fraichement clone n'a aucun
+# hook tant que `scripts/setup-hooks.sh` n'a pas tourne. Le filet qui ne se
+# contourne pas est `secret-scan.yml`, cote serveur. Celui-ci sert a ne pas
+# ecrire le secret dans l'historique en premier lieu.
 
 set -euo pipefail
 
@@ -22,8 +28,18 @@ fi
 fail=0
 
 # 1. Secrets. gitleaks lit .gitleaks.toml a la racine.
+#
+# `gitleaks git --staged` remplace `gitleaks protect --staged`, deprecie depuis
+# la 8.19 et annonce pour retrait en v9. Le repli garde le hook fonctionnel sur
+# un poste reste en 8.18 ou anterieur : un hook qui echoue parce que la
+# sous-commande n'existe pas ne protege plus rien.
 if command -v gitleaks >/dev/null 2>&1; then
-    if ! gitleaks protect --staged --redact --no-banner; then
+    if gitleaks git --help >/dev/null 2>&1; then
+        scan_staged=(gitleaks git --staged --redact --no-banner)
+    else
+        scan_staged=(gitleaks protect --staged --redact --no-banner)
+    fi
+    if ! "${scan_staged[@]}"; then
         echo "pre-commit: gitleaks a detecte un secret dans l'index." >&2
         fail=1
     fi
@@ -36,6 +52,32 @@ fi
 # git-secrets couvre en plus les patterns AWS et les motifs ajoutes localement.
 if command -v git-secrets >/dev/null 2>&1; then
     if ! git secrets --pre_commit_hook -- "$@"; then
+        fail=1
+    fi
+fi
+
+# 2. Tout .der committe doit etre un certificat X.509, jamais une cle.
+#
+# `.gitignore` ecarte les formats de cle, puis dé-ignore explicitement
+# `pqc-scan/tests/fixtures/certificates/*.der` pour que le detecteur ait de quoi
+# lire en CI. Cette negation ouvre le seul chemin par lequel du materiel de cle
+# binaire peut entrer : gitleaks travaille sur du texte et ne lit pas d'ASN.1,
+# donc une cle PKCS#8 au format DER passe ses trois regles sans un mot. Le
+# controle est ici parce que c'est le seul endroit qui voit le contenu avant
+# qu'il n'entre dans l'historique.
+der_staged=$(echo "$staged" | grep -E '\.der$' || true)
+if [ -n "$der_staged" ]; then
+    if command -v openssl >/dev/null 2>&1; then
+        while IFS= read -r der; do
+            [ -f "$der" ] || continue
+            if ! openssl x509 -inform der -in "$der" -noout >/dev/null 2>&1; then
+                echo "pre-commit: ${der} n'est pas un certificat X.509 DER." >&2
+                echo "  Un .der que ce test refuse peut etre une cle privee." >&2
+                fail=1
+            fi
+        done <<< "$der_staged"
+    else
+        echo "pre-commit: openssl absent, un .der est indexe sans controle." >&2
         fail=1
     fi
 fi

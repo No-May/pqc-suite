@@ -24,7 +24,12 @@ full=0
 [ "${1:-}" = "--full" ] && full=1
 
 status=0
-skipped=()
+
+# Un compteur plutot qu'un tableau : sous `set -u`, bash 3.2 - la version que
+# macOS livre encore - traite `${#skipped[@]}` sur un tableau vide comme une
+# variable non definie et tue le script juste avant qu'il n'affiche son verdict.
+skipped_count=0
+skipped_lines=""
 
 run() {
     local label="$1"; shift
@@ -41,7 +46,9 @@ available() {
     if command -v "$1" >/dev/null 2>&1; then
         return 0
     fi
-    skipped+=("$1 - $2")
+    skipped_count=$((skipped_count + 1))
+    skipped_lines="${skipped_lines}  $1 - $2
+"
     return 1
 }
 
@@ -83,9 +90,9 @@ if available semgrep "pipx install semgrep"; then
 fi
 
 echo
-if [ "${#skipped[@]}" -ne 0 ]; then
+if [ "$skipped_count" -ne 0 ]; then
     echo "controles non executes, outil absent du PATH :"
-    printf '  %s\n' "${skipped[@]}"
+    printf '%s' "$skipped_lines"
     status=1
 fi
 

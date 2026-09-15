@@ -35,7 +35,15 @@ jobs:
   static-analysis:
     runs-on: ubuntu-latest
     container:
-      image: semgrep/semgrep
+      # Epinglee par digest, au meme titre que les actions. Ce conteneur est
+      # l'entrypoint du job : `actions/checkout` s'execute a l'interieur, donc
+      # l'image voit le depot entier et tourne avec le jeton du job. Referencee
+      # par tag, elle etait mutable - `semgrep/semgrep` sans tag vaut `latest` -
+      # et `scripts/check-action-pins.sh` ne la voyait pas, puisqu'il ne lisait
+      # que les lignes `uses:`. Il lit maintenant aussi `image:`.
+      #
+      # Digest releve dans le log du `docker pull` du run 34108041046.
+      image: semgrep/semgrep@sha256:51c9f53a4fce0d55e9abd08d7b96968654248a4b1122e77f20e0a49c0072446c
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # Un scan sans regle sort en code 0. Verifier que le dossier en contient

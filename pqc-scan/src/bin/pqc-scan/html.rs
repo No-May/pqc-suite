@@ -270,6 +270,15 @@ fn write_coverage(out: &mut String, coverage: Option<&Coverage>) {
          <span class=\"label\">not analysed</span></li>",
         coverage.unclaimed()
     );
+    if coverage.oversize() > 0 {
+        let _ = writeln!(
+            out,
+            "<li class=\"undetermined\"><span class=\"value\">{}</span> \
+             <span class=\"label\">over the {} MiB limit</span></li>",
+            coverage.oversize(),
+            pqc_scan::MAX_FILE_BYTES / (1024 * 1024)
+        );
+    }
     if coverage.unreadable() > 0 {
         let _ = writeln!(
             out,

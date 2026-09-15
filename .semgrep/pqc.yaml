@@ -11,6 +11,11 @@ rules:
       - pattern: ureq::$X
       - pattern: std::net::TcpStream::connect(...)
       - pattern: std::net::UdpSocket::bind(...)
+      # Ecouter est aussi une ouverture de socket qu'un outil hors ligne n'a
+      # aucune raison de faire, et `connect` seul laissait passer la moitie de
+      # la surface.
+      - pattern: std::net::TcpListener::bind(...)
+      - pattern: std::net::UdpSocket::connect(...)
 
   - id: pqc-no-unwrap-in-src
     languages: [rust]
@@ -36,8 +41,28 @@ rules:
 
   - id: pqc-no-file-logging
     languages: [rust]
-    severity: WARNING
+    # ERROR, comme les deux autres regles. `semgrep --error` ne fait echouer le
+    # scan que sur ERROR : en WARNING, cette regle etait affichee et ignoree,
+    # donc elle ne gardait rien.
+    severity: ERROR
     message: >-
-      Ecriture de log sur disque. Les logs restent en memoire et sortent sur
-      stderr (docs/SECURITY.md, section "Journalisation").
-    pattern: std::fs::File::create($PATH)
+      Ecriture sur disque hors du flux de sortie. Les journaux restent en
+      memoire et sortent sur stderr (docs/SECURITY.md, section
+      "Journalisation").
+    # Meme exclusion que pqc-no-unwrap-in-src : un test qui monte une
+    # arborescence temporaire ecrit legitimement sur disque. C'est le code de
+    # production qui n'a aucune raison de le faire.
+    paths:
+      exclude:
+        - "**/tests/**"
+        - "**/*_test.rs"
+    patterns:
+      - pattern-either:
+          - pattern: std::fs::File::create($PATH)
+          # `fs::write` ecrit un fichier en un appel, sans passer par `File`.
+          - pattern: std::fs::write(...)
+          # OpenOptions est l'autre chemin vers un fichier cree ou tronque.
+          - pattern: $X.create(true)
+          - pattern: $X.append(true)
+      - pattern-not-inside: |
+          mod tests { ... }

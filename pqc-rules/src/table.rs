@@ -31,7 +31,7 @@ pub(crate) struct Entry {
     /// Recommended replacement, when the primitive requires one.
     ///
     /// `classical` is `Some` when the post-quantum mechanism does not satisfy
-    /// the reference on its own: ANSSI-PG-083 v3.00 sections 2.2.2 et 2.2.3
+    /// the reference on its own: ANSSI-PG-083 v3.00 sections 2.2.2 and 2.2.3
     /// state that neither ML-KEM nor ML-DSA does, whatever the parameter set.
     pub(crate) replacement: Option<Target>,
     /// Publication or clause the row is drawn from.
@@ -73,13 +73,13 @@ const fn direct(post_quantum: &'static str, standard: NistStandard) -> Option<Ta
 
 /// The knowledge base.
 pub(crate) const ENTRIES: &[Entry] = &[
-    // --- Primitives cassees par Shor -------------------------------------
-    // Classe en `KeyExchange` et non en `Encryption` : dans les artefacts que
-    // cet outil examine (suites TLS, certificats, configurations), rsaEncryption
-    // designe du transport de cle. C'est exactement ce qu'un KEM remplace, et
-    // c'est ce qui rend la cible ML-KEM coherente en famille. Le cas du
-    // chiffrement de charge utile par RSA-OAEP migre vers la meme cible, en
-    // construction KEM-DEM.
+    // --- Primitives broken by Shor ---------------------------------------
+    // Classified as `KeyExchange` and not as `Encryption`: in the artefacts
+    // this tool examines (TLS suites, certificates, configurations),
+    // rsaEncryption designates key transport. That is exactly what a KEM
+    // replaces, and it is what makes the ML-KEM target coherent within the
+    // family. Payload encryption with RSA-OAEP migrates to the same target, in
+    // a KEM-DEM construction.
     Entry {
         id: "RSA-KEY-TRANSPORT",
         aliases: &[
@@ -139,11 +139,11 @@ pub(crate) const ENTRIES: &[Entry] = &[
         replacement: hybrid("ML-DSA-65", "ECDSA", NistStandard::Fips204),
         reference: "ANSSI-PG-083 v3.00 (2026-03-20), sections 2.2.1.2 et 2.2.3",
     },
-    // EdDSA n'est pas un alias d'ECDSA, et la raison n'est pas taxonomique.
-    // La cible de migration porte le nom de la moitie classique conservee : un
-    // constat Ed25519 range sous ECDSA ferait dire au rapport « garder ECDSA et
-    // le combiner avec ML-DSA-65 » sur un certificat qui n'en contient pas.
-    // Deux schemas distincts, deux OID distincts, deux lignes.
+    // EdDSA is not an alias of ECDSA, and the reason is not taxonomic. The
+    // migration target names the classical half that is kept: an Ed25519
+    // finding filed under ECDSA would make the report say « keep ECDSA and
+    // combine it with ML-DSA-65 » about a certificate that contains none.
+    // Two distinct schemes, two distinct OIDs, two rows.
     Entry {
         id: "ED25519",
         aliases: &["EDDSA25519", "1.3.101.112"],
@@ -166,15 +166,15 @@ pub(crate) const ENTRIES: &[Entry] = &[
         id: "ECDH",
         aliases: &[
             "ECDHE",
-            // `EC` seul apparait comme type de cle (node:crypto, openssl
-            // genpkey). L'usage n'est pas dit au site de generation ; on le
-            // range en echange de cle, l'entree ECDSA restant atteinte par les
-            // alias de signature.
+            // `EC` alone appears as a key type (node:crypto, openssl
+            // genpkey). The usage is not stated at the generation site; it is
+            // filed under key exchange, the ECDSA entry remaining reachable
+            // through the signature aliases.
             "EC",
             "X25519",
             "X448",
-            // OID des courbes de Montgomery, RFC 8410 section 3. Decodes
-            // depuis des certificats produits par OpenSSL 3.0, pas recopies.
+            // OIDs of the Montgomery curves, RFC 8410 section 3. Decoded
+            // from certificates produced by OpenSSL 3.0, not copied over.
             "1.3.101.110",
             "1.3.101.111",
             "SECP256R1",
@@ -196,20 +196,20 @@ pub(crate) const ENTRIES: &[Entry] = &[
             "DSA-1024",
             "DSA-2048",
             "1.2.840.10040.4.1",
-            // dsa-with-sha1, l'OID de signature vu dans les certificats.
+            // dsa-with-sha1, the signature OID seen in certificates.
             "1.2.840.10040.4.3",
         ],
         primitive: Primitive::Signature,
         risk: QuantumRisk::Broken,
-        // Plus severe que RSA et ECDSA, et pour une raison anterieure au
-        // quantique : FIPS 186-5 section 4 retire la generation de signature
-        // DSA - « This standard no longer approves the DSA for digital
-        // signature generation ». Seule la verification de signatures
-        // anterieures reste permise.
+        // More severe than RSA and ECDSA, and for a reason that predates the
+        // quantum one: FIPS 186-5 section 4 withdraws DSA signature
+        // generation - « This standard no longer approves the DSA for digital
+        // signature generation ». Only verification of earlier signatures
+        // remains permitted.
         //
-        // La reference est le NIST et non l'ANSSI : ANSSI-PG-083 v3.00 ne
-        // traite pas la DSA classique, seulement ECDSA et ECKCDSA. Citer
-        // l'ANSSI ici aurait ete une autorite empruntee.
+        // The reference is NIST and not ANSSI: ANSSI-PG-083 v3.00 does not
+        // cover classical DSA, only ECDSA and ECKCDSA. Citing ANSSI here would
+        // have been borrowed authority.
         status: AnssiStatus::Forbidden,
         replacement: hybrid("ML-DSA-65", "ECDSA", NistStandard::Fips204),
         reference: "FIPS 186-5 (2023-02-03), section 4",
@@ -229,13 +229,13 @@ pub(crate) const ENTRIES: &[Entry] = &[
         replacement: hybrid("ML-KEM-768", "ECDH", NistStandard::Fips203),
         reference: "ANSSI-PG-083 v3.00 (2026-03-20), section 2.2.1.2",
     },
-    // --- Hachage ----------------------------------------------------------
+    // --- Hashing ----------------------------------------------------------
     Entry {
         id: "SHA-1",
         aliases: &["SHA1", "SHA-160", "1.3.14.3.2.26"],
-        // Grover ne fait que reduire la resistance a la preimage. Ce qui
-        // condamne SHA-1 est classique : les collisions sont calculables depuis
-        // 2017 (SHAttered). Le statut ne vient donc pas du quantique.
+        // Grover only reduces preimage resistance. What condemns SHA-1 is
+        // classical: collisions have been computable since 2017 (SHAttered).
+        // The status therefore does not come from the quantum threat.
         primitive: Primitive::Hash,
         risk: QuantumRisk::Weakened,
         status: AnssiStatus::Forbidden,
@@ -246,23 +246,23 @@ pub(crate) const ENTRIES: &[Entry] = &[
         id: "SHA-256",
         aliases: &["SHA256", "SHA2-256", "SHA-2-256", "2.16.840.1.101.3.4.2.1"],
         primitive: Primitive::Hash,
-        // Grover ramene la resistance a la preimage de 2^256 a 2^128, hors de
-        // portee. La resistance aux collisions n'est pas affectee dans un
-        // modele realiste. NIST IR 8547 : « NIST does not expect to need to
-        // transition away from these standards as part of the PQC migration ».
-        // Le signaler noierait les constats qui comptent.
+        // Grover brings preimage resistance from 2^256 down to 2^128, out of
+        // reach. Collision resistance is not affected under a realistic model.
+        // NIST IR 8547: « NIST does not expect to need to transition away from
+        // these standards as part of the PQC migration ». Reporting it would
+        // drown the findings that matter.
         //
-        // La reference est un Initial Public Draft, pas un document final. Le
-        // suffixe ipd est dans la citation pour que le lecteur le sache.
+        // The reference is an Initial Public Draft, not a final document. The
+        // ipd suffix is in the citation so that the reader knows it.
         risk: QuantumRisk::Resistant,
         status: AnssiStatus::Compliant,
         replacement: None,
         reference: "NIST IR 8547 ipd (2024-11), section 4.1.3",
     },
-    // SHA-384 et SHA-512 sont ici parce qu'un scanner de certificats les
-    // rencontre constamment : ce sont les condensats des suites de signature
-    // RSA et ECDSA les plus courantes apres SHA-256. Meme raisonnement que
-    // pour SHA-256, avec une marge plus large encore.
+    // SHA-384 and SHA-512 are here because a certificate scanner meets them
+    // constantly: they are the digests of the most common RSA and ECDSA
+    // signature suites after SHA-256. Same reasoning as for SHA-256, with an
+    // even wider margin.
     Entry {
         id: "SHA-384",
         aliases: &["SHA384", "SHA2-384", "2.16.840.1.101.3.4.2.2"],
@@ -281,28 +281,28 @@ pub(crate) const ENTRIES: &[Entry] = &[
         replacement: None,
         reference: "NIST IR 8547 ipd (2024-11), section 4.1.3",
     },
-    // --- Symetrique -------------------------------------------------------
+    // --- Symmetric --------------------------------------------------------
     Entry {
         id: "AES-128-GCM",
         aliases: &["AES-128", "AES128-GCM", "AES-128-CBC", "AES128"],
         primitive: Primitive::Symmetric,
-        // 128 bits de securite classique, 64 bits face a Grover. C'est le seul
-        // cas ou la taille de parametre change le verdict, d'ou deux lignes
-        // distinctes pour AES.
+        // 128 bits of classical security, 64 bits against Grover. This is the
+        // only case where the parameter size changes the verdict, hence two
+        // distinct rows for AES.
         risk: QuantumRisk::Weakened,
-        // `Compliant` et non `Deprecated`. L'ANSSI ne deprecie pas AES-128 :
-        // RegleTailleCleSym fixe le minimum a 128 bits, qu'il respecte. C'est
-        // RecoPQTailleCleSym qu'il ne respecte pas - « lorsqu'une securite
+        // `Compliant` and not `Deprecated`. ANSSI does not deprecate AES-128:
+        // RegleTailleCleSym sets the minimum at 128 bits, which it meets. What
+        // it does not meet is RecoPQTailleCleSym - « lorsqu'une securite
         // post-quantique est visee, il est recommande d'employer des cles
         // symetriques d'au moins 192 bits ».
         //
-        // La migration est donc portee par `QuantumRisk::Weakened`, pas par le
-        // statut. Ecrire `Deprecated` aurait prete a l'ANSSI une position
-        // qu'elle ne tient pas.
+        // The migration is therefore carried by `QuantumRisk::Weakened`, not by
+        // the status. Writing `Deprecated` would have attributed to ANSSI a
+        // position it does not hold.
         status: AnssiStatus::Compliant,
-        // AES-192 satisfait deja RecoPQTailleCleSym. La table ne porte que
-        // AES-256 comme cible, donc la recommandation emise ici est plus
-        // stricte que la source citee : c'est un choix, pas une lecture.
+        // AES-192 already satisfies RecoPQTailleCleSym. The table only carries
+        // AES-256 as a target, so the recommendation issued here is stricter
+        // than the cited source: that is a choice, not a reading.
         replacement: direct("AES-256-GCM", NistStandard::Fips197),
         reference: "ANSSI-PG-083 v3.00 (2026-03-20), section 2.1.1",
     },
@@ -315,17 +315,17 @@ pub(crate) const ENTRIES: &[Entry] = &[
         replacement: None,
         reference: "FIPS 197 (2023-05)",
     },
-    // --- Cibles post-quantiques -------------------------------------------
+    // --- Post-quantum targets ---------------------------------------------
     Entry {
         id: "ML-KEM-768",
         aliases: &["KYBER-768", "CRYSTALS-KYBER-768", "MLKEM768"],
         primitive: Primitive::KeyExchange,
         risk: QuantumRisk::Resistant,
-        // Recommande en hybridation, pas seul. PG-083 section 2.2.2 :
+        // Recommended in hybridation, not alone. PG-083 section 2.2.2:
         // « utilise sans hybridation et quel que soit le jeu de parametres
         // utilise, le mecanisme d'encapsulation de cles ML-KEM ne respecte pas
-        // la regle RegleSecuAsym ». C'est pour cela que les cibles de migration
-        // de cette table sont des `MigrationTarget::Hybrid`.
+        // la regle RegleSecuAsym ». That is why the migration targets in this
+        // table are `MigrationTarget::Hybrid`.
         status: AnssiStatus::Recommended,
         replacement: None,
         reference: "FIPS 203 (2024-08-13) ; ANSSI-PG-083 v3.00, section 2.2.2",
@@ -335,21 +335,21 @@ pub(crate) const ENTRIES: &[Entry] = &[
         aliases: &["DILITHIUM-3", "CRYSTALS-DILITHIUM-3", "MLDSA65"],
         primitive: Primitive::Signature,
         risk: QuantumRisk::Resistant,
-        // Meme reserve qu'au-dessus, PG-083 section 2.2.3 pour la signature.
+        // Same caveat as above, PG-083 section 2.2.3 for signature.
         status: AnssiStatus::Recommended,
         replacement: None,
         reference: "FIPS 204 (2024-08-13) ; ANSSI-PG-083 v3.00, section 2.2.3",
     },
-    // La seule primitive post-quantique de cette table qui soit conforme sans
-    // hybridation, et la raison pour laquelle la distinction entre cible
-    // directe et cible hybride n'est pas cosmetique. Sa securite repose sur une
-    // fonction de hachage conforme, ce qui satisfait a la fois RegleSecuAsym et
-    // ReglePQSecuAsym. PG-083 : « peut donc etre utilise tel quel apres 2030 ».
+    // The only post-quantum primitive in this table that is compliant without
+    // hybridation, and the reason the distinction between a direct target and a
+    // hybrid target is not cosmetic. Its security rests on a compliant hash
+    // function, which satisfies both RegleSecuAsym and ReglePQSecuAsym.
+    // PG-083: « peut donc etre utilise tel quel apres 2030 ».
     //
-    // Identifiant sans jeu de parametres : comme pour RSA, le parametre ne
-    // change pas le verdict post-quantique. Les signatures SLH-DSA sont en
-    // revanche bien plus volumineuses que celles de ML-DSA, ce qui en fait un
-    // choix de conception et non un remplacement transparent.
+    // Identifier without a parameter set: as for RSA, the parameter does not
+    // change the post-quantum verdict. SLH-DSA signatures are, on the other
+    // hand, far larger than ML-DSA ones, which makes it a design choice and not
+    // a transparent replacement.
     Entry {
         id: "SLH-DSA",
         aliases: &["SPHINCS+", "SPHINCSPLUS", "SLH-DSA-SHA2-192S"],

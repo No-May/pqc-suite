@@ -49,6 +49,28 @@ const CRLF: &str = "\r\n";
 /// a formula that a guard checking only the first four characters would pass.
 const FORMULA_INTRODUCERS: [char; 6] = ['=', '+', '-', '@', '\t', '\r'];
 
+/// The `path` column, with control characters replaced by U+FFFD.
+///
+/// `Location`'s Display already does this, but it renders `path:line:column` as
+/// one string and this format keeps the three in separate columns so a
+/// spreadsheet can group on them.
+fn path_column(finding: &Finding) -> String {
+    finding
+        .location
+        .path
+        .display()
+        .to_string()
+        .chars()
+        .map(|character| {
+            if character.is_control() {
+                '\u{fffd}'
+            } else {
+                character
+            }
+        })
+        .collect()
+}
+
 /// Column order. Also the contract: a consumer keys on these names.
 ///
 /// Named separately from the row writer so that a column added to one and not
@@ -124,7 +146,12 @@ fn row(finding: &Finding, verdict: Option<Verdict>) -> impl Iterator<Item = Stri
     [
         finding.id.to_string(),
         finding.detector.as_str().to_owned(),
-        finding.location.path.display().to_string(),
+        // The path column is built from the bare `path` rather than from
+        // `Location`'s Display, which also appends line and column. Rendering
+        // it here means re-applying the control-character substitution that
+        // Display carries: a file name can hold an ESC byte, and a CSV opened
+        // in a terminal pager acts on it.
+        path_column(finding),
         finding
             .location
             .line

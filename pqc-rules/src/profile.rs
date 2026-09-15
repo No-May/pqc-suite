@@ -48,8 +48,8 @@ struct Row {
 /// is: no size rescues something Shor breaks, so the verdict is reached without
 /// the input the NIST frame is still waiting for.
 static ANSSI_2026: &[Row] = &[
-    // Casse par Shor. Aucune taille ne rattrape, donc le verdict ne depend
-    // d'aucune entree manquante, contrairement aux seuils de RegleFactorisation.
+    // Broken by Shor. No size rescues them, so the verdict depends on no
+    // missing input, unlike the RegleFactorisation thresholds.
     Row {
         id: "RSA-KEY-TRANSPORT",
         verdict: Verdict::NonCompliant,
@@ -70,9 +70,9 @@ static ANSSI_2026: &[Row] = &[
         verdict: Verdict::NonCompliant,
         reference: "ANSSI-PG-083 v3.00 (2026-03-20), section 2.2.1.1 (ReglePQSecuAsym)",
     },
-    // EdDSA repose sur le logarithme discret sur courbe elliptique, comme
-    // ECDSA : ReglePQSecuAsym ne distingue pas les schemas, elle exclut la
-    // famille. Aucune taille et aucune date ne rattrapent ce que Shor casse.
+    // EdDSA rests on the elliptic curve discrete logarithm, like ECDSA:
+    // ReglePQSecuAsym does not distinguish between the schemes, it rules out
+    // the family. No size and no date rescue what Shor breaks.
     Row {
         id: "ED25519",
         verdict: Verdict::NonCompliant,
@@ -93,8 +93,8 @@ static ANSSI_2026: &[Row] = &[
         verdict: Verdict::NonCompliant,
         reference: "FIPS 186-5 (2023-02-03), section 4",
     },
-    // Le point ou les deux profils divergent. Sections 2.2.2 et 2.2.3 : le
-    // mecanisme post-quantique seul ne satisfait pas RegleSecuAsym.
+    // The point where the two profiles diverge. Sections 2.2.2 and 2.2.3: the
+    // post-quantum mechanism alone does not satisfy RegleSecuAsym.
     Row {
         id: "ML-KEM-768",
         verdict: Verdict::NonCompliant,
@@ -110,10 +110,10 @@ static ANSSI_2026: &[Row] = &[
         verdict: Verdict::Compliant,
         reference: "ANSSI-PG-083 v3.00 (2026-03-20), section 2.2.3",
     },
-    // Symetrique. RegleTailleCleSym pose le plancher imperatif,
-    // RecoPQTailleCleSym conseille 192 bits : AES-128 ne viole rien et rate la
-    // recommandation. Les deux verdicts different parce que les deux clauses
-    // different.
+    // Symmetric. RegleTailleCleSym sets the mandatory floor,
+    // RecoPQTailleCleSym advises 192 bits: AES-128 violates nothing and misses
+    // the recommendation. The two verdicts differ because the two clauses
+    // differ.
     Row {
         id: "AES-128-GCM",
         verdict: Verdict::RecommendationNotMet,
@@ -124,9 +124,9 @@ static ANSSI_2026: &[Row] = &[
         verdict: Verdict::Compliant,
         reference: "ANSSI-PG-083 v3.00 (2026-03-20), section 2.1.4 (RecoPQTailleCleSym)",
     },
-    // Condensats. Grover ne divise pas par deux la resistance a la collision,
-    // et aucune clause ne retire SHA-256 : le verdict suit la clause, pas
-    // l'intuition d'un facteur deux.
+    // Digests. Grover does not halve collision resistance, and no clause
+    // withdraws SHA-256: the verdict follows the clause, not the intuition of
+    // a factor of two.
     Row {
         id: "SHA-1",
         verdict: Verdict::NonCompliant,
@@ -180,9 +180,9 @@ static NIST_FIPS_203: &[Row] = &[
         verdict: Verdict::Undetermined,
         reference: "NIST SP 800-131A Rev. 3 ipd (2024-11): the verdict turns on the named curve and on the intended lifetime; no dated threshold is modelled yet",
     },
-    // FIPS 186-5 a approuve EdDSA, contrairement a DSA qu'il retire. Le cadre
-    // NIST ne condamne donc pas Ed25519 aujourd'hui, et le seul point ouvert
-    // est la duree de vie visee - la meme entree manquante que pour ECDSA.
+    // FIPS 186-5 approved EdDSA, unlike DSA which it withdraws. The NIST frame
+    // therefore does not condemn Ed25519 today, and the only open point is the
+    // intended lifetime - the same missing input as for ECDSA.
     Row {
         id: "ED25519",
         verdict: Verdict::Undetermined,

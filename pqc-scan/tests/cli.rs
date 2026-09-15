@@ -267,6 +267,37 @@ fn a_usage_error_and_a_scan_error_are_told_apart() {
 }
 
 #[test]
+fn an_exclusion_that_matches_nothing_is_refused() {
+    // The failure this guards against is silent: the directory the operator
+    // meant to keep out of a shared report was scanned, and nothing said so.
+    let root = fixtures().to_str().expect("UTF-8").to_owned();
+    let missing = fixtures().join("il-ny-a-rien-ici");
+    let output = run(&["--exclude", missing.to_str().expect("UTF-8"), &root]);
+
+    assert_eq!(output.status.code(), Some(2), "usage error expected");
+    let message = String::from_utf8_lossy(&output.stderr);
+    assert!(message.contains("--exclude"), "{message}");
+}
+
+#[test]
+fn a_relative_exclusion_applies_under_an_absolute_root() {
+    // Component-wise prefix matching never made `certificates` a prefix of
+    // `<abs>/certificates`, so this form used to be accepted and inert.
+    // scan_json already passes the fixtures root as the scanned path.
+    let full = scan_json(&[]);
+    let filtered = scan_json(&["--exclude", "certificates"]);
+
+    let count = |document: &Value| {
+        document["findings"]
+            .as_array()
+            .map_or(0, std::vec::Vec::len)
+    };
+    assert!(count(&filtered) < count(&full), "the exclusion did nothing");
+    let paths = filtered["findings"].to_string();
+    assert!(!paths.contains("certificates"), "{paths}");
+}
+
+#[test]
 fn help_lists_the_exit_codes() {
     let output = run(&["--help"]);
     assert_eq!(output.status.code(), Some(0));
@@ -334,9 +365,9 @@ fn a_certificate_finding_has_no_line_and_no_excerpt() {
 
 #[test]
 fn the_report_never_recommends_a_bare_post_quantum_mechanism() {
-    // Le point le plus important de ce rapport pour un lecteur ANSSI : une
-    // remediation sur une primitive asymetrique cassee doit etre une
-    // hybridation, jamais un remplacement sec.
+    // The most important point of this report for an ANSSI reader: a
+    // remediation on a broken asymmetric primitive must be a hybridation, never
+    // a bare replacement.
     let document = scan_json(&[]);
     for finding in document["findings"].as_array().expect("an array") {
         let remediation = &finding["remediation"];

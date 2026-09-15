@@ -55,8 +55,15 @@ paths = [
     # literals into your source code ». `gitleaks detect --no-git` le trouve
     # dans le .rmeta et le signale, a chaque scan, sur chaque poste.
     #
-    # Repond au critere : target/ est ignore par Git et ne peut pas atteindre un
-    # commit. Renommer un champ mal nomme etait le bon correctif dans le cas
-    # d'`api_map.rs`, parce que ce fichier-la part dans l'historique.
-    '''(^|/)target/''',
+    # Repond au critere : le `target/` de la racine est ignore par Git et ne
+    # peut pas atteindre un commit.
+    #
+    # L'ancre `^` compte. Ecrite `(^|/)target/`, l'exclusion couvrait aussi un
+    # `target/` imbrique - `pqc-scan/tests/fixtures/target/` par exemple - que
+    # `.gitignore` n'ignore pas, lui, puisqu'il ecrit `/target/`. Un secret
+    # depose la etait committable et invisible aux trois niveaux qui utilisent
+    # ce fichier : hook pre-commit, hook pre-push, secret-scan.yml. Les deux
+    # fichiers doivent decrire le meme ensemble ; c'est ce que
+    # `scripts/gitleaks-selftest.sh` verifie maintenant.
+    '''^target/''',
 ]

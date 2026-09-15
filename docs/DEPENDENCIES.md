@@ -9,12 +9,12 @@ surface d'API justifiee par l'usage reel.
 
 ## Etat actuel
 
-Huit dependances externes, toutes dans `pqc-scan`, plus une dependance de
+Dix dependances externes, toutes dans `pqc-scan`, plus une dependance de
 developpement (`serde_json`) qui n'est jamais liee dans le binaire livre.
 
-`tree-sitter` et ses trois grammaires, `walkdir`, `lexopt`, `x509-cert`, `der`.
-Elles imposent au workspace un MSRV de 1.85, annonce dans `README.md` et
-verifie par la CI.
+`tree-sitter` et ses cinq grammaires (Python, JavaScript, TypeScript, Go, Rust),
+`walkdir`, `lexopt`, `x509-cert`, `der`. Elles imposent au workspace un MSRV de
+1.85, annonce dans `README.md` et verifie par la CI.
 
 `pqc-core` n'a aucune dependance et ne doit pas en acquerir (ADR-004).
 `pqc-rules` non plus : sa table est compilee, pas parsee (ADR-009).
@@ -31,8 +31,8 @@ Raison       : analyse syntaxique incrementale, tolerante aux erreurs. Un
                scanner doit rendre un resultat sur du code qui ne compile pas,
                ce qu'un parseur strict ne permet pas. L'alternative etait des
                expressions regulieres, ecartee par ADR-010.
-Alternatives : `rustpython-parser`, limite a Python, alors que quatre langages
-               sont prevus et qu'une abstraction commune evite quatre
+Alternatives : `rustpython-parser`, limite a Python, alors que cinq langages
+               sont couverts et qu'une abstraction commune evite cinq
                modelisations distinctes. `syn` ne couvre que Rust.
 Licence      : MIT
 Reseau       : non
@@ -63,6 +63,60 @@ Alternatives : aucune, c'est la grammaire de reference du projet tree-sitter.
 Licence      : MIT
 Reseau       : non
 
+### tree-sitter-javascript 0.25
+
+Utilisee par : `pqc-scan`
+Raison       : grammaire JavaScript, couvre aussi JSX. Meme argument que pour
+               `tree-sitter-python` : la grammaire est generee depuis la
+               specification du langage, la reecrire n'a pas de sens.
+Alternatives : aucune serieuse en Rust pur. Les parseurs JS complets (swc, oxc)
+               apportent une chaine de compilation entiere pour un besoin qui se
+               limite a lire des sites d'appel.
+Licence      : MIT
+Reseau       : non
+
+### tree-sitter-typescript 0.23
+
+Utilisee par : `pqc-scan`
+Raison       : grammaire TypeScript et TSX. Une grammaire distincte est
+               necessaire : la grammaire JavaScript produit un noeud d'erreur a
+               chaque annotation de type.
+Alternatives : analyser les `.ts` avec la grammaire JavaScript. Rejete, les
+               erreurs de parsing font manquer des appels.
+Licence      : MIT
+Reseau       : non
+
+La version 0.23 et non 0.26 : c'est la derniere publiee, et elle s'interface
+avec `tree-sitter` 0.26 via `tree-sitter-language`, qui est le point de
+compatibilite entre grammaires et bibliotheque. Les six crates partagent un
+seul `tree-sitter-language` dans l'arbre de dependances, verifie au
+`cargo tree`.
+
+### tree-sitter-go 0.25
+
+Utilisee par : `pqc-scan`
+Raison       : grammaire Go. Go est l'un des deux langages ou s'ecrit
+               aujourd'hui de l'infrastructure destinee a vivre au-dela de 2030,
+               et sa bibliotheque standard porte la cryptographie directement,
+               ce qui rend le nom du primitif lisible au site d'appel.
+Alternatives : aucune, c'est la grammaire de reference du projet tree-sitter.
+Licence      : MIT
+Reseau       : non
+
+### tree-sitter-rust 0.24
+
+Utilisee par : `pqc-scan`
+Raison       : grammaire Rust. Meme argument que pour Go, avec une difference
+               qui se lit dans la table : Rust n'a pas de cryptographie en
+               bibliotheque standard, donc chaque entree nomme une crate tierce
+               et le site d'appel est une fonction associee a un type plutot
+               qu'un chemin de module.
+Alternatives : `syn` parse du Rust valide et abandonne sur un fichier qui ne
+               compile pas. Un scanner doit rendre un resultat sur du code
+               casse, ce qu'ADR-010 pose comme exigence.
+Licence      : MIT
+Reseau       : non
+
 ### walkdir 2.5
 
 Utilisee par : `pqc-scan`
@@ -74,6 +128,58 @@ Raison       : parcours recursif qui gere les boucles de liens symboliques et
 Alternatives : `ignore`, plus riche (regles .gitignore) mais tire `regex` et
                `globset` pour une fonction dont le scanner n'a pas besoin.
 Licence      : Unlicense OR MIT, retenue au titre de MIT
+Reseau       : non
+
+### lexopt 0.3
+
+Utilisee par : `pqc-scan` (binaire)
+Raison       : parsing d'arguments. Une crate, aucune dependance transitive.
+               Voir ADR-012 pour le rejet de `clap`.
+Alternatives : `clap` (macro derive plus trois crates de rendu terminal pour une
+               surface de huit options), `pico-args` (ne gere pas `--opt=valeur`
+               ni les arguments non-UTF-8 de la meme facon).
+Licence      : MIT
+Reseau       : non
+
+### x509-cert 0.3
+
+Utilisee par : `pqc-scan`
+Raison       : decodage X.509. `openssl-sys` est interdit (voir plus bas), et
+               ecrire un decodeur DER a la main pour l'outil dont toute la
+               valeur est l'exactitude aurait ete le choix fragile : le parsing
+               de certificat est un nid a CVE classique.
+Alternatives : `x509-parser` (rusticata), rejetee sur la taille de l'arbre -
+               30 crates transitives contre 12, dont `nom`, `time` et
+               `num-bigint` dont le projet n'a presque pas l'usage. Decodeur
+               ecrit a la main, rejete ci-dessus.
+Licence      : Apache-2.0 OR MIT
+Reseau       : non
+
+Retenue aussi parce qu'elle vient de RustCrypto, l'organisation qui publie les
+implementations ML-KEM et ML-DSA vers lesquelles ce projet oriente les
+migrations : la crate et la cible vivent dans le meme ecosysteme. Elle declare
+`forbid(unsafe_code)`, et elle apporte le decodage PEM via `pem-rfc7468`, ce qui
+evite une dependance de plus.
+
+### der 0.8
+
+Utilisee par : `pqc-scan`
+Raison       : trait `Decode`, necessaire pour appeler `Certificate::from_der`.
+               Deja tiree par `x509-cert` ; declaree explicitement parce que le
+               code la nomme.
+Alternatives : sans objet, c'est la crate de base de `x509-cert`.
+Licence      : Apache-2.0 OR MIT
+Reseau       : non
+
+### serde_json 1.0 (dependance de developpement)
+
+Utilisee par : `pqc-scan`, tests d'integration uniquement
+Raison       : relire la sortie JSON produite a la main. Une comparaison de
+               chaines ne prouverait que la coherence du writer avec lui-meme.
+               Jamais liee dans le binaire livre.
+Alternatives : aucune - c'est precisement l'independance de l'implementation qui
+               fait la valeur du test.
+Licence      : MIT OR Apache-2.0
 Reseau       : non
 
 ## Format des entrees
@@ -108,109 +214,3 @@ environnement air-gap et a l'audit hors ligne des sources tierces :
 cargo vendor --locked > .cargo/config.toml
 cargo build --offline
 ```
-
-### tree-sitter-javascript 0.25
-
-Utilisee par : `pqc-scan`
-Raison       : grammaire JavaScript, couvre aussi JSX. Meme argument que pour
-               `tree-sitter-python` : la grammaire est generee depuis la
-               specification du langage, la reecrire n'a pas de sens.
-Alternatives : aucune serieuse en Rust pur. Les parseurs JS complets (swc, oxc)
-               apportent une chaine de compilation entiere pour un besoin qui se
-               limite a lire des sites d'appel.
-Licence      : MIT
-Reseau       : non
-
-### tree-sitter-typescript 0.23
-
-Utilisee par : `pqc-scan`
-Raison       : grammaire TypeScript et TSX. Une grammaire distincte est
-               necessaire : la grammaire JavaScript produit un noeud d'erreur a
-               chaque annotation de type.
-Alternatives : analyser les `.ts` avec la grammaire JavaScript. Rejete, les
-               erreurs de parsing font manquer des appels.
-Licence      : MIT
-Reseau       : non
-
-La version 0.23 et non 0.26 : c'est la derniere publiee, et elle s'interface
-avec `tree-sitter` 0.26 via `tree-sitter-language`, qui est le point de
-compatibilite entre grammaires et bibliotheque. Les quatre crates partagent un
-seul `tree-sitter-language` dans l'arbre de dependances, verifie au
-`cargo tree`.
-
-### tree-sitter-go 0.25
-
-Utilisee par : `pqc-scan`
-Raison       : grammaire Go. Go est l'un des deux langages ou s'ecrit
-               aujourd'hui de l'infrastructure destinee a vivre au-dela de 2030,
-               et sa bibliotheque standard porte la cryptographie directement,
-               ce qui rend le nom du primitif lisible au site d'appel.
-Alternatives : aucune, c'est la grammaire de reference du projet tree-sitter.
-Licence      : MIT
-Reseau       : non
-
-### tree-sitter-rust 0.24
-
-Utilisee par : `pqc-scan`
-Raison       : grammaire Rust. Meme argument que pour Go, avec une difference
-               qui se lit dans la table : Rust n'a pas de cryptographie en
-               bibliotheque standard, donc chaque entree nomme une crate tierce
-               et le site d'appel est une fonction associee a un type plutot
-               qu'un chemin de module.
-Alternatives : `syn` parse du Rust valide et abandonne sur un fichier qui ne
-               compile pas. Un scanner doit rendre un resultat sur du code
-               casse, ce qu'ADR-010 pose comme exigence.
-Licence      : MIT
-Reseau       : non
-
-### lexopt 0.3
-
-Utilisee par : `pqc-scan` (binaire)
-Raison       : parsing d'arguments. Une crate, aucune dependance transitive.
-               Voir ADR-012 pour le rejet de `clap`.
-Alternatives : `clap` (macro derive plus trois crates de rendu terminal pour une
-               surface de huit options), `pico-args` (ne gere pas `--opt=valeur`
-               ni les arguments non-UTF-8 de la meme facon).
-Licence      : MIT
-Reseau       : non
-
-### serde_json 1.0 (dependance de developpement)
-
-Utilisee par : `pqc-scan`, tests d'integration uniquement
-Raison       : relire la sortie JSON produite a la main. Une comparaison de
-               chaines ne prouverait que la coherence du writer avec lui-meme.
-               Jamais liee dans le binaire livre.
-Alternatives : aucune - c'est precisement l'independance de l'implementation qui
-               fait la valeur du test.
-Licence      : MIT OR Apache-2.0
-Reseau       : non
-
-### x509-cert 0.3
-
-Utilisee par : `pqc-scan`
-Raison       : decodage X.509. `openssl-sys` est interdit (voir plus haut), et
-               ecrire un decodeur DER a la main pour l'outil dont toute la
-               valeur est l'exactitude aurait ete le choix fragile : le parsing
-               de certificat est un nid a CVE classique.
-Alternatives : `x509-parser` (rusticata), rejetee sur la taille de l'arbre -
-               30 crates transitives contre 12, dont `nom`, `time` et
-               `num-bigint` dont le projet n'a presque pas l'usage. Decodeur
-               ecrit a la main, rejete ci-dessus.
-Licence      : Apache-2.0 OR MIT
-Reseau       : non
-
-Retenue aussi parce qu'elle vient de RustCrypto, l'organisation qui publie les
-implementations ML-KEM et ML-DSA vers lesquelles ce projet oriente les
-migrations : la crate et la cible vivent dans le meme ecosysteme. Elle declare
-`forbid(unsafe_code)`, et elle apporte le decodage PEM via `pem-rfc7468`, ce qui
-evite une dependance de plus.
-
-### der 0.8
-
-Utilisee par : `pqc-scan`
-Raison       : trait `Decode`, necessaire pour appeler `Certificate::from_der`.
-               Deja tiree par `x509-cert` ; declaree explicitement parce que le
-               code la nomme.
-Alternatives : sans objet, c'est la crate de base de `x509-cert`.
-Licence      : Apache-2.0 OR MIT
-Reseau       : non

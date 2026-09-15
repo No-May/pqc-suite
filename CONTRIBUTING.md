@@ -45,8 +45,11 @@ feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert
 core|scan|migrate|compliance|rules|ci|hooks|deps|governance|security
 ```
 
-Sujet en minuscule, 72 caracteres au plus. `deps` est une portee, pas un type :
-une mise a jour de dependance s'ecrit `chore(deps): ...`.
+La limite de longueur porte sur la description, pas sur le sujet entier : le
+hook exige une premiere lettre en minuscule apres `type(scope): `, puis 71
+caracteres au plus, soit 72 pour la description. Le prefixe ne compte pas.
+`deps` est une portee, pas un type : une mise a jour de dependance s'ecrit
+`chore(deps): ...`.
 
 ## Ce qui fait refuser une modification
 
@@ -84,7 +87,10 @@ en commentaire ce qui a ete observe.
 
 Deux tests sont obligatoires : le langage detecte ce qu'il doit detecter, et il
 ne detecte rien dans un fichier qui lui ressemble sans en etre
-(`no_crypto.<ext>`).
+(`no_crypto.<ext>`). Les cinq langages ont les deux ; le second est celui qui se
+perd, parce qu'un test d'absence reste vert quand le detecteur est casse au
+point de ne plus rien voir. C'est pour cela qu'un test positif l'accompagne
+toujours.
 
 ## Redaction
 

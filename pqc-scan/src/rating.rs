@@ -21,10 +21,9 @@ pub(crate) fn provisional_rating(algorithm: &Algorithm) -> (Severity, RiskScore)
             (Severity::Medium, 35)
         }
         (QuantumRisk::Resistant, _) => (Severity::Informational, 5),
-        // `QuantumRisk` et `AnssiStatus` sont non_exhaustive : une variante
-        // ajoutee en amont arrive ici. On note Medium plutot que d'ignorer le
-        // constat, pour qu'une lacune se voie dans le rapport au lieu de
-        // disparaitre.
+        // `QuantumRisk` and `AnssiStatus` are non_exhaustive: a variant added
+        // upstream lands here. It is rated Medium rather than dropped, so that
+        // a gap shows up in the report instead of disappearing.
         _ => (Severity::Medium, 30),
     };
     (severity, RiskScore::new(value).unwrap_or(RiskScore::MAX))
@@ -36,6 +35,11 @@ pub(crate) fn sanitise(value: &str) -> String {
         .chars()
         .map(|character| match character {
             '/' | '\\' | ' ' | ':' => '_',
+            // A finding identifier is copied into a SARIF fingerprint, a CSV
+            // cell and an HTML anchor, and it is built from a path taken from
+            // the scanned tree. A POSIX file name may hold an ESC byte; an
+            // identifier has no use for one.
+            other if other.is_control() => '_',
             other => other,
         })
         .collect()
@@ -48,6 +52,14 @@ mod tests {
     use pqc_core::algorithm::{AlgorithmId, AlgorithmRegistry};
     use pqc_core::finding::Severity;
     use pqc_rules::StaticRegistry;
+
+    #[test]
+    fn sanitise_drops_control_characters() {
+        // The identifier travels into a SARIF fingerprint and an HTML anchor.
+        let taken = sanitise("na\u{1b}[2Jme.py");
+        assert!(!taken.chars().any(char::is_control), "{taken:?}");
+        assert_eq!(taken, "na_[2Jme.py");
+    }
 
     #[test]
     fn a_broken_primitive_rates_high() {

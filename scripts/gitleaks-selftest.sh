@@ -31,17 +31,35 @@ trap cleanup EXIT
 
 # Forme reconnue par la regle generique de gitleaks. Assemblee a l'execution
 # pour que ce script ne contienne lui-meme aucune chaine detectable.
-printf 'aws_secret_access_key = "%s"\n' \
-    "$(head -c 40 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 40)" \
-    > "${workspace}/canary.txt"
+canary() {
+    printf 'aws_secret_access_key = "%s"\n' \
+        "$(head -c 40 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 40)"
+}
 
-# gitleaks sort en 1 quand il trouve : c'est le resultat attendu ici, et son
-# absence est l'echec.
-if gitleaks detect --no-git --no-banner --redact \
-        --config "$config" --source "$workspace" >/dev/null 2>&1; then
-    echo "auto-test: gitleaks n'a pas vu un secret pose devant lui" >&2
-    echo "la configuration ne protege rien tant que ce test ne passe pas" >&2
-    exit 1
-fi
+# gitleaks sort en 1 quand il trouve : c'est le resultat attendu, et son absence
+# est l'echec.
+expect_detected() {
+    local label="$1" file="$2"
+    if gitleaks detect --no-git --no-banner --redact \
+            --config "$config" --source "$workspace" >/dev/null 2>&1; then
+        echo "auto-test: gitleaks n'a pas vu le temoin ${label} (${file})" >&2
+        echo "la configuration ne protege rien tant que ce test ne passe pas" >&2
+        exit 1
+    fi
+    rm -f "$file"
+}
 
-echo "auto-test: la configuration detecte bien un secret temoin"
+# 1. A la racine : le cas nominal.
+canary > "${workspace}/canary.txt"
+expect_detected "racine" "${workspace}/canary.txt"
+
+# 2. Sous un `target/` imbrique. L'exclusion de `.gitleaks.toml` ne vise que le
+# `target/` de la racine, parce que c'est le seul que `.gitignore` ecarte. Une
+# exclusion ecrite sans ancre couvrait aussi ce chemin-ci, ou un secret est
+# committable : cette sonde est celle qui aurait signale la difference entre les
+# deux fichiers.
+mkdir -p "${workspace}/pkg/tests/target"
+canary > "${workspace}/pkg/tests/target/canary.txt"
+expect_detected "target imbrique" "${workspace}/pkg/tests/target/canary.txt"
+
+echo "auto-test: la configuration detecte les deux temoins"

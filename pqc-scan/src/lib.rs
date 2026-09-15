@@ -69,6 +69,34 @@ use tree_sitter_rust as _;
 pub use certificate::CertificateDetector;
 pub use source::SourceDetector;
 
+/// Largest file a detector will read into memory.
+///
+/// The scanner is pointed at trees the operator did not write, and every stage
+/// after the read amplifies: the syntax tree, the finding list with its owned
+/// strings, then the whole rendered document built in memory before it is
+/// written. A 229 MB concatenated certificate bundle - a trust store, an
+/// archive - took 910 MB of resident memory on the machine this limit was
+/// chosen on, and a 6 MB file of nested parentheses took over a gigabyte.
+///
+/// 16 MiB is far above any hand-written source file and far below the size at
+/// which the amplification hurts. A file past it is counted as skipped rather
+/// than dropped in silence: `coverage` names it, which is the whole contract of
+/// that line.
+pub const MAX_FILE_BYTES: u64 = 16 * 1024 * 1024;
+
+/// Whether `path` is small enough for a detector to read.
+///
+/// A file whose metadata cannot be read returns `true`: the read that follows
+/// will fail on its own and is already handled, and refusing here would report
+/// a size limit for what is really a permissions problem.
+#[must_use]
+pub fn within_size_limit(path: &std::path::Path) -> bool {
+    match std::fs::metadata(path) {
+        Ok(metadata) => metadata.len() <= MAX_FILE_BYTES,
+        Err(_) => true,
+    }
+}
+
 /// Inventory the tree against the extensions this build can open.
 ///
 /// The counterpart of the detectors: they say what they found, this says what
@@ -101,11 +129,11 @@ fn claimed_extensions() -> Vec<&'static str> {
     extensions
 }
 
-// docs/SECURITY.md engage le projet sur l'absence de code reseau. La feature
-// `network` existe pour rendre cette limite visible dans le manifeste ; seule,
-// elle refuse de compiler. L'activer suppose d'activer aussi `allow-network`,
-// ce qui laisse une trace dans le diff. `cargo deny` interdit par ailleurs
-// toute crate HTTP, donc la garde est une declaration d'intention, pas la seule
+// docs/SECURITY.md commits the project to having no network code. The
+// `network` feature exists to make that boundary visible in the manifest; on
+// its own it refuses to compile. Enabling it means also enabling
+// `allow-network`, which leaves a trace in the diff. `cargo deny` separately
+// forbids any HTTP crate, so this guard is a statement of intent, not the only
 // protection.
 #[cfg(all(feature = "network", not(feature = "allow-network")))]
 compile_error!("the `network` feature is off by design; enabling it also requires `allow-network`");

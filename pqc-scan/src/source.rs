@@ -102,6 +102,11 @@ impl SourceDetector {
         anonymize: bool,
         occurrences: &mut BTreeMap<String, u32>,
     ) -> Vec<Finding> {
+        if !crate::within_size_limit(path) {
+            // Counted by the coverage walk, which applies the same predicate;
+            // returning nothing here would drop the file without a word.
+            return Vec::new();
+        }
         let Ok(source) = std::fs::read_to_string(path) else {
             // Unreadable or non-UTF-8: skipped by design, see collect_files.
             return Vec::new();
@@ -250,11 +255,11 @@ impl CryptoDetector for SourceDetector {
 
         for (index, path) in files.iter().enumerate() {
             let display_path = if request.anonymize {
-                // Le prefixe du langage fait partie de l'etiquette : chaque
-                // detecteur numerote sa propre liste de fichiers, et un rapport
-                // en agrege plusieurs. Sans lui, `file-0000` designerait un
-                // fichier Python, un fichier JavaScript et un certificat dans le
-                // meme rapport.
+                // The language prefix is part of the label: each detector
+                // numbers its own file list, and a report aggregates several
+                // of them. Without it, `file-0000` would designate a Python
+                // file, a JavaScript file and a certificate in the same
+                // report.
                 PathBuf::from(format!("file-{}-{index:04}", self.spec.id_prefix))
             } else {
                 path.clone()
@@ -283,7 +288,31 @@ fn excerpt(source: &str, row: usize) -> Option<String> {
     if line.is_empty() {
         return None;
     }
-    Some(line.chars().take(EVIDENCE_MAX_CHARS).collect())
+    Some(
+        line.chars()
+            .take(EVIDENCE_MAX_CHARS)
+            .map(neutralise_control)
+            .collect(),
+    )
+}
+
+/// Replace a control character with U+FFFD.
+///
+/// The excerpt comes from a file the operator did not write, and the default
+/// report goes to a terminal that interprets CSI and OSC sequences. A crafted
+/// line can otherwise repaint the screen over a finding, rewrite the window
+/// title, or reach the clipboard through OSC 52 - on a tool whose whole purpose
+/// is to be pointed at an unfamiliar repository.
+///
+/// An excerpt has no legitimate use for a control byte: it is meant to be read,
+/// not executed. The substitution happens here rather than in each writer so no
+/// output format can be added without it.
+fn neutralise_control(character: char) -> char {
+    if character.is_control() {
+        '\u{fffd}'
+    } else {
+        character
+    }
 }
 
 #[cfg(test)]
@@ -364,5 +393,16 @@ mod tests {
         let source = "import hashlib\n        hashlib.sha1()\n";
         assert_eq!(excerpt(source, 1).as_deref(), Some("hashlib.sha1()"));
         assert!(excerpt(source, 9).is_none());
+    }
+
+    #[test]
+    fn excerpt_disarms_a_terminal_escape() {
+        // The default report goes to a terminal. A scanned file the operator
+        // did not write must not be able to move the cursor in it.
+        let source = "import hashlib\nhashlib.sha1()  # \u{1b}[31mred\u{1b}[0m\u{7}\n";
+        let taken = excerpt(source, 1).expect("line present");
+        assert!(!taken.contains('\u{1b}'), "{taken:?}");
+        assert!(!taken.chars().any(char::is_control), "{taken:?}");
+        assert!(taken.contains("hashlib.sha1()"), "{taken:?}");
     }
 }

@@ -37,6 +37,8 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Ouvrir le brouillon de publication
         env:
           GH_TOKEN: ${{ github.token }}
@@ -86,6 +88,16 @@ jobs:
             target: x86_64-pc-windows-msvc
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Le jeton n'est pas laisse dans .git/config. Les jobs de ce
+          # workflow compilent du code tiers - les build.rs des grammaires
+          # Tree-sitter, les macros procedurales, l'arbre de cargo-sbom - et
+          # portent contents: write pour deposer leurs archives. Sans cette
+          # ligne, un jeton d'ecriture reste sur le disque du runner pendant
+          # cette compilation. Aucune etape ici ne fait d'operation git
+          # authentifiee : `gh` recoit GH_TOKEN explicitement, la ou il en a
+          # besoin.
+          persist-credentials: false
       - uses: dtolnay/rust-toolchain@6c977a6ca4077a0ceb28ffbe03f59d46e9ac8772 # v1
         with:
           toolchain: stable
@@ -155,6 +167,8 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: dtolnay/rust-toolchain@6c977a6ca4077a0ceb28ffbe03f59d46e9ac8772 # v1
         with:
           toolchain: stable

@@ -112,9 +112,9 @@ fn an_ambiguous_generation_site_carries_a_caveat() {
 
 #[test]
 fn a_broken_asymmetric_primitive_is_migrated_by_hybridation() {
-    // ANSSI-PG-083 sections 2.2.2 et 2.2.3 : ML-KEM et ML-DSA seuls ne
-    // respectent pas RegleSecuAsym. Recommander l'un d'eux nu serait
-    // recommander une configuration non conforme.
+    // ANSSI-PG-083 sections 2.2.2 and 2.2.3: ML-KEM and ML-DSA alone do not
+    // satisfy RegleSecuAsym. Recommending either of them bare would be
+    // recommending a non compliant configuration.
     let findings = scan(false);
     let rsa = findings
         .iter()
@@ -135,7 +135,7 @@ fn a_broken_asymmetric_primitive_is_migrated_by_hybridation() {
 
 #[test]
 fn a_hash_migrates_without_hybridation() {
-    // La regle ne vaut que pour l'asymetrique. SHA-3 remplace SHA-1 seul.
+    // The rule only holds for asymmetric primitives. SHA-3 replaces SHA-1 alone.
     let findings = scan(false);
     let sha1 = findings
         .iter()
@@ -233,7 +233,7 @@ fn a_missing_root_is_an_error() {
     assert_eq!(error.code(), 1001);
 }
 
-// --- JavaScript et TypeScript ---------------------------------------------
+// --- JavaScript and TypeScript --------------------------------------------
 
 fn javascript() -> Vec<Finding> {
     SourceDetector::javascript()
@@ -265,6 +265,17 @@ fn javascript_reads_the_digest_from_the_literal_argument() {
 }
 
 #[test]
+fn javascript_reports_nothing_for_lookalikes() {
+    let findings = SourceDetector::javascript()
+        .scan(&request(fixtures().join("no_crypto.js"), false))
+        .expect("fixture should be scannable");
+    assert!(
+        findings.is_empty(),
+        "identifiers that merely look like crypto were reported: {findings:?}"
+    );
+}
+
+#[test]
 fn javascript_does_not_read_a_python_file() {
     // The two detectors share an engine; only the extension list separates
     // them. A leak here would double-count every finding in a mixed repository.
@@ -287,9 +298,9 @@ fn typescript_reports_nothing_for_lookalikes() {
 
 #[test]
 fn typescript_reads_calls_through_type_annotations() {
-    // Sans ce test, remplacer la grammaire TSX par une grammaire cassee, ou
-    // retirer TypeScript de `lang::ALL`, laisserait la suite verte : le seul
-    // autre test TypeScript verifie une absence de constat.
+    // Without this test, swapping the TSX grammar for a broken one, or
+    // removing TypeScript from `lang::ALL`, would leave the suite green: the
+    // only other TypeScript test checks for an absence of findings.
     let findings = SourceDetector::typescript()
         .scan(&request(fixtures().join("legacy_crypto.ts"), false))
         .expect("fixture should be scannable");
@@ -329,7 +340,7 @@ fn identifier_prefixes_separate_the_languages() {
     assert!(javascript_ids.iter().all(|id| id.starts_with("JS-")));
 }
 
-// --- Go et Rust ------------------------------------------------------------
+// --- Go and Rust -----------------------------------------------------------
 
 fn go() -> Vec<Finding> {
     SourceDetector::go()

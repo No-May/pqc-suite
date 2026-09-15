@@ -130,7 +130,7 @@ fn to_algorithm(entry: &Entry, id: AlgorithmId) -> Algorithm {
 }
 
 #[cfg(test)]
-// Les tests ont le droit de paniquer : c'est leur mode de signalement.
+// Tests are allowed to panic: it is how they report a failure.
 #[allow(clippy::expect_used, clippy::panic)]
 mod tests {
     use super::{normalise, StaticRegistry};
@@ -238,11 +238,11 @@ mod tests {
 
     #[test]
     fn a_hybrid_classical_component_is_the_one_shor_breaks() {
-        // La moitie classique d'une hybridation est cassee par Shor, et c'est
-        // le point : l'hybridation existe pour qu'une faiblesse decouverte dans
-        // le mecanisme post-quantique ne laisse pas la construction sans rien.
-        // Une moitie classique deja resistante signalerait une erreur de
-        // modelisation, pas une precaution.
+        // The classical half of a hybrid is broken by Shor, and that is the
+        // point: hybridation exists so that a weakness found in the
+        // post-quantum mechanism does not leave the construction with nothing.
+        // A classical half that were already resistant would signal a
+        // modelling error, not a precaution.
         let registry = StaticRegistry::new();
         for algorithm in registry.algorithms() {
             let Some(replacement) = algorithm.replacement.as_ref() else {
@@ -265,15 +265,15 @@ mod tests {
 
     #[test]
     fn every_broken_asymmetric_primitive_migrates_to_a_hybrid() {
-        // ANSSI-PG-083 sections 2.2.2 et 2.2.3 : ML-KEM et ML-DSA seuls ne
-        // respectent pas RegleSecuAsym. Une cible directe sur une primitive
-        // asymetrique cassee recommanderait donc une configuration que la
-        // reference declare non conforme.
+        // ANSSI-PG-083 sections 2.2.2 and 2.2.3: ML-KEM and ML-DSA alone do
+        // not satisfy RegleSecuAsym. A direct target on a broken asymmetric
+        // primitive would therefore recommend a configuration the reference
+        // declares non compliant.
         //
-        // Le filtre porte sur la famille et non sur le seul risque : une
-        // fonction de hachage affaiblie migre sans hybridation, et une entree
-        // asymetrique cassee sans remplacement du tout doit echouer ici plutot
-        // que d'etre ignoree.
+        // The filter is on the family and not on the risk alone: a weakened
+        // hash function migrates without hybridation, and a broken asymmetric
+        // entry with no replacement at all must fail here rather than be
+        // ignored.
         let registry = StaticRegistry::new();
         for algorithm in registry.algorithms() {
             if algorithm.risk != QuantumRisk::Broken {
@@ -374,9 +374,9 @@ mod tests {
 
     #[test]
     fn every_reference_names_a_dated_edition() {
-        // Une citation sans millesime vieillit sans qu'on s'en apercoive :
-        // « ANSSI, RGS annexe B1 » a designe pendant des mois un document de
-        // 2014 qui ne traitait pas le sujet. Une edition datee se verifie.
+        // A citation without an edition year ages without anyone noticing:
+        // « ANSSI, RGS annexe B1 » designated, for months, a 2014 document
+        // that did not cover the subject. A dated edition can be checked.
         let registry = StaticRegistry::new();
         for algorithm in registry.algorithms() {
             let reference = registry.reference(&algorithm.id).unwrap_or_default();

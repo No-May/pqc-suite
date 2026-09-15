@@ -33,6 +33,7 @@ use pqc_scan::{measure_coverage, CertificateDetector, SourceDetector};
 use report::{JsonReport, TextReport};
 use sarif::SarifReport;
 use std::io::Write as _;
+use std::path::PathBuf;
 use std::process::ExitCode;
 
 /// Findings were produced at or above `--fail-on`.
@@ -59,7 +60,15 @@ fn main() -> ExitCode {
         }
     };
 
-    match run(&options) {
+    let excluded = match resolve_exclusions(&options) {
+        Ok(paths) => paths,
+        Err(message) => {
+            report_error(&format!("usage: {message}"));
+            return ExitCode::from(EXIT_USAGE);
+        }
+    };
+
+    match run(&options, excluded) {
         Ok(status) => status,
         Err(error) => {
             // The error carries its own PQC code; repeating the word "error"
@@ -70,11 +79,11 @@ fn main() -> ExitCode {
     }
 }
 
-fn run(options: &Options) -> Result<ExitCode, CoreError> {
+fn run(options: &Options, excluded: Vec<PathBuf>) -> Result<ExitCode, CoreError> {
     let request = ScanRequest {
         root: options.root.clone(),
         profile: options.profile.clone(),
-        excluded: options.excluded.clone(),
+        excluded,
         anonymize: options.anonymize,
     };
 
@@ -176,6 +185,47 @@ fn assess(
 /// site.
 fn at_or_above(severity: Severity, threshold: Severity) -> bool {
     severity <= threshold
+}
+
+/// Exclusions, resolved against the root, refusing any that designates nothing.
+///
+/// Exclusion is a confidentiality control, not an ergonomic one: the operator
+/// uses it to keep a directory out of a report that will be handed to somebody
+/// else. Two ways it used to fail silently, both leaving the directory scanned
+/// and its paths in the report:
+///
+/// - a relative `--exclude vendor` against an absolute root. Matching is a
+///   lexical prefix comparison on path components, and `vendor` is never a
+///   prefix of `/srv/app/vendor`. It is joined to the root here.
+/// - a mistyped `--exclude /etc/ssl/privat`. Nothing matches, and nothing said
+///   so. It is now refused.
+///
+/// Same rule the rest of the project applies to its own guards: a control that
+/// cannot fail protects nothing.
+fn resolve_exclusions(options: &Options) -> Result<Vec<PathBuf>, String> {
+    let mut resolved = Vec::with_capacity(options.excluded.len());
+
+    for excluded in &options.excluded {
+        if excluded.exists() {
+            resolved.push(excluded.clone());
+            continue;
+        }
+
+        let under_root = options.root.join(excluded);
+        if under_root.exists() {
+            resolved.push(under_root);
+            continue;
+        }
+
+        return Err(format!(
+            "--exclude {} : ce chemin n'existe pas, ni tel quel ni sous {}.\n  \
+             Une exclusion qui ne correspond a rien laisse le repertoire dans le rapport.",
+            excluded.display(),
+            options.root.display()
+        ));
+    }
+
+    Ok(resolved)
 }
 
 /// Write to standard output, ignoring a closed pipe.

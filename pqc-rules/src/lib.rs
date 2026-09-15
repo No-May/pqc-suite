@@ -31,11 +31,11 @@ mod table;
 pub use profile::StaticProfile;
 pub use registry::{normalise, StaticRegistry};
 
-// docs/SECURITY.md engage le projet sur l'absence de code reseau. La feature
-// `network` existe pour rendre cette limite visible dans le manifeste ; seule,
-// elle refuse de compiler. L'activer suppose d'activer aussi `allow-network`,
-// ce qui laisse une trace dans le diff. `cargo deny` interdit par ailleurs
-// toute crate HTTP, donc la garde est une declaration d'intention, pas la seule
+// docs/SECURITY.md commits the project to having no network code. The
+// `network` feature exists to make that boundary visible in the manifest; on
+// its own it refuses to compile. Enabling it means also enabling
+// `allow-network`, which leaves a trace in the diff. `cargo deny` separately
+// forbids any HTTP crate, so this guard is a statement of intent, not the only
 // protection.
 #[cfg(all(feature = "network", not(feature = "allow-network")))]
 compile_error!("the `network` feature is off by design; enabling it also requires `allow-network`");

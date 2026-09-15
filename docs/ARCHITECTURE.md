@@ -32,7 +32,7 @@ independant.
 
 ## ADR-002 - `pqc-core` ne contient que des contrats
 
-**Contexte.** Quatre detecteurs, cinq formats de rapport, deux moteurs
+**Contexte.** Quatre detecteurs, six formats de rapport, deux moteurs
 d'evaluation. Sans point de rendez-vous, chacun invente sa representation d'un
 resultat.
 
@@ -171,8 +171,9 @@ reglementaire est francaise. Le code, lui, est destine a devenir open source.
 Une contribution externe lit le code sans traduction ; un auditeur ANSSI lit la
 documentation dans sa langue.
 
-Le mapping reglementaire dans `COMPLIANCE.md` restera francais, y compris les
-citations de clauses, qui ne se traduisent pas sans perte.
+Le mapping reglementaire sera francais quand il sera ecrit, y compris les
+citations de clauses, qui ne se traduisent pas sans perte. Aucun fichier ne le
+porte a ce jour : `docs/` ne contient pas de `COMPLIANCE.md`.
 
 ---
 
@@ -315,11 +316,12 @@ courts se reverse par force brute et donnerait une fausse garantie.
 
 ### Convention de nommage : `key`
 
-Dans ce projet, `key` designe du materiel de clé cryptographique et rien
+Dans ce projet, `key` designe du materiel de cle cryptographique et rien
 d'autre. Toute autre notion prend un nom explicite : `callee` pour un site
 d'appel, `occurrence_id` pour un compteur, `identifier` pour un identifiant.
 
-La regle n'est pas cosmetique. La table d'API de `pqc-scan` declarait un champ
+La regle n'est pas cosmetique. Les tables d'API de `pqc-scan/src/lang/`
+(`python.rs`, `javascript.rs`, `go.rs`, `rust.rs`) declaraient un champ
 `key: &'static str` : gitleaks a signale `key: "padding.PSS"` sous sa regle
 `generic-api-key`, et il avait raison de le faire. Un identifiant nomme `key`
 recevant une chaine litterale est exactement le motif qu'un scanner de secrets
@@ -559,9 +561,11 @@ le run suivant execute du code que personne ici n'a relu. C'est le vecteur des
 compromissions de chaine d'approvisionnement CI observees ces dernieres annees,
 et `@main` en est la forme la plus exposee.
 
-Les 17 references sont desormais des SHA de commit, avec la version
-lisible en commentaire de fin de ligne. Dependabot est deja configure pour
-`github-actions` et maintient les deux ensemble.
+Les references sont desormais des SHA de commit, avec la version lisible en
+commentaire de fin de ligne. Dependabot est deja configure pour
+`github-actions` et maintient les deux ensemble. Aucun compte n'est ecrit ici :
+un chiffre juste le jour ou on l'ecrit est faux au commit suivant, et c'est
+`scripts/check-action-pins.sh` qui doit porter la garantie.
 
 Un cas particulier : `dtolnay/rust-toolchain` deduit le toolchain a installer du
 nom de la ref. Sous la forme `@stable`, c'est le nom qui porte l'information.
@@ -569,7 +573,10 @@ Epinglee par SHA, l'action ne peut plus rien deduire et le toolchain passe
 explicitement en entree `with: toolchain: stable`.
 
 `scripts/check-action-pins.sh` verifie qu'aucune reference ne repasse en tag ou
-en branche. Il tourne dans `security-audit.yml` avant l'installation des outils,
+en branche. Il couvre aussi les images de conteneur de job (`container: image:`),
+et pas seulement les lignes `uses:` : une image referencee par tag est mutable
+exactement comme une action, le checkout s'execute a l'interieur et elle voit le
+jeton du job. Il tourne dans `security-audit.yml` avant l'installation des outils,
 qui prend le gros du temps du job, et dans `scripts/security-scan.sh` en local.
 Comme les autres controles depuis la revue precedente, il echoue s'il ne trouve
 aucune action a verifier.
@@ -610,17 +617,18 @@ Ne rapporter que la moitie signature perdrait le SHA-1, qui sur un certificat
 est un constat d'aujourd'hui et non un constat quantique - les collisions SHA-1
 sont pratiques depuis 2017.
 
-Une table explicite de dix OID composites les separe en paire. Meme regle que
-les tables de langage : un OID absent de la table ne produit pas de deviné, il
+Une table explicite d'OID composites les separe en paire. Meme regle que
+les tables de langage : un OID absent de la table ne produit pas de devine, il
 produit seulement la moitie signature, que les alias du registre resolvent
 deja. `RSASSA-PSS` y figure sans condensat : il le porte dans les parametres
 d'algorithme, pas dans l'OID.
 
-Ed25519 est un cas different, et une lacune assumee : il est absent de la table
-d'OID **et** du registre. Un certificat Ed25519 ne produit donc aucun constat,
-silencieusement. L'ajouter demande de trancher son statut contre PG-083 plutot
-que de le deduire, ce qui n'a pas ete fait. La limite est listee dans
-`README.md`.
+Ed25519 etait un cas different, et une lacune assumee : absent de la table
+d'OID **et** du registre, il ne produisait aucun constat, silencieusement.
+**Revise par ADR-019** : EdDSA est desormais une ligne du registre, Ed25519 et
+Ed448 sont dans la table d'OID, et un certificat Ed25519 produit ses deux
+constats avec un verdict PG-083. La verification tient en une commande :
+`pqc-scan pqc-scan/tests/fixtures/certificates/ed25519.pem`.
 
 ### Jamais d'extrait
 
@@ -643,14 +651,17 @@ Mais si la racine du scan EST ce fichier, la question posee est differente :
 l'utilisateur demande ce que contient ce certificat-la. La reponse est alors
 `CoreError::MalformedCertificate`, code PQC-1101, et le binaire sort en 3.
 
-### Taille de cle non extraite
+### Taille de cle : extraite, mais sans effet sur le verdict
 
-Le detecteur ne lit pas la longueur du module RSA ni la courbe nommee. Sous la
-table actuelle, la taille ne change aucun verdict : toutes les tailles de RSA
-sont `Broken` et `Deprecated`. L'extraire demanderait de decoder la structure de
-cle elle-meme, donc d'ouvrir une surface de parsing supplementaire pour une
-information de presentation. A reprendre le jour ou une ligne de la table
-depend de la taille, comme c'est deja le cas pour AES.
+Le detecteur avait ete ecrit sans lire la longueur du module RSA ni la courbe
+nommee, au motif que la taille ne change aucun verdict sous la table actuelle -
+toutes les tailles de RSA sont `Broken` ou `Deprecated`.
+
+**Revise par ADR-018.** Les deux sont lues et rapportees : la sortie CSV porte
+`key_bits` et `named_curve`, et le texte affiche la courbe entre crochets. Le
+raisonnement d'origine tient toujours sur son autre moitie : la taille est une
+observation, pas une entree de decision, et aucun seuil date ne s'y applique
+encore.
 
 ### Note : quand une exclusion de gitleaks est legitime
 
@@ -668,16 +679,17 @@ execution, sur chaque poste, indefiniment. Un detecteur qui crie au loup a
 chaque passage finit ignore, et c'est alors le vrai constat qui passe inapercu.
 
 `target/` est donc exclu dans `.gitleaks.toml`. Cette decision contredit en
-apparence celle prise pour le champ `key` d'`api_map.rs`, ou l'allowlist avait
+apparence celle prise pour le champ `key` des tables d'API de
+`pqc-scan/src/lang/`, ou l'allowlist avait
 ete refusee. Le critere qui separe les deux :
 
 > Une exclusion ne se justifie que si elle ne couvre rien qui puisse atteindre
 > un commit.
 
 `target/` est ignore par Git : rien de ce qu'il contient ne peut partir dans
-l'historique, et rien de ce qu'il contient n'a ete ecrit ici. `api_map.rs` part
-dans l'historique, donc l'exclure aurait ouvert un angle mort reel - le
-correctif etait de renommer le champ.
+l'historique, et rien de ce qu'il contient n'a ete ecrit ici.
+`pqc-scan/src/lang/` part dans l'historique, donc l'exclure aurait ouvert un
+angle mort reel - le correctif etait de renommer le champ.
 
 L'exclusion vise le segment de chemin exact : `(^|/)target/`. Verifie par sonde,
 un bloc de cle privee factice est toujours detecte dans `pqc-scan/src/` comme
@@ -940,9 +952,13 @@ doit voir.
 Un test l'exige. PG-083 sections 2.2.2 et 2.2.3 : ML-KEM et ML-DSA seuls ne
 satisfont pas RegleSecuAsym, quel que soit le jeu de parametres. FIPS 203 et 204
 normalisent exactement ce deploiement sans compagnon classique. Sur la meme
-arborescence de fixtures, `anssi-2026` rend 28 non conformes et `nist-fips-203`
-7 non conformes et 21 indetermines. Sans cet invariant, `--profile` pourrait
-redevenir une etiquette sans que personne ne le remarque.
+arborescence de fixtures, `anssi-2026` refuse ce que `nist-fips-203` accepte, et
+la ou PG-083 tranche, FIPS 203 laisse indetermine faute de seuil date. Aucun
+chiffre n'est ecrit ici : c'est le test
+`the_two_profiles_disagree_on_at_least_one_primitive` de `pqc-rules/src/profile.rs`
+qui porte la garantie, et lui seul suit les tables quand elles bougent. Sans cet
+invariant, `--profile` pourrait redevenir une etiquette sans que personne ne le
+remarque.
 
 Un second invariant exige que chaque profil couvre chaque primitive du
 registre : ajouter une ligne a la table des algorithmes sans decider ce que
@@ -987,10 +1003,14 @@ evaluee. Le chargement d'un profil depuis un fichier reste a faire.
 
 ## ADR-017 - SARIF avant les autres formats de rapport
 
-**Contexte.** `ReportFormat` declare cinq formats depuis ADR-002 ; aucun
-n'existait. La ligne de commande ne produisait que du texte et un JSON propre au
-projet, tous deux lisibles par un humain ou par un script maison, par personne
-d'autre.
+**Contexte.** `ReportFormat` declare six formats depuis ADR-002 - `Json`,
+`Sarif`, `Csv`, `Html`, `AnssiXml`, `ExecutiveSummary`, enumeres par
+`ReportFormat::ALL` - et aucun n'etait implemente. La ligne de commande, elle, expose
+cinq valeurs a `--format` : `text`, `json`, `sarif`, `csv`, `html`. Les deux
+listes ne coincident pas et n'ont pas a coincider. `text` est un rendu terminal
+qui n'est pas un format de rapport livrable, donc il n'est pas dans
+`ReportFormat` ; `anssi-xml` et le resume executif sont declares mais pas
+implementes, donc la ligne de commande ne les propose pas.
 
 **Decision.** SARIF 2.1.0 en premier, expose par `--format sarif`. C'est le seul
 format de la liste qu'un tiers ingere sans ecrire une ligne de code : GitHub code

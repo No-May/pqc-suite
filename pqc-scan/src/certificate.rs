@@ -68,10 +68,10 @@ struct SignatureOid {
 /// signature half still resolves through the registry aliases, so an uncovered
 /// OID is a missing digest, not a missing finding.
 const SIGNATURE_OIDS: &[SignatureOid] = &[
-    // EdDSA pur : l'OID nomme le schema et rien d'autre. Le condensat est
-    // interne au mecanisme (RFC 8032), il n'apparait pas dans l'algorithme de
-    // signature du certificat, donc `digest` est absent - ce n'est pas une
-    // ligne incomplete.
+    // Pure EdDSA: the OID names the scheme and nothing else. The digest is
+    // internal to the mechanism (RFC 8032), it does not appear in the
+    // certificate's signature algorithm, so `digest` is absent - this is not an
+    // incomplete row.
     SignatureOid {
         oid: "1.3.101.112",
         signature: "ED25519",
@@ -278,6 +278,9 @@ impl CertificateDetector {
         display_path: &Path,
         occurrences: &mut BTreeMap<String, u32>,
     ) -> Option<Vec<Finding>> {
+        if !crate::within_size_limit(path) {
+            return None;
+        }
         let bytes = std::fs::read(path).ok()?;
         let certificates = decode(&bytes)?;
 
@@ -413,8 +416,8 @@ impl CryptoDetector for CertificateDetector {
 
         for (index, path) in files.iter().enumerate() {
             let display_path = if request.anonymize {
-                // Voir la note dans `source.rs` : l'etiquette porte le prefixe
-                // du detecteur pour rester unique dans un rapport agrege.
+                // See the note in `source.rs`: the label carries the
+                // detector prefix so it stays unique in an aggregated report.
                 PathBuf::from(format!("file-{ID_PREFIX}-{index:04}"))
             } else {
                 path.clone()

@@ -133,7 +133,13 @@ pub(crate) fn inventory(request: &ScanRequest, claimed: &[&str]) -> Result<Cover
             continue;
         }
         if has_extension(&path, claimed) {
-            coverage.record_claimed();
+            // Same predicate the detectors apply, so the line that says what
+            // was opened cannot disagree with what actually was.
+            if crate::within_size_limit(&path) {
+                coverage.record_claimed();
+            } else {
+                coverage.record_oversize();
+            }
         } else {
             coverage.record_unclaimed(extension_label(&path));
         }

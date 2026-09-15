@@ -2,7 +2,7 @@
 
 use crate::algorithm::{AlgorithmId, MigrationTarget};
 use crate::detector::DetectorKind;
-use std::fmt;
+use std::fmt::{self, Write as _};
 use std::num::NonZeroU32;
 use std::path::PathBuf;
 
@@ -26,8 +26,25 @@ pub struct Location {
 }
 
 impl fmt::Display for Location {
+    /// Renders the path with control characters replaced by U+FFFD.
+    ///
+    /// A POSIX file name can carry an ESC byte, and the default report goes to
+    /// a terminal that acts on the sequence that follows it. The scanner is
+    /// pointed at trees the operator did not write, so the name of a file is
+    /// untrusted input exactly like its content.
+    ///
+    /// The substitution is in `Display` rather than in each writer: every
+    /// format renders a location through it, so no output can be added that
+    /// forgets the guard. `path` itself is left intact - it is what opens the
+    /// file.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}", self.path.display())?;
+        for character in self.path.display().to_string().chars() {
+            if character.is_control() {
+                f.write_char('\u{fffd}')?;
+            } else {
+                f.write_char(character)?;
+            }
+        }
         match (self.line, self.column) {
             (Some(line), Some(column)) => write!(f, ":{line}:{column}"),
             (Some(line), None) => write!(f, ":{line}"),
@@ -327,6 +344,20 @@ mod tests {
         let mut buckets = [Severity::Low, Severity::Critical, Severity::Medium];
         buckets.sort_unstable();
         assert_eq!(buckets.first(), Some(&Severity::Critical));
+    }
+
+    #[test]
+    fn a_control_character_in_a_path_does_not_reach_the_terminal() {
+        // A POSIX file name can carry an ESC byte, and the text report is read
+        // in a terminal that acts on what follows it.
+        let location = Location {
+            path: PathBuf::from("na\u{1b}[2Jme.py"),
+            line: NonZeroU32::new(4),
+            column: None,
+        };
+        let rendered = location.to_string();
+        assert!(!rendered.chars().any(char::is_control), "{rendered:?}");
+        assert!(rendered.ends_with(":4"), "{rendered:?}");
     }
 
     #[test]

@@ -272,6 +272,13 @@ fn coverage_line(coverage: &pqc_core::coverage::Coverage) -> String {
     if !largest.is_empty() {
         line.push_str(&format!(" ({})", largest.join(", ")));
     }
+    if coverage.oversize() > 0 {
+        line.push_str(&format!(
+            ", {} over the {} MiB limit",
+            coverage.oversize(),
+            pqc_scan::MAX_FILE_BYTES / (1024 * 1024)
+        ));
+    }
     if coverage.unreadable() > 0 {
         line.push_str(&format!(", {} unreadable", coverage.unreadable()));
     }
@@ -493,9 +500,9 @@ mod tests {
 
     #[test]
     fn the_json_never_carries_a_flat_target_key() {
-        // Un consommateur qui lirait « target » et ignorerait la forme
-        // recommanderait ML-KEM seul, que PG-083 declare non conforme. Le champ
-        // n'existe pas, donc un tel lecteur echoue au lieu de se tromper.
+        // A consumer reading « target » and ignoring the form would recommend
+        // ML-KEM alone, which PG-083 declares non compliant. The field does not
+        // exist, so such a reader fails instead of being wrong.
         let json = render_json(&[hybrid_finding()]);
         assert!(!json.contains(r#""target":"#), "flat target key: {json}");
     }

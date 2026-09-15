@@ -33,6 +33,7 @@ pub struct Coverage {
     claimed: usize,
     unclaimed: BTreeMap<String, usize>,
     unreadable: usize,
+    oversize: usize,
 }
 
 impl Coverage {
@@ -54,6 +55,22 @@ impl Coverage {
     /// for one language would misstate its size.
     pub fn record_unclaimed(&mut self, extension: impl Into<String>) {
         *self.unclaimed.entry(extension.into()).or_default() += 1;
+    }
+
+    /// Record a file a detector refused to open because of its size.
+    ///
+    /// Counted apart from both the unclaimed and the unreadable: the extension
+    /// was one this build handles and the file was readable, so folding it into
+    /// either would misstate why it is missing. It is the only category the
+    /// operator can act on by raising the cap.
+    pub const fn record_oversize(&mut self) {
+        self.oversize += 1;
+    }
+
+    /// Files skipped for their size.
+    #[must_use]
+    pub const fn oversize(&self) -> usize {
+        self.oversize
     }
 
     /// Record an entry the walk could not read at all.
@@ -102,13 +119,27 @@ impl Coverage {
     /// Whether the walk saw nothing at all.
     #[must_use]
     pub fn saw_nothing(&self) -> bool {
-        self.claimed == 0 && self.unclaimed.is_empty() && self.unreadable == 0
+        self.claimed == 0 && self.unclaimed.is_empty() && self.unreadable == 0 && self.oversize == 0
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::{Coverage, NO_EXTENSION};
+
+    #[test]
+    fn an_oversize_file_is_counted_apart() {
+        // Neither unclaimed - the extension is handled - nor unreadable: the
+        // file was readable and was deliberately not opened.
+        let mut coverage = Coverage::new();
+        coverage.record_oversize();
+
+        assert_eq!(coverage.oversize(), 1);
+        assert_eq!(coverage.claimed(), 0);
+        assert_eq!(coverage.unclaimed(), 0);
+        assert_eq!(coverage.unreadable(), 0);
+        assert!(!coverage.saw_nothing());
+    }
 
     #[test]
     fn a_fresh_inventory_saw_nothing() {

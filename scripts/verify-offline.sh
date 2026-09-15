@@ -19,11 +19,26 @@ if ! command -v strace >/dev/null 2>&1; then
 fi
 
 trace=$(mktemp)
-trap 'rm -f "$trace"' EXIT
+errors=$(mktemp)
+trap 'rm -f "$trace" "$errors"' EXIT
 
-# On ne fait pas echouer le script si le binaire retourne un code non nul :
-# c'est le contenu de la trace qui nous interesse.
-strace -f -e trace=network -o "$trace" "$@" >/dev/null 2>&1 || true
+# `process` est trace en plus de `network` pour que l'execve du programme
+# apparaisse dans la trace. C'est la seule preuve positive disponible : une
+# trace vide est aussi bien le resultat d'un binaire propre que celui d'un
+# strace qui n'a jamais demarre (binaire absent, ptrace refuse par le noyau ou
+# par le conteneur, strace incompatible). Sans cette distinction, le script
+# annonce « aucun appel reseau » precisement quand il n'a rien verifie - la
+# defaillance que ce projet refuse partout ailleurs.
+#
+# Le code de retour du programme trace n'est pas un echec : c'est le contenu de
+# la trace qui nous interesse, et `pqc-scan` sort en 1 des qu'il trouve.
+strace -f -e trace=network,process -o "$trace" "$@" >/dev/null 2>"$errors" || true
+
+if ! grep -q 'execve(' "$trace"; then
+    echo "verify-offline: aucun execve dans la trace, rien n'a ete execute" >&2
+    [ -s "$errors" ] && cat "$errors" >&2
+    exit 2
+fi
 
 # Seules les familles AF_INET et AF_INET6 constituent une violation. Un socket
 # AF_UNIX ne sort pas de la machine : il sert aux notifications systeme et aux

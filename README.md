@@ -22,7 +22,7 @@ pqc-scan/tests/fixtures/legacy_crypto.go:25:12: high: RSA-KEY-TRANSPORT (score 7
 ...
 68 findings: 48 high, 20 informational
 anssi-2026: 48 non-compliant, 0 undetermined, 0 recommendation-not-met, 0 not-applicable, 20 compliant
-coverage: 17 file(s) opened, 0 not analysed
+coverage: 18 file(s) opened, 0 not analysed
 ```
 
 Deux lignes portent l'essentiel.
@@ -34,9 +34,11 @@ contredit coute plus cher qu'une ligne a verifier.
 
 **La derniere ligne.** Elle dit ce que le scan **n'a pas ouvert**, par extension
 de fichier. Un tableau de constats vide se lit de deux facons - « il n'y a
-rien » et « personne n'a regarde » - et seule cette ligne les separe. Sur un
-depot reel elle ressemble plutot a `51 file(s) opened, 41 not analysed (9 yml,
-8 md, 6 (no extension))`.
+rien » et « personne n'a regarde » - et seule cette ligne les separe. Sur les
+fixtures, aucun fichier n'echappe aux detecteurs. Sur un depot reel, le second
+terme domine et se detaille par extension : manifestes, documentation et
+fichiers sans extension ne sont revendiques par aucun detecteur. Le chiffre
+n'est pas reproduit ici, il change a chaque commit ; il se lit en fin de scan.
 
 ## Ce que ca fait
 
@@ -48,8 +50,9 @@ depot reel elle ressemble plutot a `51 file(s) opened, 41 not analysed (9 yml,
 - **Deux referentiels de conformite** - ANSSI-PG-083 et NIST FIPS 203 - qui ne
   disent pas la meme chose du meme code, et un verdict par constat sur une
   echelle de cinq valeurs.
-- **Cinq formats de sortie** : texte, JSON, SARIF 2.1.0, CSV, et un rapport HTML
-  autonome imprimable.
+- **Cinq valeurs de `--format`** : texte, JSON, SARIF 2.1.0, CSV, et un rapport
+  HTML autonome imprimable. `ReportFormat` en declare six : `anssi-xml` et le
+  resume executif sont dans le modele, pas encore dans la ligne de commande.
 - **Un code de sortie qui est un contrat de CI** : `0` ne veut pas dire « rien
   ne s'est mal passe ».
 
@@ -63,9 +66,11 @@ depot reel elle ressemble plutot a `51 file(s) opened, 41 not analysed (9 yml,
 
 Le workspace ne contient que ces trois crates. `pqc-migrate` (plan de migration,
 ADR-014) et `pqc-compliance` (rapports DORA article 25, NIS2) sont des
-intentions d'architecture, pas du code : rien de leur nom n'existe dans le
-depot. Un membre declare mais absent fait echouer toute commande cargo, hooks
-compris, donc on ne declare que ce qui existe.
+intentions d'architecture, pas du code : aucune crate de ce nom n'existe dans le
+workspace. Les deux noms se lisent ailleurs - un commentaire de `Cargo.toml`,
+les ADR, des portees de commit acceptees par le hook `commit-msg` - mais aucun
+n'est declare comme membre. Un membre declare mais absent fait echouer toute commande
+cargo, hooks compris, donc on ne declare que ce qui existe.
 
 Les arbitrages d'architecture sont dans [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
@@ -166,10 +171,10 @@ scripts/security-scan.sh          # secrets, dependances, analyse statique
 scripts/security-scan.sh --full   # ajoute le scan de tout l'historique Git
 scripts/check-action-pins.sh      # actions GitHub epinglees par SHA
 scripts/verify-offline.sh <bin>   # verifie l'absence d'appels reseau (Linux)
+```
 
 Un outil absent du PATH fait echouer `security-scan.sh` : un controle qui ne
 tourne pas ne doit pas se declarer satisfait.
-```
 
 ## Limites connues
 

@@ -30,7 +30,28 @@ for workflow in "${workflows[@]}"; do
             echo "${workflow}: ${reference}" >&2
             unpinned=$((unpinned + 1))
         fi
-    done < <(grep -oE 'uses:[[:space:]]*[^[:space:]]+' "$workflow" | sed -E 's/uses:[[:space:]]*//')
+    # Ancre sur la position de cle YAML - debut de ligne, tiret de liste
+    # optionnel. Sans elle, le motif attrapait aussi le mot `uses:` ecrit dans un
+    # commentaire, et signalait comme action non epinglee un fragment de phrase.
+    done < <(grep -oE '^[[:space:]]*-?[[:space:]]*uses:[[:space:]]*[^[:space:]]+' "$workflow" \
+        | sed -E 's/^[[:space:]]*-?[[:space:]]*uses:[[:space:]]*//')
+
+    # Une image de conteneur de job est du code tiers exactement comme une
+    # action : le checkout s'execute a l'interieur et elle voit le jeton du job.
+    # Referencee par tag elle est mutable, et le controle ci-dessus ne la voyait
+    # pas parce qu'il ne lit que `uses:`. La garde comptait 25/25 en laissant
+    # passer le seul point non epingle du depot.
+    while IFS= read -r image; do
+        checked=$((checked + 1))
+        case "$image" in
+            *@sha256:*) ;;
+            *)
+                echo "${workflow}: image non epinglee par digest: ${image}" >&2
+                unpinned=$((unpinned + 1))
+                ;;
+        esac
+    done < <(grep -oE '^[[:space:]]*image:[[:space:]]*[^[:space:]]+' "$workflow" \
+        | sed -E 's/^[[:space:]]*image:[[:space:]]*//')
 done
 
 # Ne rien avoir a verifier n'est pas un succes : un dossier de workflows vide ou

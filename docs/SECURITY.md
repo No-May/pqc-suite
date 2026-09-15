@@ -8,11 +8,11 @@ l'utilisateur et ne sont ecrits que dans le repertoire qu'il designe.
 
 Quatre proprietes sont verifiees a chaque niveau de la chaine :
 
-| Propriete | Compilation | Dependances | Execution |
+| Propriete | Compilation | Analyse et dependances | Execution |
 |---|---|---|---|
 | Zero reseau | `network` seule refuse de compiler | `deny.toml`, section `[bans]` | `scripts/verify-offline.sh` (strace) |
-| Zero secret | - | - | gitleaks : hook `pre-commit` et `secret-scan.yml` |
-| Zero ecriture disque non demandee | regle `pqc-no-file-logging` | - | logs en memoire, sortie stderr |
+| Zero secret | - | gitleaks : hook `pre-commit` et `secret-scan.yml` | - |
+| Zero ecriture disque non demandee | - | regle semgrep `pqc-no-file-logging`, job `static-analysis` de `security-audit.yml` | aucun fichier cree, sortie stderr |
 | Chaine de construction maitrisee | - | actions epinglees par SHA, `scripts/check-action-pins.sh` | - |
 
 ### Ce que la colonne « Compilation » garantit exactement
@@ -88,15 +88,26 @@ d'environnement et n'a aucun fichier de configuration.
 
 ### Controles
 
-Le compte GitHub est un compte Free : ni secret scanning, ni push protection, ni
-CodeQL. Les equivalents sont locaux.
+Tant que le depot est prive sur un compte Free, ni secret scanning, ni push
+protection, ni CodeQL ne sont disponibles. Les equivalents sont locaux.
 
-| Fonction GitHub payante | Remplacement | Ou |
+| Fonction GitHub | Remplacement | Ou |
 |---|---|---|
-| Push protection | hook `pre-commit` (gitleaks `protect --staged`) | `.git-hooks/pre-commit` |
+| Push protection | hook `pre-commit` (`gitleaks git --staged`) | `.git-hooks/pre-commit` |
 | Secret scanning | `gitleaks detect` (+ `trufflehog`, voir ci-dessous) | `.github/workflows/secret-scan.yml` |
 | CodeQL | `semgrep` + `cargo audit` + `cargo deny` | `.github/workflows/security-audit.yml` |
 | - | `cargo clippy` | `.github/workflows/ci.yml` |
+
+Ces trois fonctions sont gratuites sur un depot **public**. Elles s'ajoutent
+alors aux controles locaux au lieu de les remplacer : push protection agit
+pendant le push, le hook agit avant, et les deux ne voient pas la meme chose.
+`docs/GOVERNANCE.md` porte la liste des reglages a activer le jour de la
+publication.
+
+Le hook prefere `gitleaks git --staged` et retombe sur `gitleaks protect
+--staged` quand la sous-commande n'existe pas : `protect` est deprecie et
+annonce pour retrait en v9, et un hook qui echoue parce que sa sous-commande a
+disparu ne protege plus rien.
 
 Installation des hooks apres clone :
 
@@ -128,9 +139,17 @@ l'objet Git reste accessible.
 
 ## Journalisation
 
-Niveau par defaut `error`, sortie `stderr`, aucun fichier de log. Le binaire
-n'ecrit que sur la sortie standard et ne cree aucun fichier : rediriger le
-rapport est la decision de l'appelant, pas une option de l'outil.
+Il n'y a pas de systeme de journalisation : aucune crate de log, aucun niveau,
+aucune variable d'environnement qui en changerait le volume. Le binaire ecrit le
+rapport sur la sortie standard et le message d'erreur sur `stderr`, et rien
+d'autre. Aucun fichier n'est cree : rediriger le rapport est la decision de
+l'appelant, pas une option de l'outil.
+
+La regle semgrep `pqc-no-file-logging` garde cette propriete au niveau
+`ERROR` - en `WARNING` elle etait affichee puis ignoree, donc elle ne gardait
+rien. Elle couvre `std::fs::File::create`, `std::fs::write` et les
+`OpenOptions` en `create` ou `append`, hors repertoires de test ou une
+arborescence temporaire s'ecrit legitimement.
 
 L'option `--anonymize` supprime les extraits de code et remplace chaque chemin
 par un index prefixe du detecteur (`file-PY-0003`). Ce n'est pas une empreinte :
