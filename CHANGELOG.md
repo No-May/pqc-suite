@@ -44,6 +44,10 @@ reste stable ; avant 1.0, une version mineure peut la changer.
 - Les deux profils couvrent chaque nouvelle ligne avec une reference datee ;
   un mecanisme qu'une source ne nomme pas rend `not-applicable`, jamais
   `compliant`.
+- Profil `bsi-tr-02102-1` : BSI TR-02102-1 (edition 2026-01), 35 lignes citees par
+  section et tableau. Seuils dates non devines (cle classique seule jusqu'a
+  2031, signatures jusqu'a 2035, DSA jusqu'a 2029 : `undetermined`) ; modules
+  RSA/DH sous 3000 bits et courbes sous 250 bits rendus `non-compliant`. ADR-027.
 
 ### Corrige
 

@@ -137,6 +137,26 @@ fn sarif_carries_the_verdict_of_the_selected_profile() {
 }
 
 #[test]
+fn the_bsi_profile_is_selectable_and_judges_on_its_own_tables() {
+    let anssi = scan_sarif(&["--profile", "anssi-2026"]);
+    let bsi = scan_sarif(&["--profile", "bsi-tr-02102-1"]);
+
+    let levels = |document: &Value| -> Vec<String> {
+        document["runs"][0]["results"]
+            .as_array()
+            .expect("an array")
+            .iter()
+            .filter_map(|result| result["level"].as_str().map(str::to_owned))
+            .collect()
+    };
+
+    // Same files, same findings, a third frame: the count is unchanged and the
+    // levels come from the BSI table, not from the default profile.
+    assert_eq!(levels(&anssi).len(), levels(&bsi).len());
+    assert_ne!(levels(&anssi), levels(&bsi));
+}
+
+#[test]
 fn anonymize_reaches_the_sarif_output_too() {
     // A report shared with a third party must not carry paths or excerpts,
     // whatever the format it was rendered in.

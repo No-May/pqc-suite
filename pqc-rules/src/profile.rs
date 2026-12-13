@@ -435,32 +435,242 @@ static NIST_FIPS_203: &[Row] = &[
     },
 ];
 
-/// Smallest modulus that reaches 112 bits of classical security, for RSA and
-/// finite-field Diffie-Hellman: NIST SP 800-57 Part 1 Rev. 5 (2020-05),
-/// table 2.
-const NIST_MIN_MODULUS_BITS: u32 = 2048;
+/// BSI technical guideline TR-02102-1, edition 2026-01.
+///
+/// The whole document is a set of recommendations (« Empfehlungen »): it has
+/// no rule/recommendation split like PG-083. `non-compliant` therefore means
+/// « outside what the TR recommends » - an algorithm absent from its tables, a
+/// size under its stated minimum, or one it says never to use - and
+/// `recommendation-not-met` is reserved for a recommended mechanism used
+/// without the hybridisation the TR asks for. ADR-027 records the arbitration.
+static BSI_TR_02102: &[Row] = &[
+    Row {
+        id: "RSA-KEY-TRANSPORT",
+        verdict: Verdict::Undetermined,
+        reference: "BSI TR-02102-1 (2026-01), sections 2.1, 2.3.2 and table 2.2: alone only until the end of 2031, modulus of at least 3000 bits, afterwards only combined with a quantum-safe KEM; the verdict turns on the modulus size and the intended lifetime",
+    },
+    Row {
+        id: "RSA-SIGNATURE",
+        verdict: Verdict::Undetermined,
+        reference: "BSI TR-02102-1 (2026-01), sections 2.1, 5.3.1 and table 5.3: modulus of at least 3000 bits, classical signatures expected to be recommended until the end of 2035; the verdict turns on the modulus size and the intended lifetime",
+    },
+    Row {
+        id: "ECDSA",
+        verdict: Verdict::Undetermined,
+        reference: "BSI TR-02102-1 (2026-01), sections 5.3.3 and B.3 (table B.3 lists only the brainpool curves): order of at least 2^250, expected to be recommended until the end of 2035; the verdict turns on the curve and the intended lifetime",
+    },
+    Row {
+        id: "ECDH",
+        verdict: Verdict::Undetermined,
+        reference: "BSI TR-02102-1 (2026-01), sections 2.1, 2.3.6, table 2.2 and B.3: order of at least 2^250, alone only until the end of 2031; the verdict turns on the curve and the intended lifetime",
+    },
+    Row {
+        id: "ED25519",
+        verdict: Verdict::NonCompliant,
+        reference: "BSI TR-02102-1 (2026-01), tables 5.3 and 5.5: EdDSA is not among the recommended signature schemes",
+    },
+    Row {
+        id: "ED448",
+        verdict: Verdict::NonCompliant,
+        reference: "BSI TR-02102-1 (2026-01), tables 5.3 and 5.5: EdDSA is not among the recommended signature schemes",
+    },
+    Row {
+        id: "DH",
+        verdict: Verdict::Undetermined,
+        reference: "BSI TR-02102-1 (2026-01), sections 2.1, 2.3.5 and table 2.2: group of at least 3000 bits, alone only until the end of 2031; the verdict turns on the group size and the intended lifetime",
+    },
+    Row {
+        id: "DSA",
+        verdict: Verdict::Undetermined,
+        reference: "BSI TR-02102-1 (2026-01), section 5.3.2 and table 5.3, note 1: DSA is recommended only until 2029; the verdict turns on the date of use",
+    },
+    Row {
+        id: "SHA-1",
+        verdict: Verdict::NonCompliant,
+        reference: "BSI TR-02102-1 (2026-01), section 4, remark 4.2 (i): « SHA1 sollte daher niemals als sichere kryptographische Hashfunktion verwendet werden »",
+    },
+    Row {
+        id: "MD5",
+        verdict: Verdict::NonCompliant,
+        reference: "BSI TR-02102-1 (2026-01), section 4, table 4.1: MD5 is not a recommended hash function",
+    },
+    Row {
+        id: "SHA-256",
+        verdict: Verdict::Compliant,
+        reference: "BSI TR-02102-1 (2026-01), section 4, table 4.1 (384 bits or more are advised only where collision resistance is needed for high or long-term protection)",
+    },
+    Row {
+        id: "SHA-384",
+        verdict: Verdict::Compliant,
+        reference: "BSI TR-02102-1 (2026-01), section 4, table 4.1",
+    },
+    Row {
+        id: "SHA-512",
+        verdict: Verdict::Compliant,
+        reference: "BSI TR-02102-1 (2026-01), section 4, table 4.1",
+    },
+    Row {
+        id: "SHA3-256",
+        verdict: Verdict::Compliant,
+        reference: "BSI TR-02102-1 (2026-01), section 4, table 4.1",
+    },
+    Row {
+        id: "AES-128-GCM",
+        verdict: Verdict::Compliant,
+        reference: "BSI TR-02102-1 (2026-01), section 3.1, table 3.1 (256-bit keys are advised for high or long-term protection)",
+    },
+    Row {
+        id: "AES-256-GCM",
+        verdict: Verdict::Compliant,
+        reference: "BSI TR-02102-1 (2026-01), section 3.1, table 3.1",
+    },
+    Row {
+        id: "DES",
+        verdict: Verdict::NonCompliant,
+        reference: "BSI TR-02102-1 (2026-01), section 3.1, table 3.1: AES is the only recommended block cipher",
+    },
+    Row {
+        id: "3DES",
+        verdict: Verdict::NonCompliant,
+        reference: "BSI TR-02102-1 (2026-01), section 3.1, table 3.1: AES is the only recommended block cipher; new systems use 128-bit blocks",
+    },
+    Row {
+        id: "RC4",
+        verdict: Verdict::NonCompliant,
+        reference: "BSI TR-02102-1 (2026-01), section 3.2: no dedicated stream cipher is recommended",
+    },
+    Row {
+        id: "ML-KEM-512",
+        verdict: Verdict::NonCompliant,
+        reference: "BSI TR-02102-1 (2026-01), section 2.4.3, table 2.7: only ML-KEM-768 and ML-KEM-1024 are recommended",
+    },
+    Row {
+        id: "ML-KEM-768",
+        verdict: Verdict::RecommendationNotMet,
+        reference: "BSI TR-02102-1 (2026-01), sections 2.2, 2.4 and 2.4.3, table 2.7: recommended, but only hybridised with a classical mechanism",
+    },
+    Row {
+        id: "ML-KEM-1024",
+        verdict: Verdict::RecommendationNotMet,
+        reference: "BSI TR-02102-1 (2026-01), sections 2.2, 2.4 and 2.4.3, table 2.7: recommended, but only hybridised with a classical mechanism",
+    },
+    Row {
+        id: "ML-DSA-44",
+        verdict: Verdict::NonCompliant,
+        reference: "BSI TR-02102-1 (2026-01), section 5.3.4.2, table 5.7: only ML-DSA-65 and ML-DSA-87 are recommended",
+    },
+    Row {
+        id: "ML-DSA-65",
+        verdict: Verdict::RecommendationNotMet,
+        reference: "BSI TR-02102-1 (2026-01), sections 5.3.4 and 5.3.4.2, table 5.7: recommended, but only combined with a classical signature",
+    },
+    Row {
+        id: "ML-DSA-87",
+        verdict: Verdict::RecommendationNotMet,
+        reference: "BSI TR-02102-1 (2026-01), sections 5.3.4 and 5.3.4.2, table 5.7: recommended, but only combined with a classical signature",
+    },
+    Row {
+        id: "SLH-DSA",
+        verdict: Verdict::Undetermined,
+        reference: "BSI TR-02102-1 (2026-01), section 5.3.4.1, table 5.6: only the 192 and 256 parameter sets are recommended (alone or hybrid); the registry row does not tell the parameter set",
+    },
+    Row {
+        id: "FN-DSA",
+        verdict: Verdict::NotApplicable,
+        reference: "BSI TR-02102-1 (2026-01) does not name FN-DSA",
+    },
+    Row {
+        id: "HQC",
+        verdict: Verdict::NotApplicable,
+        reference: "BSI TR-02102-1 (2026-01), section 2.4.4: the BSI intends to recommend HQC after publication of the standard; not recommended yet",
+    },
+    Row {
+        id: "FRODOKEM",
+        verdict: Verdict::Undetermined,
+        reference: "BSI TR-02102-1 (2026-01), section 2.4.1, table 2.5: only FrodoKEM-976 and FrodoKEM-1344 are recommended, hybridised; the registry row does not tell the parameter set",
+    },
+    Row {
+        id: "CLASSIC-MCELIECE",
+        verdict: Verdict::Undetermined,
+        reference: "BSI TR-02102-1 (2026-01), section 2.4.2, table 2.6: only the 460896, 6688128 and 8192128 parameter sets are recommended, hybridised; the registry row does not tell the parameter set",
+    },
+    Row {
+        id: "LMS",
+        verdict: Verdict::Compliant,
+        reference: "BSI TR-02102-1 (2026-01), section 5.3.4.3, table 5.8: all parameter sets, where state can be managed safely",
+    },
+    Row {
+        id: "XMSS",
+        verdict: Verdict::Compliant,
+        reference: "BSI TR-02102-1 (2026-01), section 5.3.4.3, table 5.8: all parameter sets, where state can be managed safely",
+    },
+    Row {
+        id: "X25519MLKEM768",
+        verdict: Verdict::Undetermined,
+        reference: "BSI TR-02102-1 (2026-01), sections 2.2 and 2.4: hybridisation is recommended but only with the combiners of table 2.1 (CatKDF, KeyCombine) and the curves of table B.3; the TLS group does not state them",
+    },
+    Row {
+        id: "SECP256R1MLKEM768",
+        verdict: Verdict::Undetermined,
+        reference: "BSI TR-02102-1 (2026-01), sections 2.2 and 2.4: hybridisation is recommended but only with the combiners of table 2.1 (CatKDF, KeyCombine) and the curves of table B.3; the TLS group does not state them",
+    },
+    Row {
+        id: "SECP384R1MLKEM1024",
+        verdict: Verdict::Undetermined,
+        reference: "BSI TR-02102-1 (2026-01), sections 2.2 and 2.4: hybridisation is recommended but only with the combiners of table 2.1 (CatKDF, KeyCombine) and the curves of table B.3; the TLS group does not state them",
+    },
+];
+
+/// A size below which a profile stops recommending a primitive.
+enum Floor {
+    /// Modulus or group size, in bits (RSA, finite-field DH).
+    Modulus(u32),
+    /// Size of a named curve, in bits.
+    Curve(u32),
+}
+
+/// Floor a profile sets for a row, when the finding can carry the input.
+///
+/// - NIST: NIST IR 8547 (2026-10) tables 2 and 4 approve only parameters with
+///   at least 112 bits of classical security, i.e. a 2048-bit modulus
+///   (SP 800-57 Part 1 Rev. 5, table 2).
+/// - BSI: TR-02102-1 (2026-01) table 2.2, 3000 bits for RSA and DH; sections
+///   5.3.3 and 2.3.6, an order of at least 2^250 for elliptic curves.
+fn floor_of(profile: &ComplianceProfile, id: &str) -> Option<Floor> {
+    match (profile, id) {
+        (ComplianceProfile::NistFips203, "RSA-KEY-TRANSPORT" | "RSA-SIGNATURE" | "DH") => {
+            Some(Floor::Modulus(2048))
+        }
+        (ComplianceProfile::Bsi2026, "RSA-KEY-TRANSPORT" | "RSA-SIGNATURE" | "DH") => {
+            Some(Floor::Modulus(3000))
+        }
+        (ComplianceProfile::Bsi2026, "ECDSA" | "ECDH") => Some(Floor::Curve(250)),
+        _ => None,
+    }
+}
 
 /// Settle an `undetermined` row when the finding carries the missing input.
 ///
-/// Only one case is modelled, and only for the NIST frame: NIST IR 8547
-/// (2026-10) tables 2 and 4 list the quantum-vulnerable schemes with
-/// « >= 112 bits of classical security strength » as the only parameters
-/// still approved. A modulus stated below 2048 bits is therefore outside the
-/// standard today, whatever the lifetime. At or above it, the verdict still
-/// turns on the intended lifetime (deprecated after 2030, disallowed after
-/// 2035), which the scan does not receive, so it stays `undetermined`.
+/// A size stated under the floor is outside the profile whatever the lifetime.
+/// At or above it the verdict still turns on the intended lifetime (dated
+/// thresholds), which the scan does not receive, so it stays `undetermined`.
 fn refine_with_strength(profile: &ComplianceProfile, row: &Row, finding: &Finding) -> Verdict {
-    let modulus_based = matches!(row.id, "RSA-KEY-TRANSPORT" | "RSA-SIGNATURE" | "DH");
-    if !matches!(profile, ComplianceProfile::NistFips203)
-        || row.verdict != Verdict::Undetermined
-        || !modulus_based
-        || finding.strength.named_curve().is_some()
-    {
+    if row.verdict != Verdict::Undetermined {
         return row.verdict;
     }
-    match finding.strength.bits() {
-        Some(bits) if bits.get() < NIST_MIN_MODULUS_BITS => Verdict::NonCompliant,
-        _ => row.verdict,
+    let below = match (floor_of(profile, row.id), finding.strength.bits()) {
+        (Some(Floor::Modulus(floor)), Some(bits)) => {
+            finding.strength.named_curve().is_none() && bits.get() < floor
+        }
+        (Some(Floor::Curve(floor)), Some(bits)) => {
+            finding.strength.named_curve().is_some() && bits.get() < floor
+        }
+        _ => false,
+    };
+    if below {
+        Verdict::NonCompliant
+    } else {
+        row.verdict
     }
 }
 
@@ -486,6 +696,7 @@ impl StaticProfile {
         let rows = match profile {
             ComplianceProfile::Anssi2026 => ANSSI_2026,
             ComplianceProfile::NistFips203 => NIST_FIPS_203,
+            ComplianceProfile::Bsi2026 => BSI_TR_02102,
             _ => return None,
         };
         Some(Self {
@@ -537,7 +748,7 @@ impl ComplianceRuleSet for StaticProfile {
 #[cfg(test)]
 #[allow(clippy::expect_used)]
 mod tests {
-    use super::{StaticProfile, ANSSI_2026, NIST_FIPS_203};
+    use super::{StaticProfile, ANSSI_2026, BSI_TR_02102, NIST_FIPS_203};
     use crate::registry::normalise;
     use crate::StaticRegistry;
     use pqc_core::algorithm::{AlgorithmId, AlgorithmRegistry};
@@ -575,7 +786,7 @@ mod tests {
     #[test]
     fn every_row_names_a_primitive_the_registry_knows() {
         let registry = StaticRegistry::new();
-        for rows in [ANSSI_2026, NIST_FIPS_203] {
+        for rows in [ANSSI_2026, NIST_FIPS_203, BSI_TR_02102] {
             for row in rows {
                 assert!(
                     registry.get(&AlgorithmId::new(row.id)).is_some(),
@@ -597,7 +808,11 @@ mod tests {
             .algorithms()
             .map(|algorithm| algorithm.id.as_str())
             .collect();
-        for (name, rows) in [("anssi-2026", ANSSI_2026), ("nist-fips-203", NIST_FIPS_203)] {
+        for (name, rows) in [
+            ("anssi-2026", ANSSI_2026),
+            ("nist-fips-203", NIST_FIPS_203),
+            ("bsi-tr-02102-1", BSI_TR_02102),
+        ] {
             let covered: BTreeSet<&str> = rows.iter().map(|row| row.id).collect();
             let missing: Vec<&&str> = known.difference(&covered).collect();
             assert!(missing.is_empty(), "{name} says nothing about {missing:?}");
@@ -608,7 +823,7 @@ mod tests {
     fn every_identifier_is_already_normalised() {
         // evaluate() normalises what it is given; a row that is not already
         // normalised would silently never match.
-        for rows in [ANSSI_2026, NIST_FIPS_203] {
+        for rows in [ANSSI_2026, NIST_FIPS_203, BSI_TR_02102] {
             for row in rows {
                 assert_eq!(normalise(row.id), row.id);
             }
@@ -617,7 +832,7 @@ mod tests {
 
     #[test]
     fn a_profile_never_holds_two_rows_for_one_primitive() {
-        for rows in [ANSSI_2026, NIST_FIPS_203] {
+        for rows in [ANSSI_2026, NIST_FIPS_203, BSI_TR_02102] {
             let ids: BTreeSet<&str> = rows.iter().map(|row| row.id).collect();
             assert_eq!(ids.len(), rows.len(), "a primitive is covered twice");
         }
@@ -625,7 +840,7 @@ mod tests {
 
     #[test]
     fn every_row_cites_a_dated_edition() {
-        for rows in [ANSSI_2026, NIST_FIPS_203] {
+        for rows in [ANSSI_2026, NIST_FIPS_203, BSI_TR_02102] {
             for row in rows {
                 assert!(
                     row.reference.contains("19") || row.reference.contains("20"),
@@ -812,7 +1027,11 @@ mod tests {
     fn an_unpublished_standard_is_not_cleared() {
         // FIPS 206 and the HQC standard do not exist yet: no frame may call
         // them compliant.
-        for profile in [ComplianceProfile::Anssi2026, ComplianceProfile::NistFips203] {
+        for profile in [
+            ComplianceProfile::Anssi2026,
+            ComplianceProfile::NistFips203,
+            ComplianceProfile::Bsi2026,
+        ] {
             for id in ["FN-DSA", "HQC"] {
                 assert_ne!(verdict(&profile, id), Verdict::Compliant, "{id}");
             }
@@ -838,6 +1057,74 @@ mod tests {
         assert_eq!(
             verdict(&ComplianceProfile::NistFips203, "RSA-SIGNATURE"),
             Verdict::Undetermined
+        );
+    }
+
+    #[test]
+    fn bsi_sets_its_own_floors() {
+        use pqc_core::finding::KeyStrength;
+        use std::num::NonZeroU32;
+        let profile =
+            StaticProfile::for_profile(&ComplianceProfile::Bsi2026).expect("built-in profile");
+        let evaluate = |id: &str, strength: KeyStrength| {
+            let mut sample = finding(id);
+            sample.strength = strength;
+            profile.evaluate(&sample).expect("no conflict")
+        };
+        let bits = |value: u32| KeyStrength::Bits(NonZeroU32::new(value).expect("non-zero"));
+        // 2048 bits passes NIST's floor and fails the BSI one (3000 bits).
+        assert_eq!(evaluate("RSA-SIGNATURE", bits(2048)), Verdict::NonCompliant);
+        assert_eq!(evaluate("RSA-SIGNATURE", bits(3072)), Verdict::Undetermined);
+        assert_eq!(
+            evaluate("RSA-SIGNATURE", KeyStrength::Unknown),
+            Verdict::Undetermined
+        );
+        let curve = |name: &str, size: u32| KeyStrength::NamedCurve {
+            name: name.to_owned(),
+            bits: NonZeroU32::new(size).expect("non-zero"),
+        };
+        assert_eq!(
+            evaluate("ECDSA", curve("P-224", 224)),
+            Verdict::NonCompliant
+        );
+        assert_eq!(
+            evaluate("ECDSA", curve("P-256", 256)),
+            Verdict::Undetermined
+        );
+        assert_eq!(
+            verdict(&ComplianceProfile::NistFips203, "RSA-SIGNATURE"),
+            Verdict::Undetermined
+        );
+    }
+
+    #[test]
+    fn bsi_asks_for_hybridisation_and_names_what_it_recommends() {
+        // Section 2.2 and 2.4: a quantum-safe KEM is recommended hybridised.
+        assert_eq!(
+            verdict(&ComplianceProfile::Bsi2026, "ML-KEM-768"),
+            Verdict::RecommendationNotMet
+        );
+        // Table 2.7 lists ML-KEM-768 and -1024 only.
+        assert_eq!(
+            verdict(&ComplianceProfile::Bsi2026, "ML-KEM-512"),
+            Verdict::NonCompliant
+        );
+        // Remark 4.2 (i), and EdDSA is in no table.
+        for id in ["SHA-1", "MD5", "3DES", "ED25519"] {
+            assert_eq!(
+                verdict(&ComplianceProfile::Bsi2026, id),
+                Verdict::NonCompliant,
+                "{id}"
+            );
+        }
+        assert_eq!(
+            verdict(&ComplianceProfile::Bsi2026, "SHA-256"),
+            Verdict::Compliant
+        );
+        // Unpublished or unnamed: never cleared.
+        assert_eq!(
+            verdict(&ComplianceProfile::Bsi2026, "HQC"),
+            Verdict::NotApplicable
         );
     }
 }

@@ -1723,3 +1723,54 @@ telecharge rien. Il n'est pas dans la CI, qui n'a pas de dependance de
 validation JSON Schema ; il a ete rejoue a la main sur les fixtures et sur le
 repertoire des certificats, sans erreur.
 
+## ADR-027 - Un profil BSI : tout est recommandation, et les dates ne se devinent pas
+
+**Contexte.** Le profil par defaut suit l'ANSSI, le second le NIST. Les equipes
+allemandes et beaucoup d'equipes europeennes sont tenues par la directive
+technique BSI TR-02102-1 (edition 2026-01). Les numeros ADR-025 et ADR-026 sont
+reserves a la branche `feature/java-cbom`, d'ou le saut de numerotation.
+
+**Decision.** Un troisieme profil statique, `bsi-tr-02102-1`, dans la table
+`BSI_TR_02102` de `pqc-rules/src/profile.rs` (ADR-016 : un profil est une table, pas
+du code). Il couvre les 35 lignes du registre ; chaque ligne cite la section ou
+le tableau de la directive. Les numeros ont ete releves dans le PDF de
+l'edition 2026-01 (sections 2.1 a 2.4.4, 3.1, 3.2, 4, 5.3 a 5.3.4.3, tableaux
+2.1 a 2.7, 3.1, 4.1, 5.3 a 5.8, B.3) et non reconstruits de memoire.
+
+**La directive ne contient que des recommandations.** Contrairement a la
+PG-083 (« Regle... » / « Reco... »), le texte du BSI n'emploie que « wird
+empfohlen ». Le profil lit donc les verdicts ainsi :
+
+- `non-compliant` : hors de ce que la directive recommande - absent de ses
+  tableaux (MD5, DES, 3DES, RC4, EdDSA, ML-KEM-512, ML-DSA-44), « jamais »
+  (SHA-1, remarque 4.2 (i)), ou taille sous le minimum enonce ;
+- `recommendation-not-met` : un mecanisme recommande mais employe seul, la ou la
+  directive demande l'hybridation (ML-KEM-768/1024, ML-DSA-65/87 : sections 2.1,
+  2.2, 5.3.4) ;
+- `compliant` : AES, SHA-2, SHA3-256, LMS/XMSS (ces deux derniers la ou l'etat peut etre
+  gere surement, section 5.3.4.3) ;
+- `not-applicable` : la directive se tait (FN-DSA) ou annonce une recommandation
+  future (HQC, section 2.4.4).
+
+Ce choix est un arbitrage, pas une lecture litterale : un utilisateur qui
+voudrait que « non recommande » ne fasse pas echouer le scan peut utiliser un
+profil `custom:`. Il est signale dans la description de la PR.
+
+**Les seuils dates ne sont pas devines.** La directive ne recommande l'echange de
+cles classique seul que jusqu'a fin 2031 (sections 2.1, 2.3, tableau 2.2), les
+signatures classiques jusqu'a fin 2035 (section 2.1) et DSA jusqu'en 2029
+(tableau 5.3, note 1). Le scan ne recoit pas la duree de vie du systeme
+(ADR-018) : RSA, DH, ECDSA, ECDH, DSA restent `undetermined` - la valeur honnete
+tant qu'il manque l'echeance. Ce qui est lisible dans le fichier est utilise :
+un module RSA/DH declare sous 3000 bits, ou une courbe nommee sous 250 bits,
+rend `non-compliant` (tableau 2.2, section 5.3.3), quelle que soit l'echeance.
+
+**Ce que le profil ne sait pas dire.** Les lignes SLH-DSA, FrodoKEM et
+Classic McEliece regroupent plusieurs jeux de parametres dont la directive ne
+recommande qu'une partie (192/256 ; 976/1344 ; 460896, 6688128, 8192128) : sans
+le jeu de parametres, `undetermined`. Les groupes TLS hybrides sont
+`undetermined` aussi : la directive n'accepte que les combinateurs du tableau
+2.1 (CatKDF, KeyCombine) et les courbes brainpool du tableau B.3, et le nom
+d'un groupe TLS n'enonce ni l'un ni l'autre. Les courbes NIST et Curve25519
+n'etant pas au tableau B.3, ECDSA/ECDH ne peuvent etre `compliant` sans connaitre
+la courbe ; le profil ne le declare jamais.
