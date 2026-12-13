@@ -51,6 +51,15 @@ fn scan_json(extra: &[&str]) -> Value {
     serde_json::from_str(&stdout(&output)).expect("output should be valid JSON")
 }
 
+fn scan_cbom(extra: &[&str]) -> Value {
+    let root = fixtures();
+    let root = root.to_str().expect("fixture path should be UTF-8");
+    let mut arguments = vec!["--format", "cbom", root];
+    arguments.extend_from_slice(extra);
+    let output = run(&arguments);
+    serde_json::from_str(&stdout(&output)).expect("output should be valid JSON")
+}
+
 fn scan_sarif(extra: &[&str]) -> Value {
     let root = fixtures();
     let root = root.to_str().expect("fixture path should be UTF-8");
@@ -386,4 +395,126 @@ fn the_report_never_recommends_a_bare_post_quantum_mechanism() {
             );
         }
     }
+}
+
+#[test]
+fn the_cbom_output_is_shaped_as_cyclonedx_1_6_expects() {
+    // The document was validated against the official `bom-1.6.schema.json`
+    // during development. This test cannot repeat that: a JSON Schema validator
+    // is a dependency this workspace does not carry, and vendoring the 262 KB
+    // schema to run it offline would cost more than it proves. What it does
+    // instead is pin the shape the schema constrains, so a change that would
+    // break validation fails here first.
+    let document = scan_cbom(&[]);
+
+    assert_eq!(document["bomFormat"], "CycloneDX");
+    assert_eq!(document["specVersion"], "1.6");
+    assert_eq!(document["version"], 1);
+
+    let components = document["components"]
+        .as_array()
+        .expect("components should be an array");
+    assert!(!components.is_empty(), "the fixtures contain cryptography");
+
+    // The 1.6 enumeration. An out-of-enumeration value is rejected by every
+    // validator exactly like an unknown key would be.
+    const PRIMITIVES: [&str; 15] = [
+        "drbg",
+        "mac",
+        "block-cipher",
+        "stream-cipher",
+        "signature",
+        "hash",
+        "pke",
+        "xof",
+        "kdf",
+        "key-agree",
+        "kem",
+        "ae",
+        "combiner",
+        "other",
+        "unknown",
+    ];
+
+    for component in components {
+        assert_eq!(component["type"], "cryptographic-asset");
+        assert!(component["name"].is_string(), "{component}");
+
+        let properties = &component["cryptoProperties"];
+        assert_eq!(properties["assetType"], "algorithm");
+
+        // `additionalProperties: false` applies to cryptoProperties: a key
+        // outside this set makes the whole document invalid.
+        for key in properties
+            .as_object()
+            .expect("cryptoProperties should be an object")
+            .keys()
+        {
+            assert!(
+                ["assetType", "algorithmProperties", "oid"].contains(&key.as_str()),
+                "unexpected key {key} under cryptoProperties"
+            );
+        }
+
+        if let Some(primitive) = properties["algorithmProperties"]["primitive"].as_str() {
+            assert!(
+                PRIMITIVES.contains(&primitive),
+                "{primitive} is not a CycloneDX 1.6 primitive"
+            );
+        }
+    }
+}
+
+#[test]
+fn the_cbom_counts_assets_not_occurrences() {
+    // A BOM is an inventory. The same primitive at forty call sites is one
+    // component, and the text report is what carries the forty locations.
+    let document = scan_cbom(&[]);
+    let components = document["components"]
+        .as_array()
+        .expect("components should be an array");
+
+    let mut names: Vec<&str> = components
+        .iter()
+        .filter_map(|component| component["name"].as_str())
+        .collect();
+    let total = names.len();
+    names.sort_unstable();
+    names.dedup();
+
+    assert_eq!(names.len(), total, "a primitive appears twice: {names:?}");
+}
+
+#[test]
+fn a_cbom_oid_is_a_bare_dotted_number_and_never_a_signature_suite() {
+    // The first version derived the OID from the first numeric alias of a row.
+    // That gave ECDSA the OID of ecdsa-with-SHA256 and RSA-SIGNATURE the OID of
+    // sha1WithRSAEncryption. The schema types the field as a plain string, so
+    // its validation could not have caught it; this test does.
+    let document = scan_cbom(&[]);
+    let components = document["components"].as_array().expect("an array");
+
+    let mut with_oid = 0;
+    for component in components {
+        let name = component["name"].as_str().expect("a name");
+        let oid = component["cryptoProperties"]["oid"].as_str();
+
+        if ["ECDSA", "ECDH", "RSA-SIGNATURE"].contains(&name) {
+            assert_eq!(oid, None, "{name} covers several OIDs and must carry none");
+        }
+        if let Some(oid) = oid {
+            with_oid += 1;
+            assert!(
+                oid.split('.').count() >= 3
+                    && oid
+                        .split('.')
+                        .all(|arc| !arc.is_empty() && arc.chars().all(|c| c.is_ascii_digit())),
+                "{name} carries {oid}, which is not a dotted OID"
+            );
+        }
+    }
+    assert!(
+        with_oid > 0,
+        "no component carried an OID: nothing was checked"
+    );
 }

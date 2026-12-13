@@ -87,7 +87,7 @@ en commentaire ce qui a ete observe.
 
 Deux tests sont obligatoires : le langage detecte ce qu'il doit detecter, et il
 ne detecte rien dans un fichier qui lui ressemble sans en etre
-(`no_crypto.<ext>`). Les cinq langages ont les deux ; le second est celui qui se
+(`no_crypto.<ext>`). Les six langages ont les deux ; le second est celui qui se
 perd, parce qu'un test d'absence reste vert quand le detecteur est casse au
 point de ne plus rien voir. C'est pour cela qu'un test positif l'accompagne
 toujours.

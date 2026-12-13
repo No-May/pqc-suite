@@ -28,6 +28,7 @@
 //! gitleaks did flag it.
 
 pub(crate) mod go;
+pub(crate) mod java;
 pub(crate) mod javascript;
 pub(crate) mod python;
 pub(crate) mod rust;
@@ -44,6 +45,14 @@ pub(crate) enum Resolution {
     /// and follows aliases: `"sha1"`, `"SHA-1"` and `"sha_1"` land on the same
     /// entry. A non-literal argument produces nothing.
     Argument { index: usize },
+    /// A string literal argument holds a compound transformation, and only its
+    /// first `/`-separated segment names the primitive.
+    ///
+    /// The JCA writes `"RSA/ECB/OAEPPadding"` and `"AES/GCM/NoPadding"`: one
+    /// token carrying the algorithm, the mode and the padding. Passing the whole
+    /// string to the registry would resolve nothing, and reading past the first
+    /// segment would attribute a mode to a primitive the row does not model.
+    Transformation { index: usize },
 }
 
 /// One row of a language's cryptographic API surface.
@@ -105,6 +114,7 @@ pub static ALL: &[&LanguageSpec] = &[
     &javascript::TYPESCRIPT,
     &go::GO,
     &rust::RUST,
+    &java::JAVA,
 ];
 
 #[cfg(test)]

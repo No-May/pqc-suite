@@ -27,6 +27,7 @@ walkdir = "2.5"
 x509-cert = "0.3"
 der = "0.8"
 lexopt = "0.3"
+tree-sitter-java = "0.23.5"
 
 [dev-dependencies]
 # Utilisee uniquement pour valider la sortie JSON ecrite a la main, jamais

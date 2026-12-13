@@ -17,6 +17,8 @@ pub enum ReportFormat {
     Csv,
     /// Standalone HTML, styled for printing to PDF.
     Html,
+    /// CycloneDX 1.6 Cryptography Bill of Materials.
+    Cbom,
     /// XML shaped for ANSSI audit submission.
     AnssiXml,
     /// Condensed prose summary for a non-technical reader.
@@ -28,11 +30,12 @@ impl ReportFormat {
     ///
     /// A hand-written list in the test would let a new variant slip through
     /// unchecked, which is the failure the test exists to prevent.
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Json,
         Self::Sarif,
         Self::Csv,
         Self::Html,
+        Self::Cbom,
         Self::AnssiXml,
         Self::ExecutiveSummary,
     ];
@@ -41,7 +44,7 @@ impl ReportFormat {
     #[must_use]
     pub const fn extension(self) -> &'static str {
         match self {
-            Self::Json => "json",
+            Self::Json | Self::Cbom => "json",
             Self::Sarif => "sarif",
             Self::Csv => "csv",
             Self::Html | Self::ExecutiveSummary => "html",

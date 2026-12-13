@@ -101,6 +101,8 @@ pub(crate) enum Format {
     Csv,
     /// Standalone HTML, styled for reading and for printing to PDF.
     Html,
+    /// CycloneDX 1.6 Cryptography Bill of Materials.
+    Cbom,
 }
 
 impl Format {
@@ -109,12 +111,13 @@ impl Format {
     /// Single source for the parser, the error message and the usage text. A
     /// hand-written list in any of the three drifts the day a format is added,
     /// and the tool then rejects an option it documents.
-    const ACCEPTED: [(&'static str, Self); 5] = [
+    const ACCEPTED: [(&'static str, Self); 6] = [
         ("text", Self::Text),
         ("json", Self::Json),
         ("sarif", Self::Sarif),
         ("csv", Self::Csv),
         ("html", Self::Html),
+        ("cbom", Self::Cbom),
     ];
 
     fn names() -> Vec<&'static str> {

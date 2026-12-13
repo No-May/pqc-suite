@@ -1484,3 +1484,150 @@ Un appel a turbofish - `Oaep::new::<Sha256>()` - produit un noeud
 `generic_function` sans chemin simple, et ne resout rien. La sous-detection est
 la defaillance choisie : un callee tronque rattacherait un primitif a un appel
 que le fichier ne fait pas. Un test le fige.
+
+## ADR-025 - Java, et la chaine de transformation
+
+**Contexte.** Les cinq premiers langages couvrent ce qui s'ecrit aujourd'hui.
+Java couvre ce qui tourne : banque, assurance, administration, systemes dont la
+cryptographie a ete ecrite avant que la question quantique ne se pose. C'est la
+population que l'echeance ANSSI 2030 vise en premier, et c'etait le trou le plus
+visible de l'inventaire.
+
+**Decision.** Un sixieme `LanguageSpec`, et une troisieme forme de resolution.
+
+Java se lit plus directement que Go ou Rust. La JCA n'expose pas une fonction
+par primitif : elle expose cinq fabriques - `MessageDigest`, `Signature`,
+`Cipher`, `KeyPairGenerator`, `KeyAgreement` - qui prennent le nom de
+l'algorithme en chaine. Douze entrees de table, avec et sans le prefixe
+`java.security.` ou `javax.crypto.`, couvrent la bibliotheque standard.
+
+### Pourquoi `Resolution::Transformation` existe
+
+`Cipher.getInstance` ne prend pas un nom d'algorithme mais une transformation :
+`"RSA/ECB/OAEPPadding"`, `"AES/GCM/NoPadding"`. Seul le segment avant le premier
+`/` nomme le primitif. `Resolution::Argument` aurait cherche la chaine entiere
+dans le registre et n'aurait rien trouve - une non-detection silencieuse sur la
+fabrique la plus utilisee du langage.
+
+La variante decoupe sur `/` et resout le premier segment. Elle ne lit pas les
+deux autres : le mode et le remplissage sont des proprietes de conformite
+reelles, mais le registre ne porte aucune ligne qui les distingue, et les
+inscrire dans le constat sans qu'un profil puisse les evaluer serait du texte
+decoratif.
+
+### Ce que la table refuse de dire
+
+`Cipher.getInstance("AES/...")` ne resout rien, et `javax.crypto.KeyGenerator`
+est absent pour la meme raison : `"AES"` n'enonce pas de longueur de cle. Elle
+est portee par la `SecretKey` passee a `init()`, parfois construite trois
+classes plus loin. Le registre n'a que `AES-128-GCM` et `AES-256-GCM` ; choisir
+entre les deux serait inventer.
+
+Les fabriques de generation de cles portent une reserve explicite :
+`KeyPairGenerator.getInstance("RSA")` produit une cle que l'appelant utilisera
+pour signer ou pour dechiffrer, et le registre a deux lignes distinctes pour ces
+deux usages. Le site d'appel ne dit pas laquelle.
+
+`javax.net.ssl` et `java.security.KeyStore` sont absents : ils nomment des
+protocoles et des conteneurs, pas des primitifs.
+
+**Consequence assumee.** Une fabrique appelee avec une variable -
+`Cipher.getInstance(config.getTransformation())` - ne produit rien. C'est la
+surface que Java cache a un lecteur statique, et elle est large dans du code
+pilote par configuration. Le rapport de couverture compte le fichier comme lu,
+ce qui distingue « rien trouve » de « pas ouvert » (ADR-023) mais ne distingue
+pas « rien trouve » de « rien de lisible ».
+
+## ADR-026 - CBOM CycloneDX, et les champs qu'on n'ecrit pas
+
+**Contexte.** Les cinq formats existants repondent tous a « qu'as-tu trouve, et
+ou ». Un ecosysteme pose une autre question : « quelle cryptographie ce systeme
+contient-il ». C'est un inventaire d'actifs, pas une liste d'occurrences, et
+c'est le format qu'un outil de gestion de vulnerabilites sait ingerer.
+
+**Decision.** `--format cbom`, CycloneDX 1.6, un composant
+`cryptographic-asset` par primitif distinct. Un primitif trouve a quarante sites
+est un composant, pas quarante.
+
+### Pourquoi 1.6 et pas 1.7
+
+1.7 existe et c'est l'edition alignee sur ECMA-424. Ses champs
+`algorithmFamily` et `ellipticCurve` renvoient a un fichier de schema separe,
+`cryptography-defs.schema.json`. Un validateur qui ne resout pas cette reference
+externe echoue, ou pire, passe sans rien verifier. 1.6 est autoportant : un
+document emis ici se valide de la meme facon partout. Le jour ou ce n'est plus
+l'arbitrage, la montee de version est une constante.
+
+Le document emis a ete valide contre le `bom-1.6.schema.json` officiel. La
+validation n'est pas rejouee dans la CI - elle demanderait une dependance de
+validation JSON Schema pour un seul format - donc des tests structurels figent
+ce qui comptait dans cette validation : chaque valeur `primitive` appartient a
+l'enumeration de 1.6, chaque ligne du registre a une correspondance, et les
+categories NIST restent dans l'intervalle du schema.
+
+### La regle d'omission
+
+`algorithmProperties` a douze champs optionnels. Ce redacteur en ecrit deux.
+
+- `classicalSecurityLevel` et `parameterSetIdentifier` demandent une longueur de
+  cle. Le scan en lit une dans un certificat et aucune dans du code source : le
+  champ serait present sur la moitie d'un inventaire, absent sur l'autre, sans
+  que rien ne dise laquelle.
+- `nistQuantumSecurityLevel` n'est ecrit que la ou un FIPS enonce la categorie -
+  ML-KEM-768 et ML-DSA-65, categorie 3. Ecrire `0` pour RSA se lirait comme une
+  mesure ; c'est une inference sur un schema que les categories NIST n'ont pas
+  ete construites pour classer.
+- `mode` et `padding` sont portes par la chaine de transformation en Java et par
+  rien ailleurs. Les emettre pour un seul langage ferait decrire le scanner
+  plutot que le systeme.
+- `executionEnvironment`, `implementationPlatform` et `certificationLevel` sont
+  des proprietes de deploiement. Un scanner de sources ne les observe pas.
+
+Le schema n'en exige aucun. `assetType` est le seul champ requis de
+`cryptoProperties`, et `additionalProperties: false` s'applique partout - donc
+une cle inconnue est un rejet dur alors qu'une cle absente ne l'est pas.
+
+### Deux consequences de ce `additionalProperties: false`
+
+Le verdict de conformite n'a pas de champ. CycloneDX 1.6 ne modelise aucun
+jugement de conformite, et c'est la raison d'etre de ce projet. Il part dans
+`description`, avec le nombre de sites, plutot que dans une cle personnalisee
+que tout validateur refuserait.
+
+`serialNumber` est omis plutot que rempli. Son motif exige un UUID, le projet
+n'a aucune source d'alea - un scanner qui ouvre `/dev/urandom` pour etiqueter un
+rapport fait quelque chose que l'utilisateur n'a pas demande - et une valeur
+fixe affirmerait que deux scans sans rapport sont le meme document.
+
+### Addendum : l'OID n'est pas le premier alias numerique
+
+La premiere version du writer deduisait `oid` du premier alias de la ligne ne
+contenant que des chiffres et des points, au motif que les OID sont deja dans la
+table et qu'une seule source evite la derive. Le raisonnement tenait pour les
+lignes a un seul OID ; il produisait un faux plausible pour les autres. Verifie
+sur les fixtures : ECDSA sortait `1.2.840.10045.4.3.2` (`ecdsa-with-SHA256`, une
+suite signature + condensat), RSA-SIGNATURE sortait `1.2.840.113549.1.1.5`
+(`sha1WithRSAEncryption`) et ECDH sortait `1.3.101.110`, qui est la cle X25519
+alors que la ligne couvre aussi P-256 et P-384. Un CBOM se recoupe par OID : une
+valeur fausse mais bien formee est pire qu'une valeur absente.
+
+Corrige de deux facons. Les OID sont une liste explicite dans `pqc-rules`, limitee
+aux dix primitifs qui en ont un seul ; ECDSA, ECDH et RSA-SIGNATURE n'en portent
+pas. Un test verifie que chaque OID declare est bien un alias de sa ligne (pas
+de seconde liste qui derive) et que ces trois familles n'en ont pas. Et la
+valeur est ecrite sans prefixe : la forme `oid:1.2...` n'est pas celle du schema
+ni de ses exemples.
+
+Le schema ne contraint pas ce champ (une simple chaine), donc la validation
+officielle ne l'aurait jamais attrape. C'est ce que montre cet addendum :
+valider un document contre son schema prouve sa forme, pas son contenu.
+
+### Validation contre le schema officiel
+
+`scripts/validate-cbom.sh <repertoire-des-schemas> <cbom.json>` valide un document
+contre `bom-1.6.schema.json` (avec `spdx.schema.json` et `jsf-0.82.schema.json`,
+qu'il reference). Les schemas sont fournis par l'appelant : le script ne
+telecharge rien. Il n'est pas dans la CI, qui n'a pas de dependance de
+validation JSON Schema ; il a ete rejoue a la main sur les fixtures et sur le
+repertoire des certificats, sans erreur.
+

@@ -9,11 +9,11 @@ surface d'API justifiee par l'usage reel.
 
 ## Etat actuel
 
-Dix dependances externes, toutes dans `pqc-scan`, plus une dependance de
+Onze dependances externes, toutes dans `pqc-scan`, plus une dependance de
 developpement (`serde_json`) qui n'est jamais liee dans le binaire livre.
 
-`tree-sitter` et ses cinq grammaires (Python, JavaScript, TypeScript, Go, Rust),
-`walkdir`, `lexopt`, `x509-cert`, `der`. Elles imposent au workspace un MSRV de
+`tree-sitter` et ses six grammaires (Python, JavaScript, TypeScript, Go, Rust,
+Java), `walkdir`, `lexopt`, `x509-cert`, `der`. Elles imposent au workspace un MSRV de
 1.85, annonce dans `README.md` et verifie par la CI.
 
 `pqc-core` n'a aucune dependance et ne doit pas en acquerir (ADR-004).
@@ -31,8 +31,8 @@ Raison       : analyse syntaxique incrementale, tolerante aux erreurs. Un
                scanner doit rendre un resultat sur du code qui ne compile pas,
                ce qu'un parseur strict ne permet pas. L'alternative etait des
                expressions regulieres, ecartee par ADR-010.
-Alternatives : `rustpython-parser`, limite a Python, alors que cinq langages
-               sont couverts et qu'une abstraction commune evite cinq
+Alternatives : `rustpython-parser`, limite a Python, alors que six langages
+               sont couverts et qu'une abstraction commune evite six
                modelisations distinctes. `syn` ne couvre que Rust.
 Licence      : MIT
 Reseau       : non
@@ -88,7 +88,7 @@ Reseau       : non
 
 La version 0.23 et non 0.26 : c'est la derniere publiee, et elle s'interface
 avec `tree-sitter` 0.26 via `tree-sitter-language`, qui est le point de
-compatibilite entre grammaires et bibliotheque. Les six crates partagent un
+compatibilite entre grammaires et bibliotheque. Les sept crates partagent un
 seul `tree-sitter-language` dans l'arbre de dependances, verifie au
 `cargo tree`.
 
@@ -116,6 +116,25 @@ Alternatives : `syn` parse du Rust valide et abandonne sur un fichier qui ne
                casse, ce qu'ADR-010 pose comme exigence.
 Licence      : MIT
 Reseau       : non
+
+### tree-sitter-java 0.23
+
+Utilisee par : `pqc-scan`
+Raison       : grammaire Java. C'est le langage ou la detection statique rend le
+               plus : la JCA passe par des fabriques `getInstance` qui prennent
+               le nom de l'algorithme en chaine, donc le primitif est ecrit au
+               site d'appel. Une entree de table par fabrique couvre tout le
+               langage, la ou Go et Rust demandent une entree par fonction.
+Alternatives : aucune, c'est la grammaire de reference du projet tree-sitter.
+               `javaparser` est une bibliotheque Java, hors chaine de
+               construction Rust.
+Licence      : MIT
+Reseau       : non
+
+En 0.23 et non 0.25 comme les autres : c'est la derniere version publiee de
+cette grammaire. Elle s'interface avec `tree-sitter` 0.26 par
+`tree-sitter-language`, le meme point de compatibilite que
+`tree-sitter-typescript` 0.23 utilise deja.
 
 ### walkdir 2.5
 

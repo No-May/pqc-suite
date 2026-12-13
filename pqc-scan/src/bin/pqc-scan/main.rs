@@ -13,6 +13,7 @@
 // is evaluated per target and only sees the names this file uses directly.
 #![allow(unused_crate_dependencies)]
 
+mod cbom;
 mod cli;
 mod csv;
 mod html;
@@ -20,6 +21,7 @@ mod json;
 mod report;
 mod sarif;
 
+use cbom::CbomReport;
 use cli::{Format, Options, Outcome};
 use csv::CsvReport;
 use html::HtmlReport;
@@ -141,6 +143,11 @@ fn run(options: &Options, excluded: Vec<PathBuf>) -> Result<ExitCode, CoreError>
         }
         Format::Csv => CsvReport.render(&input)?,
         Format::Html => HtmlReport.render(&input)?,
+        Format::Cbom => {
+            let mut document = CbomReport.render(&input)?;
+            document.push('\n');
+            document
+        }
     };
     emit(&rendered);
 

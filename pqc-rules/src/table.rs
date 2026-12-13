@@ -111,7 +111,9 @@ pub(crate) const ENTRIES: &[Entry] = &[
             "1.2.840.113549.1.1.5",
             "SHA256WITHRSA",
             "SHA256WITHRSAENCRYPTION",
+            "SHA384WITHRSA",
             "SHA384WITHRSAENCRYPTION",
+            "SHA512WITHRSA",
             "SHA512WITHRSAENCRYPTION",
             "1.2.840.113549.1.1.10",
             "1.2.840.113549.1.1.11",
@@ -130,6 +132,12 @@ pub(crate) const ENTRIES: &[Entry] = &[
             "ES512",
             "ECDSA-WITH-SHA256",
             "ECDSA-WITH-SHA384",
+            // JCA signature names (java.security.Signature), which fold the
+            // digest and the scheme into one token like the RSA ones above.
+            "SHA1WITHECDSA",
+            "SHA256WITHECDSA",
+            "SHA384WITHECDSA",
+            "SHA512WITHECDSA",
             "1.2.840.10045.4.3.2",
             "1.2.840.10045.4.3.3",
         ],

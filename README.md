@@ -20,9 +20,9 @@ pqc-scan/tests/fixtures/legacy_crypto.go:25:12: high: RSA-KEY-TRANSPORT (score 7
   migrate to ML-KEM-768 hybridised with ECDH
   caveat: key generation does not state the usage; confirm against the signing or decryption call
 ...
-68 findings: 48 high, 20 informational
-anssi-2026: 48 non-compliant, 0 undetermined, 0 recommendation-not-met, 0 not-applicable, 20 compliant
-coverage: 18 file(s) opened, 0 not analysed
+75 findings: 54 high, 21 informational
+anssi-2026: 54 non-compliant, 0 undetermined, 0 recommendation-not-met, 0 not-applicable, 21 compliant
+coverage: 20 file(s) opened, 0 not analysed
 ```
 
 Deux lignes portent l'essentiel.
@@ -43,16 +43,18 @@ n'est pas reproduit ici, il change a chaque commit ; il se lit en fin de scan.
 ## Ce que ca fait
 
 - **Detection statique par arbre syntaxique** (Tree-sitter) sur **Python,
-  JavaScript, TypeScript, Go et Rust**. Pas d'expression reguliere : un appel
-  est reconnu par sa position dans l'arbre, pas par sa forme dans le texte.
+  JavaScript, TypeScript, Go, Rust et Java**. Pas d'expression reguliere : un
+  appel est reconnu par sa position dans l'arbre, pas par sa forme dans le
+  texte.
 - **Inventaire de certificats X.509**, PEM et DER, avec extraction de la taille
   de cle : module RSA, courbe nommee, parametres implicites RFC 8410.
 - **Deux referentiels de conformite** - ANSSI-PG-083 et NIST FIPS 203 - qui ne
   disent pas la meme chose du meme code, et un verdict par constat sur une
   echelle de cinq valeurs.
-- **Cinq valeurs de `--format`** : texte, JSON, SARIF 2.1.0, CSV, et un rapport
-  HTML autonome imprimable. `ReportFormat` en declare six : `anssi-xml` et le
-  resume executif sont dans le modele, pas encore dans la ligne de commande.
+- **Six valeurs de `--format`** : texte, JSON, SARIF 2.1.0, CSV, un rapport
+  HTML autonome imprimable, et un CBOM CycloneDX 1.6 (ADR-026). `ReportFormat`
+  en declare sept : `anssi-xml` est dans le modele, pas encore dans la ligne de
+  commande.
 - **Un code de sortie qui est un contrat de CI** : `0` ne veut pas dire « rien
   ne s'est mal passe ».
 
@@ -62,7 +64,7 @@ n'est pas reproduit ici, il change a chaque commit ; il se lit en fin de scan.
 |---|---|---|
 | `pqc-core` | modele de findings, traits de detection, codes d'erreur | interfaces |
 | `pqc-rules` | table des algorithmes et profils de conformite (ADR-009, ADR-016) | registre, deux profils |
-| `pqc-scan` | inventaire cryptographique (sources, certificats) | Python, JS, TS, Go, Rust, certificats |
+| `pqc-scan` | inventaire cryptographique (sources, certificats) | Python, JS, TS, Go, Rust, Java, certificats |
 
 Le workspace ne contient que ces trois crates. `pqc-migrate` (plan de migration,
 ADR-014) et `pqc-compliance` (rapports DORA article 25, NIS2) sont des
@@ -123,6 +125,7 @@ cargo run --bin pqc-scan -- --format json --exclude vendor .
 cargo run --bin pqc-scan -- --format sarif . > pqc-scan.sarif
 cargo run --bin pqc-scan -- --format csv . > constats.csv
 cargo run --bin pqc-scan -- --format html . > rapport.html
+cargo run --bin pqc-scan -- --format cbom . > cbom.cdx.json
 cargo run --bin pqc-scan -- --anonymize --min-severity high .
 ```
 
@@ -142,6 +145,13 @@ ADR-022, y compris pour ce que ces chiffres ne disent pas.
 distante, aucun script, une feuille `@media print` qui bascule en encre sur
 blanc pour l'impression ou l'export PDF. C'est le format qui se transmet ;
 `--anonymize` s'y applique comme aux autres.
+
+`--format cbom` sort un CBOM CycloneDX 1.6 : un composant
+`cryptographic-asset` par primitif distinct, pas un par constat. C'est le format
+qu'un outil de gestion de vulnerabilites sait ingerer, et la question a laquelle
+il repond n'est pas « qu'as-tu trouve, et ou » mais « quelle cryptographie ce
+systeme contient-il ». Le document n'ecrit que les champs dont une source datee
+enonce la valeur ; ADR-026 liste les omissions et leur raison.
 
 `--anonymize` supprime les extraits de code et remplace les noms de fichiers par
 leur index : c'est ce qui rend un rapport transmissible a un tiers.
@@ -207,10 +217,10 @@ dans `docs/ARCHITECTURE.md`.
 - **Un algorithme nomme par une variable est invisible.**
   `createHash(config.digest)` ne produit rien : rapporter une valeur que le
   fichier ne contient pas serait une invention.
-- **ANSSI-XML et le resume executif ne sont pas implementes.** Ils sont declares
-  dans `ReportFormat` ; la ligne de commande ne les propose pas. Les formats
-  disponibles sont `text`, `json`, `sarif` (ADR-017), `csv` (ADR-021) et `html`
-  (ADR-020). Pas de XLSX : la dependance ne se justifie pas face au CSV.
+- **ANSSI-XML n'est pas implemente.** Il est declare dans `ReportFormat` ; la
+  ligne de commande ne le propose pas. Les formats disponibles sont `text`,
+  `json`, `sarif` (ADR-017), `csv` (ADR-021), `html` (ADR-020) et `cbom`
+  (ADR-026). Pas de XLSX : la dependance ne se justifie pas face au CSV.
 - **La couverture d'analyse est comptee, pas ponderee.** Le rapport dit combien
   de fichiers aucun detecteur n'a ouverts, et par extension - « 412 fichiers
   `.go` non analyses ». Pas de pourcentage : le denominateur serait arbitraire
@@ -222,7 +232,7 @@ dans `docs/ARCHITECTURE.md`.
   la ligne de couverture, qui est justement celle qui doit rester lisible,
   devient illisible. Les nommer comme racine du scan reste possible.
 - **Non couverts** : fichiers de configuration, manifestes de dependances,
-  inspection memoire, et tout langage autre que les cinq listes plus haut.
+  inspection memoire, et tout langage autre que les six listes plus haut.
 
 ## Comment ce projet est tenu
 

@@ -83,5 +83,5 @@ le `link` des coreutils GNU, qui masque celui de MSVC. Le message est trompeur :
 telecharger cette version doit deplacer le fichier avant d'appeler cargo, et le
 remettre ensuite.
 
-**Compilation lente au premier build.** Les cinq grammaires Tree-sitter
+**Compilation lente au premier build.** Les six grammaires Tree-sitter
 compilent du C. Les builds suivants sont incrementaux.

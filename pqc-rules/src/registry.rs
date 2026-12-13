@@ -71,6 +71,16 @@ impl StaticRegistry {
         self.references.get(id).copied()
     }
 
+    /// Every identifier the table carries, in table order.
+    ///
+    /// Exists for the guards that have to stay exhaustive while the table
+    /// grows. The CBOM writer maps each row to a CycloneDX primitive; a row
+    /// added without its mapping emits a component with no `primitive`, which
+    /// is a valid document and therefore a gap nothing would report.
+    pub fn identifiers(&self) -> impl Iterator<Item = &AlgorithmId> {
+        self.by_id.keys()
+    }
+
     /// Number of entries in the table.
     #[must_use]
     pub fn len(&self) -> usize {
@@ -110,8 +120,48 @@ impl AlgorithmRegistry for StaticRegistry {
     }
 }
 
+/// Object identifier of the primitive itself, where exactly one exists.
+///
+/// An explicit list, not a value derived from the aliases. The first dotted
+/// alias looked like a safe shortcut and was not: for `ECDSA` it was
+/// `ecdsa-with-SHA256` (a signature-with-digest suite), for `RSA-SIGNATURE` it
+/// was `sha1WithRSAEncryption`, and for `ECDH` it was the X25519 key OID. A
+/// CBOM handed to an auditor is cross-referenced by OID, so a plausible wrong
+/// value is worse than none.
+///
+/// Rows that cover a family with no single OID (ECDSA and ECDH over many
+/// curves, RSA signatures over many digests) carry none, and the post-quantum
+/// rows are absent until a published standard assigns them one this table has
+/// verified. `every_declared_oid_is_an_alias_of_its_row` keeps this list and
+/// the alias table from drifting apart.
+const ALGORITHM_OIDS: [(&str, &str); 10] = [
+    // rsaEncryption, RFC 8017 appendix A.1.
+    ("RSA-KEY-TRANSPORT", "1.2.840.113549.1.1.1"),
+    // id-dsa, RFC 3279 section 2.3.2.
+    ("DSA", "1.2.840.10040.4.1"),
+    // dhKeyAgreement, PKCS #3.
+    ("DH", "1.2.840.113549.1.3.1"),
+    // RFC 8410 section 3.
+    ("ED25519", "1.3.101.112"),
+    ("ED448", "1.3.101.113"),
+    // Digests: FIPS 180-4 and FIPS 202 arcs, plus the SHA-1 arc of RFC 3279.
+    ("SHA-1", "1.3.14.3.2.26"),
+    ("SHA-256", "2.16.840.1.101.3.4.2.1"),
+    ("SHA-384", "2.16.840.1.101.3.4.2.2"),
+    ("SHA-512", "2.16.840.1.101.3.4.2.3"),
+    ("SHA3-256", "2.16.840.1.101.3.4.2.8"),
+];
+
+fn oid_of(entry: &Entry) -> Option<&'static str> {
+    ALGORITHM_OIDS
+        .iter()
+        .find(|(id, _)| *id == entry.id)
+        .map(|(_, oid)| *oid)
+}
+
 fn to_algorithm(entry: &Entry, id: AlgorithmId) -> Algorithm {
     Algorithm {
+        oid: oid_of(entry),
         id,
         primitive: entry.primitive,
         risk: entry.risk,
@@ -148,6 +198,34 @@ mod tests {
             "SHA256WITHRSAENCRYPTION"
         );
         assert_eq!(normalise("1.2.840.113549.1.1.1"), "1.2.840.113549.1.1.1");
+    }
+
+    #[test]
+    fn every_declared_oid_is_an_alias_of_its_row() {
+        // One source of truth: an OID declared here but unknown to the alias
+        // table would be emitted in a CBOM yet never resolve a certificate.
+        for (id, oid) in super::ALGORITHM_OIDS {
+            let entry = ENTRIES
+                .iter()
+                .find(|entry| entry.id == id)
+                .unwrap_or_else(|| panic!("{id} is not a row of the table"));
+            assert!(
+                entry.aliases.contains(&oid),
+                "{oid} is not an alias of {id}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_family_without_a_single_oid_carries_none() {
+        // These rows each cover several OIDs (one per curve or per digest).
+        // Picking the first alias gave ecdsa-with-SHA256, sha1WithRSAEncryption
+        // and the X25519 key OID; none of them names the primitive.
+        let registry = StaticRegistry::new();
+        for id in ["ECDSA", "ECDH", "RSA-SIGNATURE"] {
+            let algorithm = registry.get(&AlgorithmId::new(id)).expect("known entry");
+            assert_eq!(algorithm.oid, None, "{id} must not carry an OID");
+        }
     }
 
     #[test]

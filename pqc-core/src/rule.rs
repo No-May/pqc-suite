@@ -106,6 +106,7 @@ mod tests {
             risk: QuantumRisk::Broken,
             status,
             replacement: None,
+            oid: None,
         }
     }
 

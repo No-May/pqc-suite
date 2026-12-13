@@ -76,6 +76,12 @@ impl SourceDetector {
         Self::over(&lang::rust::RUST)
     }
 
+    /// Detector for Java sources.
+    #[must_use]
+    pub fn java() -> Self {
+        Self::over(&lang::java::JAVA)
+    }
+
     /// One detector per supported language, in a stable order.
     #[must_use]
     pub fn all() -> Vec<Self> {
@@ -176,6 +182,14 @@ impl SourceDetector {
             Resolution::Argument { index } => {
                 let written = (self.spec.string_argument)(node, index, source)?;
                 self.registry.resolve(&written)
+            }
+            Resolution::Transformation { index } => {
+                let written = (self.spec.string_argument)(node, index, source)?;
+                // Only the segment before the first separator. A transformation
+                // that names no algorithm before it - an empty leading segment -
+                // resolves to nothing rather than to the whole string.
+                let named = written.split('/').next()?;
+                self.registry.resolve(named)
             }
         }
     }

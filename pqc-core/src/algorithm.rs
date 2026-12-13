@@ -244,6 +244,13 @@ pub struct Algorithm {
     pub status: AnssiStatus,
     /// Recommended replacement, absent when the primitive is already resistant.
     pub replacement: Option<Replacement>,
+    /// Object identifier, when a standard assigns one to this primitive.
+    ///
+    /// Carried because an inventory handed to an auditor is cross-referenced by
+    /// OID, not by the spelling a language happens to use. Absent for the rows
+    /// that have none - a bare `SHA3-256` is named by FIPS 202, not by an OID
+    /// this registry needs to assert.
+    pub oid: Option<&'static str>,
 }
 
 impl Algorithm {
@@ -322,6 +329,7 @@ mod tests {
             risk,
             status,
             replacement: None,
+            oid: None,
         }
     }
 

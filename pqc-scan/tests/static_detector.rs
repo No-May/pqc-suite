@@ -453,3 +453,78 @@ fn a_digest_named_by_constant_resolves_to_nothing() {
         .any(|finding| finding.location.line.is_some_and(|line| line.get() == 26));
     assert!(!ring_line, "a constant argument resolved to a primitive");
 }
+
+// --- Java ------------------------------------------------------------------
+
+fn java() -> Vec<Finding> {
+    SourceDetector::java()
+        .scan(&request(fixtures(), false))
+        .expect("fixtures directory should be scannable")
+}
+
+#[test]
+fn java_finds_every_expected_primitive() {
+    let found = algorithms(&java());
+
+    for expected in [
+        "SHA-1",
+        "SHA-256",
+        "RSA-SIGNATURE",
+        "RSA-KEY-TRANSPORT",
+        "ECDH",
+        "ECDSA",
+    ] {
+        assert!(
+            found.contains(expected),
+            "{expected} was not detected in Java, found {found:?}"
+        );
+    }
+}
+
+#[test]
+fn java_reports_nothing_for_a_lookalike_field() {
+    let findings = SourceDetector::java()
+        .scan(&request(fixtures().join("no_crypto.java"), false))
+        .expect("single file should be scannable");
+    assert!(
+        findings.is_empty(),
+        "identifiers that merely look like the JCA were reported: {findings:?}"
+    );
+}
+
+#[test]
+fn an_aes_transformation_resolves_to_nothing_rather_than_to_a_key_length() {
+    // `Cipher.getInstance("AES/GCM/NoPadding")` names no key length: it lives in
+    // the SecretKey passed to init(). AES-128 and AES-256 fall on opposite sides
+    // of the Grover margin, so reporting either would be an invention.
+    let found = algorithms(&java());
+
+    assert!(
+        !found.contains("AES-128-GCM") && !found.contains("AES-256-GCM"),
+        "a bare AES transformation was given a key length: {found:?}"
+    );
+}
+
+#[test]
+fn a_transformation_still_resolves_its_first_segment() {
+    // The counterpart of the test above: "RSA/ECB/OAEPPadding" does name a
+    // primitive, and dropping the whole string would lose it.
+    let found = algorithms(&java());
+    assert!(
+        found.contains("RSA-KEY-TRANSPORT"),
+        "the RSA transformation was not resolved: {found:?}"
+    );
+}
+
+#[test]
+fn a_java_algorithm_named_by_variable_resolves_to_nothing() {
+    // `MessageDigest.getInstance(name)` is the shape configuration-driven Java
+    // takes, and it is the surface this detector cannot read. The limit is
+    // documented rather than guessed around.
+    let findings = java();
+    let from_variable = findings
+        .iter()
+        .filter(|finding| finding.location.line == std::num::NonZeroU32::new(45))
+        .count();
+    assert_eq!(from_variable, 0, "a variable argument produced a finding");
+}

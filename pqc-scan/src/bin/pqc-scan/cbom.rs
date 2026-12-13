@@ -1,0 +1,336 @@
+//! CycloneDX 1.6 Cryptography Bill of Materials.
+//!
+//! The other formats answer « what did you find, and where ». This one answers
+//! a different question, and it is the one an ecosystem asks: « what
+//! cryptography does this system contain ». A CBOM is an inventory of assets,
+//! not a list of occurrences, so a primitive found at forty call sites is one
+//! component here, not forty.
+//!
+//! # Why 1.6 and not 1.7
+//!
+//! 1.7 exists and is the edition aligned on ECMA-424. Its `algorithmProperties`
+//! refers `algorithmFamily` and `ellipticCurve` to a *separate* schema file
+//! (`cryptography-defs.schema.json`). A validator that does not resolve that
+//! external reference either fails or - worse - passes without checking. 1.6 is
+//! self-contained, so a document this tool emits validates the same way
+//! everywhere. The day that stops being the trade-off, the version bump is one
+//! constant.
+//!
+//! # What this document deliberately omits
+//!
+//! `algorithmProperties` has twelve optional fields. This writer emits two, and
+//! the reason is the rule the whole project runs on: a field is emitted when a
+//! dated document states its value, and omitted otherwise.
+//!
+//! - `classicalSecurityLevel` and `parameterSetIdentifier` need a key length.
+//!   The scan reads one from certificates and not from source, so the value
+//!   would be present for half an inventory and absent for the other half, with
+//!   nothing saying which.
+//! - `nistQuantumSecurityLevel` is emitted only where a FIPS states the
+//!   category. Writing `0` for RSA would read as a measurement; it is an
+//!   inference about a scheme the NIST categories were not built to rank.
+//! - `mode` and `padding` are carried by the transformation string in Java and
+//!   by nothing at all elsewhere. Emitting them for one language would make the
+//!   document describe the scanner rather than the system.
+//! - `executionEnvironment`, `implementationPlatform` and `certificationLevel`
+//!   are properties of a deployment. A source scanner does not observe them.
+//!
+//! The schema requires none of these. `assetType` is the only required field of
+//! `cryptoProperties`, and `additionalProperties: false` applies throughout -
+//! so an unknown key is a hard rejection while an absent one is not.
+
+use crate::json::Json;
+use pqc_core::algorithm::AlgorithmId;
+use pqc_core::compliance::Verdict;
+use pqc_core::error::CoreError;
+use pqc_core::finding::Finding;
+use pqc_core::report::{ReportFormat, ReportGenerator, ReportInput};
+use std::collections::BTreeMap;
+
+/// Schema this writer targets.
+const SPEC_VERSION: &str = "1.6";
+const SCHEMA_URL: &str = "http://cyclonedx.org/schema/bom-1.6.schema.json";
+
+/// CycloneDX `primitive` for each registry identifier.
+///
+/// The vocabulary belongs to the format, not to the domain: `pqc-core` models
+/// five primitive families because that is what a migration decision turns on,
+/// and CycloneDX enumerates fifteen because that is what an inventory
+/// distinguishes. The mapping therefore lives here rather than in the registry.
+///
+/// It is not derivable from `Primitive` alone. `KeyExchange` covers ECDH, which
+/// is `key-agree`; ML-KEM, which is `kem`; and RSA key transport, which is
+/// `pke`. Three different CycloneDX values behind one family.
+///
+/// Values are the 1.6 enumeration, verbatim. A row absent from this table emits
+/// no `primitive` rather than a guess, and `every_registry_row_has_a_primitive`
+/// fails the build before that can happen silently.
+const PRIMITIVES: [(&str, &str); 18] = [
+    ("RSA-KEY-TRANSPORT", "pke"),
+    ("RSA-SIGNATURE", "signature"),
+    ("ECDSA", "signature"),
+    ("ED25519", "signature"),
+    ("ED448", "signature"),
+    ("ECDH", "key-agree"),
+    ("DSA", "signature"),
+    ("DH", "key-agree"),
+    ("SHA-1", "hash"),
+    ("SHA-256", "hash"),
+    ("SHA-384", "hash"),
+    ("SHA-512", "hash"),
+    ("SHA3-256", "hash"),
+    // AEAD constructions are `ae`, not `block-cipher`: the official 1.6 example
+    // pairs "primitive": "ae" with "mode": "gcm" for exactly this case.
+    ("AES-128-GCM", "ae"),
+    ("AES-256-GCM", "ae"),
+    ("ML-KEM-768", "kem"),
+    ("ML-DSA-65", "signature"),
+    ("SLH-DSA", "signature"),
+];
+
+/// NIST PQC security category, where a standard states it.
+///
+/// FIPS 203 places ML-KEM-768 in category 3, and FIPS 204 places ML-DSA-65 in
+/// category 3. SLH-DSA is absent because the category depends on the parameter
+/// set, which no call site in this scanner names.
+const NIST_CATEGORIES: [(&str, u64); 2] = [("ML-KEM-768", 3), ("ML-DSA-65", 3)];
+
+/// CycloneDX 1.6 CBOM.
+pub(crate) struct CbomReport;
+
+impl ReportGenerator for CbomReport {
+    fn format(&self) -> ReportFormat {
+        ReportFormat::Cbom
+    }
+
+    fn render(&self, input: &ReportInput<'_>) -> Result<String, CoreError> {
+        let assets = inventory(input);
+
+        let mut out = Json::new();
+        out.begin_object();
+
+        out.key("$schema");
+        out.string(SCHEMA_URL);
+        out.key("bomFormat");
+        out.string("CycloneDX");
+        out.key("specVersion");
+        out.string(SPEC_VERSION);
+        out.key("version");
+        out.number(1);
+
+        // `serialNumber` is omitted rather than filled. Its pattern demands a
+        // UUID, the project carries no random source - a scanner that opens
+        // /dev/urandom to label a report is a scanner that does something the
+        // user did not ask for - and a fixed one would claim that two unrelated
+        // scans are the same document.
+        out.key("metadata");
+        out.begin_object();
+        out.key("tools");
+        out.begin_object();
+        out.key("components");
+        out.begin_array();
+        out.begin_object();
+        out.key("type");
+        out.string("application");
+        out.key("name");
+        out.string("pqc-scan");
+        out.key("version");
+        out.string(env!("CARGO_PKG_VERSION"));
+        out.end_object();
+        out.end_array();
+        out.end_object();
+        out.end_object();
+
+        out.key("components");
+        out.begin_array();
+        for asset in &assets {
+            write_component(&mut out, asset);
+        }
+        out.end_array();
+
+        out.end_object();
+        Ok(out.finish())
+    }
+}
+
+/// One cryptographic asset, as the document will carry it.
+struct Asset {
+    id: String,
+    sites: usize,
+    verdict: Option<Verdict>,
+    oid: Option<String>,
+}
+
+/// Distinct primitives observed, ordered, with their occurrence count.
+///
+/// Ordered by identifier rather than by count: a BOM is compared between two
+/// runs, and a document whose component order follows the data reorders itself
+/// on any change.
+fn inventory(input: &ReportInput<'_>) -> Vec<Asset> {
+    let mut seen: BTreeMap<String, Asset> = BTreeMap::new();
+
+    for finding in input.findings {
+        let id = finding.algorithm.as_str().to_owned();
+        let verdict = input
+            .assessment
+            .and_then(|assessment| assessment.verdict(&finding.id));
+
+        seen.entry(id.clone())
+            .and_modify(|asset| asset.sites += 1)
+            .or_insert_with(|| Asset {
+                oid: oid_for(finding),
+                id,
+                sites: 1,
+                verdict,
+            });
+    }
+
+    seen.into_values().collect()
+}
+
+/// Object identifier of the primitive, when the registry carries one.
+///
+/// Derived in `pqc-rules` from the alias list, which already holds the OIDs -
+/// that is how a certificate resolves to a row.
+fn oid_for(finding: &Finding) -> Option<String> {
+    use pqc_core::algorithm::AlgorithmRegistry as _;
+    let registry = pqc_rules::StaticRegistry::new();
+    let entry = registry.get(&AlgorithmId::new(finding.algorithm.as_str()))?;
+
+    entry.oid.map(str::to_owned)
+}
+
+fn write_component(out: &mut Json, asset: &Asset) {
+    out.begin_object();
+
+    out.key("type");
+    out.string("cryptographic-asset");
+    out.key("bom-ref");
+    out.string(&format!("crypto/algorithm/{}", asset.id));
+    out.key("name");
+    out.string(&asset.id);
+
+    out.key("description");
+    out.string(&describe(asset));
+
+    out.key("cryptoProperties");
+    out.begin_object();
+    out.key("assetType");
+    out.string("algorithm");
+
+    if let Some(primitive) = lookup(&PRIMITIVES, &asset.id) {
+        out.key("algorithmProperties");
+        out.begin_object();
+        out.key("primitive");
+        out.string(primitive);
+        if let Some(category) = NIST_CATEGORIES
+            .iter()
+            .find(|(id, _)| *id == asset.id)
+            .map(|(_, category)| *category)
+        {
+            out.key("nistQuantumSecurityLevel");
+            out.number(category);
+        }
+        out.end_object();
+    }
+
+    if let Some(oid) = &asset.oid {
+        out.key("oid");
+        out.string(oid);
+    }
+
+    out.end_object();
+    out.end_object();
+}
+
+/// Human-readable line carrying what the schema has no field for.
+///
+/// The verdict is the reason this project exists and CycloneDX 1.6 models no
+/// compliance judgement. Putting it in `description` keeps it in the document
+/// without inventing a field that `additionalProperties: false` would reject.
+fn describe(asset: &Asset) -> String {
+    let sites = if asset.sites == 1 {
+        "1 site".to_owned()
+    } else {
+        format!("{} sites", asset.sites)
+    };
+    match asset.verdict {
+        Some(verdict) => format!("{sites}; {verdict} under the applied profile"),
+        None => format!("{sites}; not evaluated"),
+    }
+}
+
+fn lookup(table: &[(&'static str, &'static str)], id: &str) -> Option<&'static str> {
+    table
+        .iter()
+        .find(|(candidate, _)| *candidate == id)
+        .map(|(_, value)| *value)
+}
+
+#[cfg(test)]
+#[allow(clippy::expect_used, clippy::panic)]
+mod tests {
+    use super::{lookup, NIST_CATEGORIES, PRIMITIVES, SPEC_VERSION};
+
+    /// The 1.6 enumeration, verbatim from `bom-1.6.schema.json`.
+    const CYCLONEDX_PRIMITIVES: [&str; 15] = [
+        "drbg",
+        "mac",
+        "block-cipher",
+        "stream-cipher",
+        "signature",
+        "hash",
+        "pke",
+        "xof",
+        "kdf",
+        "key-agree",
+        "kem",
+        "ae",
+        "combiner",
+        "other",
+        "unknown",
+    ];
+
+    #[test]
+    fn every_primitive_is_a_value_the_schema_accepts() {
+        // `additionalProperties: false` makes an unknown key a hard rejection,
+        // and an out-of-enumeration value is the same class of error. A typo
+        // here would produce a document every validator refuses.
+        for (id, primitive) in PRIMITIVES {
+            assert!(
+                CYCLONEDX_PRIMITIVES.contains(&primitive),
+                "{id} maps to {primitive}, which CycloneDX 1.6 does not define"
+            );
+        }
+    }
+
+    #[test]
+    fn every_registry_row_has_a_primitive() {
+        // The guard against a silent gap: adding a row to the registry without
+        // its CycloneDX mapping would emit a component with no `primitive`, and
+        // the document would be valid - therefore nothing would say so.
+        let registry = pqc_rules::StaticRegistry::new();
+        for identifier in registry.identifiers() {
+            let id = identifier.as_str();
+            assert!(
+                lookup(&PRIMITIVES, id).is_some(),
+                "registry row {id} has no CycloneDX primitive"
+            );
+        }
+    }
+
+    #[test]
+    fn nist_categories_stay_within_the_schema_range() {
+        // `minimum: 0`, `maximum: 6` in the schema.
+        for (id, category) in NIST_CATEGORIES {
+            assert!(category <= 6, "{id} declares category {category}");
+        }
+    }
+
+    #[test]
+    fn the_targeted_version_is_the_self_contained_one() {
+        // 1.7 refers two fields to an external schema file. The module header
+        // explains why that matters; this pins the decision.
+        assert_eq!(SPEC_VERSION, "1.6");
+    }
+}
