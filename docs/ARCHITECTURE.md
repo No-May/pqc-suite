@@ -244,6 +244,36 @@ exactement - le statut retenu n'est pas `Deprecated`.
 
 ---
 
+### Note : extension du registre (decembre 2026)
+
+Dix-sept lignes ajoutees, chacune citant une edition datee lue dans la source.
+Trois choix meritent d'etre ecrits plutot que tus :
+
+- **Les jeux de parametres ML-KEM et ML-DSA deviennent des lignes**, alors que
+  RSA reste sans parametre. Ce n'est pas une entorse a la regle « sans parametre
+  la ou il ne change pas le verdict » : ML-KEM-512 est accepte mais deconseille
+  par PG-083 section 2.2.2 (« preferable d'utiliser [...] ML-KEM-768 »), le
+  statut differe donc. SLH-DSA reste une ligne, ses douze jeux etant des
+  alias : aucune source ne les distingue.
+- **Un standard non publie n'est jamais `compliant`.** FN-DSA (FIPS 206 « in
+  development » sur la page du projet PQC du NIST au 13/12/2026) et HQC
+  (selectionne le 11/03/2025, NIST IR 8545 ; « after publication, HQC will also
+  be an approved [...] scheme », NIST IR 8547 section 4.1.2) rendent
+  `not-applicable` sous les deux profils. FrodoKEM et Classic McEliece rendent
+  `non-compliant` sous `nist-fips-203` (NIST IR 8547 section 4.1.2 : ML-KEM est
+  le seul KEM approuve) ; PG-083 accepte FrodoKEM hybride (section 2.2.2) et
+  ne nomme pas Classic McEliece, que le BSI recommande (TR-02102-1 2026-01,
+  section 2.4.2).
+- **RC4 cite la RFC 7465, pas l'ANSSI**, qui ne le nomme pas : meme
+  raisonnement que pour DSA.
+
+Les groupes hybrides TLS de la RFC 10024 sont `compliant` sous `anssi-2026` :
+c'est le « mode d'hybridation conforme » de la section 2.2 (KEM classique +
+KEM post-quantique). C'est une lecture : PG-083 ne nomme pas X25519, mais
+Curve25519 satisfait litteralement RegleCourbeElliptiqueGFp.1.
+
+---
+
 ## ADR-010 - Detection statique par AST, jamais par expression reguliere
 
 **Contexte.** Le principe `no_vibe_coding` proscrit les regex fragiles. Un

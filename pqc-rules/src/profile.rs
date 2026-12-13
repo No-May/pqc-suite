@@ -162,6 +162,91 @@ static ANSSI_2026: &[Row] = &[
         verdict: Verdict::RecommendationNotMet,
         reference: "ANSSI-PG-083 v3.00 (2026-03-20), section 2.1.4 (RecoPQHachage)",
     },
+    Row {
+        id: "MD5",
+        verdict: Verdict::NonCompliant,
+        reference: "ANSSI-PG-083 v3.00 (2026-03-20), section 2.1.4 (RegleHachage.1)",
+    },
+    Row {
+        id: "DES",
+        verdict: Verdict::NonCompliant,
+        reference: "ANSSI-PG-083 v3.00 (2026-03-20), section 2.1.1 (RegleTailleCleSym)",
+    },
+    Row {
+        id: "3DES",
+        verdict: Verdict::NonCompliant,
+        reference: "ANSSI-PG-083 v3.00 (2026-03-20), sections 2.1.1 (RegleTailleCleSym) et 2.1.2.1 (RegleTailleBlocSym)",
+    },
+    Row {
+        id: "RC4",
+        verdict: Verdict::NonCompliant,
+        reference: "RFC 7465 (2015-02); not named by ANSSI-PG-083 v3.00 (2026-03-20)",
+    },
+    Row {
+        id: "ML-KEM-512",
+        verdict: Verdict::NonCompliant,
+        reference: "ANSSI-PG-083 v3.00 (2026-03-20), section 2.2.2 (RegleSecuAsym)",
+    },
+    Row {
+        id: "ML-KEM-1024",
+        verdict: Verdict::NonCompliant,
+        reference: "ANSSI-PG-083 v3.00 (2026-03-20), section 2.2.2 (RegleSecuAsym)",
+    },
+    Row {
+        id: "ML-DSA-44",
+        verdict: Verdict::NonCompliant,
+        reference: "ANSSI-PG-083 v3.00 (2026-03-20), section 2.2.3 (RegleSecuAsym)",
+    },
+    Row {
+        id: "ML-DSA-87",
+        verdict: Verdict::NonCompliant,
+        reference: "ANSSI-PG-083 v3.00 (2026-03-20), section 2.2.3 (RegleSecuAsym)",
+    },
+    Row {
+        id: "FRODOKEM",
+        verdict: Verdict::NonCompliant,
+        reference: "ANSSI-PG-083 v3.00 (2026-03-20), section 2.2.2 (RegleSecuAsym, unless hybridised)",
+    },
+    Row {
+        id: "FN-DSA",
+        verdict: Verdict::NotApplicable,
+        reference: "ANSSI-PG-083 v3.00 (2026-03-20) does not name this mechanism",
+    },
+    Row {
+        id: "HQC",
+        verdict: Verdict::NotApplicable,
+        reference: "ANSSI-PG-083 v3.00 (2026-03-20) does not name this mechanism",
+    },
+    Row {
+        id: "CLASSIC-MCELIECE",
+        verdict: Verdict::NotApplicable,
+        reference: "ANSSI-PG-083 v3.00 (2026-03-20) does not name this mechanism",
+    },
+    Row {
+        id: "LMS",
+        verdict: Verdict::NotApplicable,
+        reference: "ANSSI-PG-083 v3.00 (2026-03-20) does not name this mechanism",
+    },
+    Row {
+        id: "XMSS",
+        verdict: Verdict::NotApplicable,
+        reference: "ANSSI-PG-083 v3.00 (2026-03-20) does not name this mechanism",
+    },
+    Row {
+        id: "X25519MLKEM768",
+        verdict: Verdict::Compliant,
+        reference: "ANSSI-PG-083 v3.00 (2026-03-20), section 2.2 (hybridation) et section 2.2.2",
+    },
+    Row {
+        id: "SECP256R1MLKEM768",
+        verdict: Verdict::Compliant,
+        reference: "ANSSI-PG-083 v3.00 (2026-03-20), section 2.2 (hybridation) et section 2.2.2",
+    },
+    Row {
+        id: "SECP384R1MLKEM1024",
+        verdict: Verdict::Compliant,
+        reference: "ANSSI-PG-083 v3.00 (2026-03-20), section 2.2 (hybridation) et section 2.2.2",
+    },
 ];
 
 /// NIST post-quantum standards, without the ANSSI overlay.
@@ -262,6 +347,91 @@ static NIST_FIPS_203: &[Row] = &[
         id: "SHA3-256",
         verdict: Verdict::Compliant,
         reference: "FIPS 202 (2015-08-04)",
+    },
+    Row {
+        id: "MD5",
+        verdict: Verdict::NonCompliant,
+        reference: "FIPS 180-4 (2015-08): MD5 is not an approved hash function",
+    },
+    Row {
+        id: "DES",
+        verdict: Verdict::NonCompliant,
+        reference: "FIPS 46-3 withdrawn (2005-05-19)",
+    },
+    Row {
+        id: "3DES",
+        verdict: Verdict::NonCompliant,
+        reference: "NIST SP 800-131A Rev. 2 (2019-03): TDEA encryption disallowed after 2023",
+    },
+    Row {
+        id: "RC4",
+        verdict: Verdict::NonCompliant,
+        reference: "RFC 7465 (2015-02); RC4 was never NIST-approved",
+    },
+    Row {
+        id: "ML-KEM-512",
+        verdict: Verdict::Compliant,
+        reference: "FIPS 203 (2024-08-13)",
+    },
+    Row {
+        id: "ML-KEM-1024",
+        verdict: Verdict::Compliant,
+        reference: "FIPS 203 (2024-08-13)",
+    },
+    Row {
+        id: "ML-DSA-44",
+        verdict: Verdict::Compliant,
+        reference: "FIPS 204 (2024-08-13)",
+    },
+    Row {
+        id: "ML-DSA-87",
+        verdict: Verdict::Compliant,
+        reference: "FIPS 204 (2024-08-13)",
+    },
+    Row {
+        id: "FRODOKEM",
+        verdict: Verdict::NonCompliant,
+        reference: "NIST IR 8547 (2026-10), section 4.1.2: ML-KEM is the only approved post-quantum key-establishment scheme",
+    },
+    Row {
+        id: "CLASSIC-MCELIECE",
+        verdict: Verdict::NonCompliant,
+        reference: "NIST IR 8547 (2026-10), section 4.1.2: ML-KEM is the only approved post-quantum key-establishment scheme",
+    },
+    Row {
+        id: "FN-DSA",
+        verdict: Verdict::NotApplicable,
+        reference: "FIPS 206 in development, not published (NIST PQC project page, consulted 2026-12-13)",
+    },
+    Row {
+        id: "HQC",
+        verdict: Verdict::NotApplicable,
+        reference: "Selected 2025-03-11 (NIST IR 8545, 2025-03); approved only after publication, NIST IR 8547 (2026-10) section 4.1.2",
+    },
+    Row {
+        id: "LMS",
+        verdict: Verdict::Compliant,
+        reference: "NIST SP 800-208 (2020-10)",
+    },
+    Row {
+        id: "XMSS",
+        verdict: Verdict::Compliant,
+        reference: "NIST SP 800-208 (2020-10)",
+    },
+    Row {
+        id: "X25519MLKEM768",
+        verdict: Verdict::Compliant,
+        reference: "NIST IR 8547 (2026-10), sections 3.2.1 and 4.1.2 ; RFC 10024 (2026-08)",
+    },
+    Row {
+        id: "SECP256R1MLKEM768",
+        verdict: Verdict::Compliant,
+        reference: "NIST IR 8547 (2026-10), sections 3.2.1 and 4.1.2 ; RFC 10024 (2026-08)",
+    },
+    Row {
+        id: "SECP384R1MLKEM1024",
+        verdict: Verdict::Compliant,
+        reference: "NIST IR 8547 (2026-10), sections 3.2.1 and 4.1.2 ; RFC 10024 (2026-08)",
     },
 ];
 
@@ -588,5 +758,34 @@ mod tests {
             verdict(&ComplianceProfile::Anssi2026, "SHA-1"),
             Verdict::NonCompliant
         );
+    }
+
+    #[test]
+    fn a_hybrid_tls_group_is_what_the_anssi_frame_accepts() {
+        // PG-083 section 2.2: hybridation is the compliant mode; the bare
+        // mechanism is not, whatever the parameter set (section 2.2.2).
+        assert_eq!(
+            verdict(&ComplianceProfile::Anssi2026, "X25519MLKEM768"),
+            Verdict::Compliant
+        );
+        assert_eq!(
+            verdict(&ComplianceProfile::Anssi2026, "ML-KEM-1024"),
+            Verdict::NonCompliant
+        );
+        assert_eq!(
+            verdict(&ComplianceProfile::NistFips203, "ML-KEM-1024"),
+            Verdict::Compliant
+        );
+    }
+
+    #[test]
+    fn an_unpublished_standard_is_not_cleared() {
+        // FIPS 206 and the HQC standard do not exist yet: no frame may call
+        // them compliant.
+        for profile in [ComplianceProfile::Anssi2026, ComplianceProfile::NistFips203] {
+            for id in ["FN-DSA", "HQC"] {
+                assert_ne!(verdict(&profile, id), Verdict::Compliant, "{id}");
+            }
+        }
     }
 }

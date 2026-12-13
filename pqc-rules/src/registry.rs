@@ -469,4 +469,68 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn legacy_primitives_resolve_and_are_forbidden() {
+        use pqc_core::algorithm::AnssiStatus;
+        let registry = StaticRegistry::new();
+        for (observed, id) in [
+            ("md5", "MD5"),
+            ("des-cbc", "DES"),
+            ("des-ede3-cbc", "3DES"),
+            ("DESede", "3DES"),
+            ("arcfour", "RC4"),
+        ] {
+            let algorithm = registry.resolve(observed).expect("known alias");
+            assert_eq!(algorithm.id.as_str(), id, "{observed}");
+            assert_eq!(algorithm.status, AnssiStatus::Forbidden, "{observed}");
+            assert!(algorithm.requires_migration(), "{observed}");
+        }
+    }
+
+    #[test]
+    fn post_quantum_parameter_sets_are_distinct_rows() {
+        let registry = StaticRegistry::new();
+        for (observed, id) in [
+            ("Kyber512", "ML-KEM-512"),
+            ("Kyber768", "ML-KEM-768"),
+            ("ML-KEM-1024", "ML-KEM-1024"),
+            ("Dilithium2", "ML-DSA-44"),
+            ("ML-DSA-87", "ML-DSA-87"),
+            ("SLH-DSA-SHAKE-256f", "SLH-DSA"),
+            ("Falcon-512", "FN-DSA"),
+            ("HQC-128", "HQC"),
+            ("FrodoKEM-976-AES", "FRODOKEM"),
+            ("Classic-McEliece-6960119", "CLASSIC-MCELIECE"),
+            ("X25519MLKEM768", "X25519MLKEM768"),
+            ("SecP256r1MLKEM768", "SECP256R1MLKEM768"),
+            ("SecP384r1MLKEM1024", "SECP384R1MLKEM1024"),
+        ] {
+            let algorithm = registry.resolve(observed).expect("known alias");
+            assert_eq!(algorithm.id.as_str(), id, "{observed}");
+            assert_eq!(algorithm.risk, QuantumRisk::Resistant, "{observed}");
+        }
+    }
+
+    #[test]
+    fn nist_csor_oids_resolve_to_their_parameter_set() {
+        // Checked against the NIST CSOR algorithm registration page and
+        // RFC 9881 (ML-DSA), RFC 9935 (ML-KEM), RFC 9909 (SLH-DSA).
+        let registry = StaticRegistry::new();
+        for (oid, id) in [
+            ("2.16.840.1.101.3.4.4.1", "ML-KEM-512"),
+            ("2.16.840.1.101.3.4.4.2", "ML-KEM-768"),
+            ("2.16.840.1.101.3.4.4.3", "ML-KEM-1024"),
+            ("2.16.840.1.101.3.4.3.17", "ML-DSA-44"),
+            ("2.16.840.1.101.3.4.3.18", "ML-DSA-65"),
+            ("2.16.840.1.101.3.4.3.19", "ML-DSA-87"),
+            ("2.16.840.1.101.3.4.3.34", "ML-DSA-87"),
+            ("2.16.840.1.101.3.4.3.20", "SLH-DSA"),
+            ("2.16.840.1.101.3.4.3.31", "SLH-DSA"),
+            ("2.16.840.1.101.3.4.3.46", "SLH-DSA"),
+        ] {
+            let algorithm = registry.resolve(oid).expect("registered OID");
+            assert_eq!(algorithm.id.as_str(), id, "{oid}");
+        }
+    }
 }

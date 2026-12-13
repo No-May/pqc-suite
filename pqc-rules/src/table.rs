@@ -326,7 +326,13 @@ pub(crate) const ENTRIES: &[Entry] = &[
     // --- Post-quantum targets ---------------------------------------------
     Entry {
         id: "ML-KEM-768",
-        aliases: &["KYBER-768", "CRYSTALS-KYBER-768", "MLKEM768"],
+        aliases: &[
+            "KYBER-768",
+            "KYBER768",
+            "CRYSTALS-KYBER-768",
+            "MLKEM768",
+            "2.16.840.1.101.3.4.4.2",
+        ],
         primitive: Primitive::KeyExchange,
         risk: QuantumRisk::Resistant,
         // Recommended in hybridation, not alone. PG-083 section 2.2.2:
@@ -340,7 +346,15 @@ pub(crate) const ENTRIES: &[Entry] = &[
     },
     Entry {
         id: "ML-DSA-65",
-        aliases: &["DILITHIUM-3", "CRYSTALS-DILITHIUM-3", "MLDSA65"],
+        aliases: &[
+            "DILITHIUM-3",
+            "DILITHIUM3",
+            "CRYSTALS-DILITHIUM-3",
+            "MLDSA65",
+            "2.16.840.1.101.3.4.3.18",
+            // HashML-DSA with SHA-512.
+            "2.16.840.1.101.3.4.3.33",
+        ],
         primitive: Primitive::Signature,
         risk: QuantumRisk::Resistant,
         // Same caveat as above, PG-083 section 2.2.3 for signature.
@@ -360,7 +374,47 @@ pub(crate) const ENTRIES: &[Entry] = &[
     // a transparent replacement.
     Entry {
         id: "SLH-DSA",
-        aliases: &["SPHINCS+", "SPHINCSPLUS", "SLH-DSA-SHA2-192S"],
+        aliases: &[
+            "SPHINCS+",
+            "SPHINCSPLUS",
+            "SLH-DSA-SHA2-192S",
+            // NIST CSOR sigAlgs 20-31 (pure) and 35-46 (pre-hash), RFC 9909.
+            "2.16.840.1.101.3.4.3.20",
+            "2.16.840.1.101.3.4.3.21",
+            "2.16.840.1.101.3.4.3.22",
+            "2.16.840.1.101.3.4.3.23",
+            "2.16.840.1.101.3.4.3.24",
+            "2.16.840.1.101.3.4.3.25",
+            "2.16.840.1.101.3.4.3.26",
+            "2.16.840.1.101.3.4.3.27",
+            "2.16.840.1.101.3.4.3.28",
+            "2.16.840.1.101.3.4.3.29",
+            "2.16.840.1.101.3.4.3.30",
+            "2.16.840.1.101.3.4.3.31",
+            "2.16.840.1.101.3.4.3.35",
+            "2.16.840.1.101.3.4.3.36",
+            "2.16.840.1.101.3.4.3.37",
+            "2.16.840.1.101.3.4.3.38",
+            "2.16.840.1.101.3.4.3.39",
+            "2.16.840.1.101.3.4.3.40",
+            "2.16.840.1.101.3.4.3.41",
+            "2.16.840.1.101.3.4.3.42",
+            "2.16.840.1.101.3.4.3.43",
+            "2.16.840.1.101.3.4.3.44",
+            "2.16.840.1.101.3.4.3.45",
+            "2.16.840.1.101.3.4.3.46",
+            "SLH-DSA-SHA2-128S",
+            "SLH-DSA-SHA2-128F",
+            "SLH-DSA-SHA2-192F",
+            "SLH-DSA-SHA2-256S",
+            "SLH-DSA-SHA2-256F",
+            "SLH-DSA-SHAKE-128S",
+            "SLH-DSA-SHAKE-128F",
+            "SLH-DSA-SHAKE-192S",
+            "SLH-DSA-SHAKE-192F",
+            "SLH-DSA-SHAKE-256S",
+            "SLH-DSA-SHAKE-256F",
+        ],
         primitive: Primitive::Signature,
         risk: QuantumRisk::Resistant,
         status: AnssiStatus::Recommended,
@@ -375,5 +429,295 @@ pub(crate) const ENTRIES: &[Entry] = &[
         status: AnssiStatus::Recommended,
         replacement: None,
         reference: "FIPS 202 (2015-08-05)",
+    },
+    // --- Classical legacy primitives -------------------------------------
+    // Condemned classically, like SHA-1, and more so: 128-bit digests fall below
+    // the 256-bit floor of RegleHachage.1, and collisions are practical. The
+    // quantum risk is Weakened (Grover), the status is what makes it urgent.
+    Entry {
+        id: "MD5",
+        aliases: &[
+            "MD-5",
+            "1.2.840.113549.2.5",
+        ],
+        primitive: Primitive::Hash,
+        risk: QuantumRisk::Weakened,
+        status: AnssiStatus::Forbidden,
+        replacement: direct("SHA3-256", NistStandard::Fips202),
+        reference: "ANSSI-PG-083 v3.00 (2026-03-20), section 2.1.4 (RegleHachage.1)",
+    },
+    // Section 2.1.1 states the DES effective key size, 56 bits, while defining
+    // the 128-bit floor of RegleTailleCleSym.
+    Entry {
+        id: "DES",
+        aliases: &[
+            "DES-CBC",
+            "DES-ECB",
+            "DES-CFB",
+            "DES-OFB",
+        ],
+        primitive: Primitive::Symmetric,
+        risk: QuantumRisk::Weakened,
+        status: AnssiStatus::Forbidden,
+        replacement: direct("AES-256-GCM", NistStandard::Fips197),
+        reference: "ANSSI-PG-083 v3.00 (2026-03-20), section 2.1.1 (RegleTailleCleSym)",
+    },
+    // PG-083 names both variants as non compliant: two-key Triple-DES fails
+    // RegleTailleCleSym (112 bits, section 2.1.1), and both two- and three-key
+    // Triple-DES fail RegleTailleBlocSym (64-bit blocks, section 2.1.2.1).
+    Entry {
+        id: "3DES",
+        aliases: &[
+            "TRIPLE-DES",
+            "TRIPLEDES",
+            "TDES",
+            "TDEA",
+            "DESEDE",
+            "DES3",
+            "DES-EDE",
+            "DES-EDE-CBC",
+            "DES-EDE3",
+            "DES-EDE3-CBC",
+            "DES-EDE3-CFB",
+            "DES-EDE3-OFB",
+            "DES-EDE3-ECB",
+        ],
+        primitive: Primitive::Symmetric,
+        risk: QuantumRisk::Weakened,
+        status: AnssiStatus::Forbidden,
+        replacement: direct("AES-256-GCM", NistStandard::Fips197),
+        reference: "ANSSI-PG-083 v3.00 (2026-03-20), sections 2.1.1 et 2.1.2.1",
+    },
+    // PG-083 v3.00 does not name RC4. RFC 7465 prohibits it in TLS; citing ANSSI
+    // here would be borrowed authority, as for DSA.
+    Entry {
+        id: "RC4",
+        aliases: &[
+            "ARC4",
+            "ARCFOUR",
+            "RC4-128",
+            "RC4-40",
+        ],
+        primitive: Primitive::Symmetric,
+        risk: QuantumRisk::Weakened,
+        status: AnssiStatus::Forbidden,
+        replacement: direct("AES-256-GCM", NistStandard::Fips197),
+        reference: "RFC 7465 (2015-02)",
+    },
+    // --- Post-quantum parameter sets and alternatives ----------------------
+    // Compliant and not Recommended: PG-083 section 2.2.2 accepts ML-KEM-512 in
+    // hybridation but states « il est toutefois preferable d utiliser le niveau
+    // de securite superieur, ML-KEM-768 ».
+    Entry {
+        id: "ML-KEM-512",
+        aliases: &[
+            "KYBER-512",
+            "KYBER512",
+            "CRYSTALS-KYBER-512",
+            "MLKEM512",
+            "2.16.840.1.101.3.4.4.1",
+        ],
+        primitive: Primitive::KeyExchange,
+        risk: QuantumRisk::Resistant,
+        status: AnssiStatus::Compliant,
+        replacement: None,
+        reference: "FIPS 203 (2024-08-13) ; ANSSI-PG-083 v3.00 (2026-03-20), section 2.2.2",
+    },
+    Entry {
+        id: "ML-KEM-1024",
+        aliases: &[
+            "KYBER-1024",
+            "KYBER1024",
+            "CRYSTALS-KYBER-1024",
+            "MLKEM1024",
+            "2.16.840.1.101.3.4.4.3",
+        ],
+        primitive: Primitive::KeyExchange,
+        risk: QuantumRisk::Resistant,
+        status: AnssiStatus::Recommended,
+        replacement: None,
+        reference: "FIPS 203 (2024-08-13) ; ANSSI-PG-083 v3.00 (2026-03-20), section 2.2.2",
+    },
+    Entry {
+        id: "ML-DSA-44",
+        aliases: &[
+            "DILITHIUM-2",
+            "DILITHIUM2",
+            "CRYSTALS-DILITHIUM-2",
+            "MLDSA44",
+            "2.16.840.1.101.3.4.3.17",
+            // HashML-DSA with SHA-512, same parameter set.
+            "2.16.840.1.101.3.4.3.32",
+        ],
+        primitive: Primitive::Signature,
+        risk: QuantumRisk::Resistant,
+        status: AnssiStatus::Recommended,
+        replacement: None,
+        reference: "FIPS 204 (2024-08-13) ; ANSSI-PG-083 v3.00 (2026-03-20), section 2.2.3",
+    },
+    Entry {
+        id: "ML-DSA-87",
+        aliases: &[
+            "DILITHIUM-5",
+            "DILITHIUM5",
+            "CRYSTALS-DILITHIUM-5",
+            "MLDSA87",
+            "2.16.840.1.101.3.4.3.19",
+            // HashML-DSA with SHA-512.
+            "2.16.840.1.101.3.4.3.34",
+        ],
+        primitive: Primitive::Signature,
+        risk: QuantumRisk::Resistant,
+        status: AnssiStatus::Recommended,
+        replacement: None,
+        reference: "FIPS 204 (2024-08-13) ; ANSSI-PG-083 v3.00 (2026-03-20), section 2.2.3",
+    },
+    // Selected by NIST, but FIPS 206 is still in development: no edition exists
+    // to cite. ANSSI does not name it. Compliant is the neutral value here - not a
+    // target, not condemned - until a standard is published.
+    Entry {
+        id: "FN-DSA",
+        aliases: &[
+            "FALCON",
+            "FALCON-512",
+            "FALCON-1024",
+            "FALCON512",
+            "FALCON1024",
+            "FN-DSA-512",
+            "FN-DSA-1024",
+        ],
+        primitive: Primitive::Signature,
+        risk: QuantumRisk::Resistant,
+        status: AnssiStatus::Compliant,
+        replacement: None,
+        reference: "NIST PQC project page (consulted 2026-12-13): FIPS 206 in development, not yet published",
+    },
+    // Code-based KEM selected as a backup to ML-KEM. NIST IR 8547 (2026-10)
+    // section 4.1.2: « After publication, HQC will also be an approved
+    // post-quantum key-establishment scheme ». Not approved yet.
+    Entry {
+        id: "HQC",
+        aliases: &[
+            "HQC-128",
+            "HQC-192",
+            "HQC-256",
+        ],
+        primitive: Primitive::KeyExchange,
+        risk: QuantumRisk::Resistant,
+        status: AnssiStatus::Compliant,
+        replacement: None,
+        reference: "NIST IR 8545 (2025-03): selected 2025-03-11, standard not yet published",
+    },
+    // Unstructured-lattice KEM, the conservative choice: PG-083 section 2.2.2
+    // accepts Frodo-KEM-640 in hybridation and prefers Frodo-KEM-976; BSI
+    // TR-02102-1 section 2.4.1 recommends FrodoKEM-976 and -1344. NIST chose not
+    // to standardise it.
+    Entry {
+        id: "FRODOKEM",
+        aliases: &[
+            "FRODO-KEM",
+            "FRODOKEM-640",
+            "FRODOKEM-976",
+            "FRODOKEM-1344",
+            "FRODO-KEM-640",
+            "FRODO-KEM-976",
+            "FRODO-KEM-1344",
+            "FRODOKEM-640-AES",
+            "FRODOKEM-640-SHAKE",
+            "FRODOKEM-976-AES",
+            "FRODOKEM-976-SHAKE",
+            "FRODOKEM-1344-AES",
+            "FRODOKEM-1344-SHAKE",
+        ],
+        primitive: Primitive::KeyExchange,
+        risk: QuantumRisk::Resistant,
+        status: AnssiStatus::Compliant,
+        replacement: None,
+        reference: "ANSSI-PG-083 v3.00 (2026-03-20), section 2.2.2 ; BSI TR-02102-1 (2026-01), section 2.4.1",
+    },
+    // Code-based KEM with very large public keys. Recommended by BSI
+    // (TR-02102-1 section 2.4.2, ISO standardisation in progress); PG-083 v3.00
+    // does not name it; not selected by NIST.
+    Entry {
+        id: "CLASSIC-MCELIECE",
+        aliases: &[
+            "MCELIECE",
+            "CLASSIC-MCELIECE-348864",
+            "CLASSIC-MCELIECE-460896",
+            "CLASSIC-MCELIECE-6688128",
+            "CLASSIC-MCELIECE-6960119",
+            "CLASSIC-MCELIECE-8192128",
+        ],
+        primitive: Primitive::KeyExchange,
+        risk: QuantumRisk::Resistant,
+        status: AnssiStatus::Compliant,
+        replacement: None,
+        reference: "BSI TR-02102-1 (2026-01), section 2.4.2",
+    },
+    // Stateful hash-based signatures: secure only if no one-time key is ever
+    // reused, which is an operational property this tool cannot observe.
+    Entry {
+        id: "LMS",
+        aliases: &[
+            "HSS",
+            "HSS-LMS",
+            "LMS-HSS",
+        ],
+        primitive: Primitive::Signature,
+        risk: QuantumRisk::Resistant,
+        status: AnssiStatus::Compliant,
+        replacement: None,
+        reference: "NIST SP 800-208 (2020-10) ; NIST IR 8547 (2026-10), section 4.1.1, table 3",
+    },
+    Entry {
+        id: "XMSS",
+        aliases: &[
+            "XMSSMT",
+            "XMSS-MT",
+        ],
+        primitive: Primitive::Signature,
+        risk: QuantumRisk::Resistant,
+        status: AnssiStatus::Compliant,
+        replacement: None,
+        reference: "NIST SP 800-208 (2020-10) ; NIST IR 8547 (2026-10), section 4.1.1, table 3",
+    },
+    // --- Hybrid TLS 1.3 groups, RFC 10024 --------------------------------
+    // The deployed form of what this table recommends: ML-KEM combined with
+    // ECDHE. Exactly the « mode d hybridation conforme » of PG-083 section 2.2.
+    Entry {
+        id: "X25519MLKEM768",
+        aliases: &[
+            "X25519-MLKEM768",
+            "X25519-ML-KEM-768",
+        ],
+        primitive: Primitive::KeyExchange,
+        risk: QuantumRisk::Resistant,
+        status: AnssiStatus::Recommended,
+        replacement: None,
+        reference: "RFC 10024 (2026-08) ; ANSSI-PG-083 v3.00 (2026-03-20), sections 2.2 et 2.2.2",
+    },
+    Entry {
+        id: "SECP256R1MLKEM768",
+        aliases: &[
+            "SECP256R1-MLKEM768",
+            "P256-MLKEM768",
+        ],
+        primitive: Primitive::KeyExchange,
+        risk: QuantumRisk::Resistant,
+        status: AnssiStatus::Recommended,
+        replacement: None,
+        reference: "RFC 10024 (2026-08) ; ANSSI-PG-083 v3.00 (2026-03-20), sections 2.2 et 2.2.2",
+    },
+    Entry {
+        id: "SECP384R1MLKEM1024",
+        aliases: &[
+            "SECP384R1-MLKEM1024",
+            "P384-MLKEM1024",
+        ],
+        primitive: Primitive::KeyExchange,
+        risk: QuantumRisk::Resistant,
+        status: AnssiStatus::Recommended,
+        replacement: None,
+        reference: "RFC 10024 (2026-08) ; ANSSI-PG-083 v3.00 (2026-03-20), sections 2.2 et 2.2.2",
     },
 ];

@@ -19,6 +19,18 @@ reste stable ; avant 1.0, une version mineure peut la changer.
 - Noms JCA `SHA*withECDSA` et `SHA384/512withRSA` dans la table des algorithmes.
 - `scripts/validate-cbom.sh` : validation d'un CBOM contre les schemas CycloneDX
   1.6 fournis localement (aucun telechargement).
+- Registre : 17 nouvelles lignes, 35 au total. Primitives classiques interdites
+  (MD5, DES, 3DES, RC4) ; jeux de parametres post-quantiques distincts
+  (ML-KEM-512/1024, ML-DSA-44/87, variantes SLH-DSA en alias) ; FN-DSA (FIPS 206
+  non publie), HQC (selectionne le 11/03/2025, non publie), FrodoKEM,
+  Classic McEliece, LMS/HSS et XMSS (SP 800-208) ; groupes hybrides TLS 1.3 de
+  la RFC 10024 (X25519MLKEM768, SecP256r1MLKEM768, SecP384r1MLKEM1024).
+  OID ML-KEM / ML-DSA / SLH-DSA en alias (verifies : NIST CSOR, RFC 9935, 9881, 9909), alias liboqs (Kyber768, Dilithium3...).
+- CBOM : primitive CycloneDX pour chaque ligne du registre et categorie NIST
+  de ML-KEM-512/1024 et ML-DSA-44/87 (FIPS 203, FIPS 204).
+- Les deux profils couvrent chaque nouvelle ligne avec une reference datee ;
+  un mecanisme qu'une source ne nomme pas rend `not-applicable`, jamais
+  `compliant`.
 
 ### Corrige
 

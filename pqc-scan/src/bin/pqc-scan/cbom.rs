@@ -65,7 +65,7 @@ const SCHEMA_URL: &str = "http://cyclonedx.org/schema/bom-1.6.schema.json";
 /// Values are the 1.6 enumeration, verbatim. A row absent from this table emits
 /// no `primitive` rather than a guess, and `every_registry_row_has_a_primitive`
 /// fails the build before that can happen silently.
-const PRIMITIVES: [(&str, &str); 18] = [
+const PRIMITIVES: [(&str, &str); 35] = [
     ("RSA-KEY-TRANSPORT", "pke"),
     ("RSA-SIGNATURE", "signature"),
     ("ECDSA", "signature"),
@@ -86,14 +86,41 @@ const PRIMITIVES: [(&str, &str); 18] = [
     ("ML-KEM-768", "kem"),
     ("ML-DSA-65", "signature"),
     ("SLH-DSA", "signature"),
+    ("MD5", "hash"),
+    ("DES", "block-cipher"),
+    ("3DES", "block-cipher"),
+    ("RC4", "stream-cipher"),
+    ("ML-KEM-512", "kem"),
+    ("ML-KEM-1024", "kem"),
+    ("ML-DSA-44", "signature"),
+    ("ML-DSA-87", "signature"),
+    ("FN-DSA", "signature"),
+    ("HQC", "kem"),
+    ("FRODOKEM", "kem"),
+    ("CLASSIC-MCELIECE", "kem"),
+    ("LMS", "signature"),
+    ("XMSS", "signature"),
+    // Hybrid TLS 1.3 groups (RFC 10024): a key exchange that yields a shared
+    // secret, modelled as a KEM like the ML-KEM component it carries.
+    ("X25519MLKEM768", "kem"),
+    ("SECP256R1MLKEM768", "kem"),
+    ("SECP384R1MLKEM1024", "kem"),
 ];
 
 /// NIST PQC security category, where a standard states it.
 ///
-/// FIPS 203 places ML-KEM-768 in category 3, and FIPS 204 places ML-DSA-65 in
-/// category 3. SLH-DSA is absent because the category depends on the parameter
-/// set, which no call site in this scanner names.
-const NIST_CATEGORIES: [(&str, u64); 2] = [("ML-KEM-768", 3), ("ML-DSA-65", 3)];
+/// FIPS 203 places ML-KEM-512, -768 and -1024 in categories 1, 3 and 5, and
+/// FIPS 204 places ML-DSA-44, -65 and -87 in categories 2, 3 and 5. SLH-DSA is
+/// absent because the category depends on the parameter set, which no call
+/// site in this scanner names.
+const NIST_CATEGORIES: [(&str, u64); 6] = [
+    ("ML-KEM-512", 1),
+    ("ML-KEM-768", 3),
+    ("ML-KEM-1024", 5),
+    ("ML-DSA-44", 2),
+    ("ML-DSA-65", 3),
+    ("ML-DSA-87", 5),
+];
 
 /// CycloneDX 1.6 CBOM.
 pub(crate) struct CbomReport;
