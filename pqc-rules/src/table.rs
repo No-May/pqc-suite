@@ -106,6 +106,18 @@ pub(crate) const ENTRIES: &[Entry] = &[
         aliases: &[
             "RSA-PSS",
             "RSASSA-PSS",
+            // JOSE algorithm names (RFC 7518 section 3.1) and node:crypto
+            // signature digests.
+            "RS256",
+            "RS384",
+            "RS512",
+            "PS256",
+            "PS384",
+            "PS512",
+            "RSA-SHA1",
+            "RSA-SHA256",
+            "RSA-SHA384",
+            "RSA-SHA512",
             "SHA1WITHRSA",
             "SHA1WITHRSAENCRYPTION",
             "1.2.840.113549.1.1.5",

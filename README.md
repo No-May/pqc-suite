@@ -14,7 +14,7 @@ Sortie reelle sur les fixtures du depot, reproductible telle quelle :
 ```
 $ pqc-scan --profile anssi-2026 pqc-scan/tests/fixtures
 ...
-pqc-scan/tests/fixtures/legacy_crypto.go:25:12: high: RSA-KEY-TRANSPORT (score 70)
+pqc-scan/tests/fixtures/legacy_crypto.go:25:12: high: RSA-KEY-TRANSPORT [2048 bits] (score 75)
   anssi-2026: non-compliant
   key, _ := rsa.GenerateKey(rand.Reader, 2048)
   migrate to ML-KEM-768 hybridised with ECDH

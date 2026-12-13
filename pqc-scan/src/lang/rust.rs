@@ -12,7 +12,7 @@
 //! `scoped_identifier` with `path` and `name`, and a method call is a
 //! `field_expression` with `value` and `field`.
 
-use super::{ApiEntry, LanguageSpec, Resolution};
+use super::{no_named_literal, no_positional_integer, ApiEntry, LanguageSpec, Resolution};
 use tree_sitter::Node;
 
 /// Ambiguity shared by the asymmetric key generation entries.
@@ -27,6 +27,8 @@ pub(crate) static RUST: LanguageSpec = LanguageSpec {
     api: API,
     callee_at,
     string_argument,
+    named_literal: no_named_literal,
+    positional_integer: no_positional_integer,
 };
 
 static API: &[ApiEntry] = &[
@@ -34,36 +36,43 @@ static API: &[ApiEntry] = &[
     ApiEntry {
         callee: "Sha1::new",
         algorithm: Resolution::Fixed("SHA-1"),
+        strength: None,
         caveat: None,
     },
     ApiEntry {
         callee: "sha1::Sha1::new",
         algorithm: Resolution::Fixed("SHA-1"),
+        strength: None,
         caveat: None,
     },
     ApiEntry {
         callee: "Sha1::digest",
         algorithm: Resolution::Fixed("SHA-1"),
+        strength: None,
         caveat: None,
     },
     ApiEntry {
         callee: "Sha256::new",
         algorithm: Resolution::Fixed("SHA-256"),
+        strength: None,
         caveat: None,
     },
     ApiEntry {
         callee: "sha2::Sha256::new",
         algorithm: Resolution::Fixed("SHA-256"),
+        strength: None,
         caveat: None,
     },
     ApiEntry {
         callee: "Sha256::digest",
         algorithm: Resolution::Fixed("SHA-256"),
+        strength: None,
         caveat: None,
     },
     ApiEntry {
         callee: "Sha3_256::new",
         algorithm: Resolution::Fixed("SHA3-256"),
+        strength: None,
         caveat: None,
     },
     // MD5 is deliberately absent: the rule base carries no row for it, and a
@@ -73,42 +82,50 @@ static API: &[ApiEntry] = &[
     ApiEntry {
         callee: "RsaPrivateKey::new",
         algorithm: Resolution::Fixed("RSA-KEY-TRANSPORT"),
+        strength: None,
         caveat: Some(GENERATION_CAVEAT),
     },
     ApiEntry {
         callee: "rsa::RsaPrivateKey::new",
         algorithm: Resolution::Fixed("RSA-KEY-TRANSPORT"),
+        strength: None,
         caveat: Some(GENERATION_CAVEAT),
     },
     ApiEntry {
         callee: "Oaep::new",
         algorithm: Resolution::Fixed("RSA-KEY-TRANSPORT"),
+        strength: None,
         caveat: None,
     },
     ApiEntry {
         callee: "Pkcs1v15Sign::new",
         algorithm: Resolution::Fixed("RSA-SIGNATURE"),
+        strength: None,
         caveat: None,
     },
     // Elliptic curve signature and exchange.
     ApiEntry {
         callee: "SigningKey::random",
         algorithm: Resolution::Fixed("ECDSA"),
+        strength: None,
         caveat: Some("the curve comes from the crate in scope; confirm the import"),
     },
     ApiEntry {
         callee: "ed25519_dalek::SigningKey::generate",
         algorithm: Resolution::Fixed("ED25519"),
+        strength: None,
         caveat: None,
     },
     ApiEntry {
         callee: "EphemeralSecret::random",
         algorithm: Resolution::Fixed("ECDH"),
+        strength: None,
         caveat: None,
     },
     ApiEntry {
         callee: "x25519_dalek::EphemeralSecret::random",
         algorithm: Resolution::Fixed("ECDH"),
+        strength: None,
         caveat: None,
     },
     // ring exposes its digests through one function taking an algorithm
@@ -118,17 +135,20 @@ static API: &[ApiEntry] = &[
     ApiEntry {
         callee: "ring::digest::digest",
         algorithm: Resolution::Argument { index: 0 },
+        strength: None,
         caveat: Some("ring names the digest by constant; only a literal argument resolves here"),
     },
     // AEAD. Quantum-resistant at 256 bits, recorded for inventory completeness.
     ApiEntry {
         callee: "Aes256Gcm::new",
         algorithm: Resolution::Fixed("AES-256-GCM"),
+        strength: None,
         caveat: None,
     },
     ApiEntry {
         callee: "Aes128Gcm::new",
         algorithm: Resolution::Fixed("AES-128-GCM"),
+        strength: None,
         caveat: None,
     },
 ];

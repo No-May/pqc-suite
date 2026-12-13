@@ -1,0 +1,11 @@
+const crypto = require('crypto');
+const jwt = require('jsonwebtoken');
+crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+crypto.generateKeyPairSync('rsa', { modulusLength: size });
+crypto.createHash('md5');
+crypto.createSign('RSA-SHA256');
+crypto.createCipheriv('aes-128-cbc', k, iv);
+crypto.createCipheriv('des-ede3-cbc', k, iv);
+crypto.createCipheriv('rc4', k, null);
+jwt.sign({}, k, { algorithm: 'ES256' });
+jwt.sign({}, k, { algorithm });

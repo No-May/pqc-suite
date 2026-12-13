@@ -435,6 +435,35 @@ static NIST_FIPS_203: &[Row] = &[
     },
 ];
 
+/// Smallest modulus that reaches 112 bits of classical security, for RSA and
+/// finite-field Diffie-Hellman: NIST SP 800-57 Part 1 Rev. 5 (2020-05),
+/// table 2.
+const NIST_MIN_MODULUS_BITS: u32 = 2048;
+
+/// Settle an `undetermined` row when the finding carries the missing input.
+///
+/// Only one case is modelled, and only for the NIST frame: NIST IR 8547
+/// (2026-10) tables 2 and 4 list the quantum-vulnerable schemes with
+/// « >= 112 bits of classical security strength » as the only parameters
+/// still approved. A modulus stated below 2048 bits is therefore outside the
+/// standard today, whatever the lifetime. At or above it, the verdict still
+/// turns on the intended lifetime (deprecated after 2030, disallowed after
+/// 2035), which the scan does not receive, so it stays `undetermined`.
+fn refine_with_strength(profile: &ComplianceProfile, row: &Row, finding: &Finding) -> Verdict {
+    let modulus_based = matches!(row.id, "RSA-KEY-TRANSPORT" | "RSA-SIGNATURE" | "DH");
+    if !matches!(profile, ComplianceProfile::NistFips203)
+        || row.verdict != Verdict::Undetermined
+        || !modulus_based
+        || finding.strength.named_curve().is_some()
+    {
+        return row.verdict;
+    }
+    match finding.strength.bits() {
+        Some(bits) if bits.get() < NIST_MIN_MODULUS_BITS => Verdict::NonCompliant,
+        _ => row.verdict,
+    }
+}
+
 /// A built-in profile, evaluating findings against one publication.
 pub struct StaticProfile {
     profile: ComplianceProfile,
@@ -485,9 +514,10 @@ impl ComplianceRuleSet for StaticProfile {
         // A built-in table cannot hold two rows for one primitive: an invariant
         // test rejects that at build time, so ProfileConflict is unreachable
         // here. It stays in the trait signature for profiles loaded from disk.
-        Ok(self
-            .row(&finding.algorithm)
-            .map_or(Verdict::NotApplicable, |row| row.verdict))
+        let Some(row) = self.row(&finding.algorithm) else {
+            return Ok(Verdict::NotApplicable);
+        };
+        Ok(refine_with_strength(&self.profile, row, finding))
     }
 
     fn requirements(&self) -> &[Requirement] {
@@ -787,5 +817,27 @@ mod tests {
                 assert_ne!(verdict(&profile, id), Verdict::Compliant, "{id}");
             }
         }
+    }
+
+    #[test]
+    fn a_stated_modulus_below_112_bits_settles_the_nist_verdict() {
+        use pqc_core::finding::KeyStrength;
+        use std::num::NonZeroU32;
+        let profile =
+            StaticProfile::for_profile(&ComplianceProfile::NistFips203).expect("built-in profile");
+        let with_bits = |id: &str, bits: u32| {
+            let mut sample = finding(id);
+            sample.strength = KeyStrength::Bits(NonZeroU32::new(bits).expect("non-zero"));
+            profile.evaluate(&sample).expect("no conflict")
+        };
+        assert_eq!(with_bits("RSA-SIGNATURE", 1024), Verdict::NonCompliant);
+        assert_eq!(with_bits("DH", 1024), Verdict::NonCompliant);
+        // At 2048 bits the lifetime decides, and the scan does not know it.
+        assert_eq!(with_bits("RSA-KEY-TRANSPORT", 2048), Verdict::Undetermined);
+        // An unknown size changes nothing.
+        assert_eq!(
+            verdict(&ComplianceProfile::NistFips203, "RSA-SIGNATURE"),
+            Verdict::Undetermined
+        );
     }
 }

@@ -53,6 +53,55 @@ pub(crate) enum Resolution {
     /// string to the registry would resolve nothing, and reading past the first
     /// segment would attribute a mode to a primitive the row does not model.
     Transformation { index: usize },
+    /// A string literal passed as a named argument names it: a Python keyword
+    /// argument (`jwt.encode(..., algorithm="RS256")`) or a property of an
+    /// object literal argument in JavaScript (`{ algorithm: 'RS256' }`).
+    ///
+    /// Same rule as `Argument`: a variable or an interpolated value produces
+    /// nothing.
+    Named { name: &'static str },
+}
+
+/// Where a call site states the key size, when it does.
+///
+/// Only an integer literal counts. `key_size=bits` is not a size, it is a
+/// variable, and reading it as one would fabricate exactly the input a dated
+/// threshold consumes (ADR-018).
+pub(crate) enum Size {
+    /// Integer literal at this positional index (`RSA.generate(2048)`).
+    Positional(usize),
+    /// Integer literal passed under this name (`key_size=2048`,
+    /// `modulusLength: 2048`).
+    Named(&'static str),
+}
+
+/// A literal read at a named argument.
+pub(crate) enum Literal {
+    /// String literal, quotes removed.
+    Text(String),
+    /// Non-negative integer literal that fits in 32 bits.
+    Integer(u32),
+}
+
+/// Grammar hook for languages without named arguments.
+pub(crate) fn no_named_literal(_call: Node<'_>, _name: &str, _source: &[u8]) -> Option<Literal> {
+    None
+}
+
+/// Grammar hook for languages where no positional size is read yet.
+pub(crate) fn no_positional_integer(_call: Node<'_>, _index: usize, _source: &[u8]) -> Option<u32> {
+    None
+}
+
+/// Parse an integer literal as written in source: decimal digits, with the
+/// `_` separators Python, JavaScript, Go and Rust all allow. Anything else - a
+/// hexadecimal, a float, a suffix - is not read.
+pub(crate) fn parse_integer(text: &str) -> Option<u32> {
+    let digits: String = text.chars().filter(|c| *c != '_').collect();
+    if digits.is_empty() || !digits.chars().all(|c| c.is_ascii_digit()) {
+        return None;
+    }
+    digits.parse().ok()
 }
 
 /// One row of a language's cryptographic API surface.
@@ -67,6 +116,8 @@ pub(crate) struct ApiEntry {
     /// say which. Carried into the finding so the reader sees the doubt instead
     /// of trusting a coin flip.
     pub(crate) caveat: Option<&'static str>,
+    /// Where the key size is stated at this call site, if anywhere.
+    pub(crate) strength: Option<Size>,
 }
 
 /// Everything the engine needs to scan one language.
@@ -85,6 +136,10 @@ pub struct LanguageSpec {
     pub(crate) callee_at: fn(Node<'_>, &[u8]) -> Option<String>,
     /// Content of the nth positional argument when it is a string literal.
     pub(crate) string_argument: fn(Node<'_>, usize, &[u8]) -> Option<String>,
+    /// Literal passed under a name: keyword argument or object property.
+    pub(crate) named_literal: fn(Node<'_>, &str, &[u8]) -> Option<Literal>,
+    /// Integer literal at the nth positional argument.
+    pub(crate) positional_integer: fn(Node<'_>, usize, &[u8]) -> Option<u32>,
 }
 
 impl LanguageSpec {

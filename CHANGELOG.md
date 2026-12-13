@@ -19,6 +19,19 @@ reste stable ; avant 1.0, une version mineure peut la changer.
 - Noms JCA `SHA*withECDSA` et `SHA384/512withRSA` dans la table des algorithmes.
 - `scripts/validate-cbom.sh` : validation d'un CBOM contre les schemas CycloneDX
   1.6 fournis localement (aucun telechargement).
+- Detection : MD5, DES/3DES, RC4, X25519/X448/Ed25519/Ed448 (cryptography),
+  idiomes PyCryptodome (`RSA.generate`, `DES3.new`, `PKCS1_OAEP`...), chaines
+  de chiffrement node:crypto (`createCipheriv('aes-128-cbc')`,
+  `createSign('RSA-SHA256')`), algorithmes JWT (PyJWT `algorithm=`,
+  jsonwebtoken `{ algorithm }`, jose `importPKCS8(pem, alg)`), crypto/md5,
+  crypto/des, crypto/rc4 et crypto/mlkem en Go, et adoption post-quantique
+  (liboqs `KeyEncapsulation("Kyber768")`), rapportee en constat informatif.
+- Taille de cle lue dans le code quand elle est un entier litteral
+  (`key_size=2048`, `modulusLength: 2048`, `RSA.generate(3072)`,
+  `rsa.GenerateKey(rand.Reader, 1024)`) ; le score RSA/DH/DSA en depend
+  (85 sous 2048 bits, 75 de 2048 a 3071, 70 au-dela ou inconnu).
+- Profil `nist-fips-203` : un module RSA/DH declare sous 2048 bits rend
+  `non-compliant` au lieu de `undetermined` (NIST IR 8547, tableaux 2 et 4).
 - Registre : 17 nouvelles lignes, 35 au total. Primitives classiques interdites
   (MD5, DES, 3DES, RC4) ; jeux de parametres post-quantiques distincts
   (ML-KEM-512/1024, ML-DSA-44/87, variantes SLH-DSA en alias) ; FN-DSA (FIPS 206

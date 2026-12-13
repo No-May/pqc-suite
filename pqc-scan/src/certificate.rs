@@ -347,7 +347,7 @@ impl CertificateDetector {
             .and_modify(|count| *count = count.saturating_add(1))
             .or_insert(1);
 
-        let (severity, score) = provisional_rating(algorithm);
+        let (severity, score) = provisional_rating(algorithm, &strength);
 
         Finding {
             id: FindingId::new(format!(

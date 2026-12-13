@@ -5,7 +5,7 @@
 //! building its identifier. Everything grammar-specific lives behind a
 //! [`crate::lang::LanguageSpec`].
 
-use crate::lang::{self, ApiEntry, LanguageSpec, Resolution};
+use crate::lang::{self, ApiEntry, LanguageSpec, Literal, Resolution, Size};
 use crate::rating::{provisional_rating, sanitise};
 use crate::walk::collect_files;
 use pqc_core::algorithm::{Algorithm, AlgorithmId, AlgorithmRegistry};
@@ -137,7 +137,15 @@ impl SourceDetector {
             let Some(algorithm) = self.resolve(entry, node, source.as_bytes()) else {
                 continue;
             };
-            findings.push(self.build_finding(node, entry, algorithm, &context, occurrences));
+            let strength = self.strength(entry, node, source.as_bytes());
+            findings.push(self.build_finding(
+                node,
+                entry,
+                algorithm,
+                strength,
+                &context,
+                occurrences,
+            ));
         }
         findings
     }
@@ -191,7 +199,26 @@ impl SourceDetector {
                 let named = written.split('/').next()?;
                 self.registry.resolve(named)
             }
+            Resolution::Named { name } => match (self.spec.named_literal)(node, name, source)? {
+                Literal::Text(written) => self.registry.resolve(&written),
+                Literal::Integer(_) => None,
+            },
         }
+    }
+
+    /// Key size the call site states as an integer literal, or
+    /// `KeyStrength::Unknown`. Never inferred from a default or a variable.
+    fn strength(&self, entry: &ApiEntry, node: Node<'_>, source: &[u8]) -> KeyStrength {
+        let bits = match entry.strength {
+            None => None,
+            Some(Size::Positional(index)) => (self.spec.positional_integer)(node, index, source),
+            Some(Size::Named(name)) => match (self.spec.named_literal)(node, name, source) {
+                Some(Literal::Integer(bits)) => Some(bits),
+                _ => None,
+            },
+        };
+        bits.and_then(NonZeroU32::new)
+            .map_or(KeyStrength::Unknown, KeyStrength::Bits)
     }
 
     fn build_finding(
@@ -199,6 +226,7 @@ impl SourceDetector {
         node: Node<'_>,
         entry: &ApiEntry,
         algorithm: &Algorithm,
+        strength: KeyStrength,
         context: &FileContext<'_>,
         occurrences: &mut BTreeMap<String, u32>,
     ) -> Finding {
@@ -218,7 +246,7 @@ impl SourceDetector {
             .and_modify(|count| *count = count.saturating_add(1))
             .or_insert(1);
 
-        let (severity, score) = provisional_rating(algorithm);
+        let (severity, score) = provisional_rating(algorithm, &strength);
 
         Finding {
             id: FindingId::new(format!(
@@ -228,10 +256,9 @@ impl SourceDetector {
                 sanitise(&display_path.display().to_string())
             )),
             detector: DetectorKind::StaticSource,
-            // No source-level extraction yet: a key size written as an
-            // argument is read by nothing today. ADR-018 records why the
-            // certificate path came first.
-            strength: KeyStrength::Unknown,
+            // Read only where the table says the call states it, and only as
+            // an integer literal (ADR-018).
+            strength,
             algorithm: algorithm.id.clone(),
             location,
             severity,

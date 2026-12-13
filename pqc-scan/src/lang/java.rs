@@ -18,7 +18,7 @@
 //! receiver is a `field_access` with `object` and `field`, and a string literal
 //! holds its text in a `string_fragment` child.
 
-use super::{ApiEntry, LanguageSpec, Resolution};
+use super::{no_named_literal, no_positional_integer, ApiEntry, LanguageSpec, Resolution};
 use tree_sitter::Node;
 
 /// Ambiguity shared by the key generation factories.
@@ -37,6 +37,8 @@ pub(crate) static JAVA: LanguageSpec = LanguageSpec {
     api: API,
     callee_at,
     string_argument,
+    named_literal: no_named_literal,
+    positional_integer: no_positional_integer,
 };
 
 static API: &[ApiEntry] = &[
@@ -46,11 +48,13 @@ static API: &[ApiEntry] = &[
         callee: "MessageDigest.getInstance",
         algorithm: Resolution::Argument { index: 0 },
         caveat: None,
+        strength: None,
     },
     ApiEntry {
         callee: "java.security.MessageDigest.getInstance",
         algorithm: Resolution::Argument { index: 0 },
         caveat: None,
+        strength: None,
     },
     // java.security.Signature. The JCA name folds the digest and the signature
     // scheme into one token - "SHA256withRSA" - and the registry carries those
@@ -59,11 +63,13 @@ static API: &[ApiEntry] = &[
         callee: "Signature.getInstance",
         algorithm: Resolution::Argument { index: 0 },
         caveat: None,
+        strength: None,
     },
     ApiEntry {
         callee: "java.security.Signature.getInstance",
         algorithm: Resolution::Argument { index: 0 },
         caveat: None,
+        strength: None,
     },
     // javax.crypto.Cipher. The argument is a transformation, not a bare
     // algorithm: "RSA/ECB/OAEPPadding", "AES/GCM/NoPadding". Only the first
@@ -77,11 +83,13 @@ static API: &[ApiEntry] = &[
         callee: "Cipher.getInstance",
         algorithm: Resolution::Transformation { index: 0 },
         caveat: None,
+        strength: None,
     },
     ApiEntry {
         callee: "javax.crypto.Cipher.getInstance",
         algorithm: Resolution::Transformation { index: 0 },
         caveat: None,
+        strength: None,
     },
     // java.security.KeyPairGenerator and KeyFactory. Asymmetric key material
     // whose eventual use the site does not state.
@@ -89,16 +97,19 @@ static API: &[ApiEntry] = &[
         callee: "KeyPairGenerator.getInstance",
         algorithm: Resolution::Argument { index: 0 },
         caveat: Some(GENERATION_CAVEAT),
+        strength: None,
     },
     ApiEntry {
         callee: "java.security.KeyPairGenerator.getInstance",
         algorithm: Resolution::Argument { index: 0 },
         caveat: Some(GENERATION_CAVEAT),
+        strength: None,
     },
     ApiEntry {
         callee: "KeyFactory.getInstance",
         algorithm: Resolution::Argument { index: 0 },
         caveat: Some(GENERATION_CAVEAT),
+        strength: None,
     },
     // javax.crypto.KeyAgreement. "ECDH", "DH", "X25519" - unambiguous, the
     // factory exists only for key establishment.
@@ -106,11 +117,13 @@ static API: &[ApiEntry] = &[
         callee: "KeyAgreement.getInstance",
         algorithm: Resolution::Argument { index: 0 },
         caveat: None,
+        strength: None,
     },
     ApiEntry {
         callee: "javax.crypto.KeyAgreement.getInstance",
         algorithm: Resolution::Argument { index: 0 },
         caveat: None,
+        strength: None,
     },
     // javax.crypto.KeyGenerator is absent for the same reason as
     // `Cipher.getInstance("AES/...")`: "AES" names no key length, and the

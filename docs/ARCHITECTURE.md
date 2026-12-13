@@ -1203,6 +1203,33 @@ litteral : ni l'un ni l'autre n'est atteignable par le seul crochet
 d'extraction existant, qui lit une chaine en position. C'est un crochet de
 grammaire supplementaire par langage, pas une extension de celui-ci.
 
+### Note : la taille lue dans le code (decembre 2026)
+
+La limite ci-dessus est levee pour les sites qui ecrivent la taille en entier
+litteral. Chaque langage gagne deux crochets de grammaire -
+`named_literal` (argument nomme Python, propriete d'objet litteral JavaScript)
+et `positional_integer` - et une ligne de table dit ou lire la taille
+(`Size::Named("key_size")`, `Size::Positional(1)`). `key_size=bits` ne produit
+rien : une variable n'est pas une taille, et la deviner fabriquerait l'entree
+qu'une regle datee consomme.
+
+Deux consommateurs, et pas plus :
+
+- **Le score**, pour les primitives a module (RSA, DH, DSA) : 85 sous 2048 bits
+  (en deca de RegleFactorisation.1 / RegleLogDiscretGFp.1, PG-083 sections
+  2.2.1.1 et 2.2.1.2), 75 de 2048 a 3071 bits (conforme jusqu'a fin 2030
+  seulement, regles .2), 70 au-dela ou si la taille est inconnue. La severite
+  reste High : Shor casse toutes ces tailles, le score ordonne le travail.
+- **Le profil `nist-fips-203`** : NIST IR 8547 (2026-10), tableaux 2 et 4,
+  n'approuve plus que les parametres d'au moins 112 bits de securite classique,
+  soit un module d'au moins 2048 bits (SP 800-57 partie 1 rev. 5, tableau 2).
+  En dessous, le verdict devient `non-compliant` ; a partir de 2048 bits, il
+  reste `undetermined`, la duree de vie attendue (deprecie apres 2030, interdit
+  apres 2035) n'etant toujours pas une entree du scan.
+
+Le profil `anssi-2026` ne change pas : ReglePQSecuAsym condamne deja ces
+primitives quelle que soit leur taille.
+
 ## ADR-019 - EdDSA est une ligne, pas un alias d'ECDSA
 
 **Contexte.** Ed25519 n'etait ni dans la table des algorithmes ni dans la table
