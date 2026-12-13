@@ -7,7 +7,7 @@
 //! stays readable - which matters more here than the ergonomics, since a
 //! misparsed `--exclude` silently scans a directory the user meant to keep out.
 
-use pqc_core::compliance::{ComplianceProfile, ProfileId};
+use pqc_core::compliance::{ComplianceProfile, ProfileId, ReferenceDate};
 use pqc_core::finding::Severity;
 use std::fmt;
 use std::path::PathBuf;
@@ -27,6 +27,8 @@ OPTIONS:
         --profile <NAME>          anssi-2026, nist-fips-203, bsi-tr-02102-1,
                                   cnsa-2.0, or custom:<id>
                                   (default: anssi-2026)
+        --as-of <YYYY-MM-DD>      Date dated clauses are evaluated at
+                                  (default: today, recorded in the report)
         --min-severity <NAME>     Report findings at or above this bucket
                                   (default: informational)
         --fail-on <NAME>          Exit 1 when a finding reaches this bucket
@@ -46,6 +48,8 @@ VERDICTS:
     undetermined              the profile has a rule, the scan lacks the input
                               to apply it (a key size, for instance)
     recommendation-not-met    satisfies every rule, misses a recommendation
+    transitional              accepted today, until a deadline the source
+                              sets (evaluated at --as-of)
     not-applicable            the profile says nothing about this primitive
     compliant                 satisfies the profile
 
@@ -83,6 +87,8 @@ pub(crate) struct Options {
     pub(crate) excluded: Vec<PathBuf>,
     pub(crate) anonymize: bool,
     pub(crate) profile: ComplianceProfile,
+    /// Date dated clauses are evaluated at; today when absent.
+    pub(crate) as_of: Option<ReferenceDate>,
     pub(crate) min_severity: Severity,
     pub(crate) fail_on: Severity,
 }
@@ -166,6 +172,7 @@ where
     let mut excluded = Vec::new();
     let mut anonymize = false;
     let mut profile = ComplianceProfile::default();
+    let mut as_of = None;
     let mut min_severity = Severity::Informational;
     let mut fail_on = Severity::High;
 
@@ -188,6 +195,14 @@ where
             Long("anonymize") => anonymize = true,
             Long("profile") => {
                 profile = parse_profile(&value_of(&mut parser, "--profile")?);
+            }
+            Long("as-of") => {
+                let value = value_of(&mut parser, "--as-of")?;
+                as_of = Some(ReferenceDate::parse(&value).ok_or_else(|| {
+                    UsageError(format!(
+                        "--as-of expects a date as YYYY-MM-DD, got: {value}"
+                    ))
+                })?);
             }
             Long("min-severity") => {
                 min_severity =
@@ -217,6 +232,7 @@ where
         excluded,
         anonymize,
         profile,
+        as_of,
         min_severity,
         fail_on,
     })))

@@ -26,7 +26,9 @@
 use crate::registry::normalise;
 use crate::StaticRegistry;
 use pqc_core::algorithm::{AlgorithmId, AlgorithmRegistry};
-use pqc_core::compliance::{ComplianceProfile, ComplianceRuleSet, Requirement, Verdict};
+use pqc_core::compliance::{
+    Basis, ComplianceProfile, ComplianceRuleSet, Evaluation, ReferenceDate, Requirement, Verdict,
+};
 use pqc_core::error::CoreError;
 use pqc_core::finding::Finding;
 use std::sync::OnceLock;
@@ -35,827 +37,1357 @@ use std::sync::OnceLock;
 struct Row {
     /// Identifier as it appears in the algorithm table.
     id: &'static str,
-    /// What the profile says about it.
+    /// What the profile says about it when the finding carries no size.
     verdict: Verdict,
-    /// Clause the verdict is drawn from.
+    /// Whether the clause states the verdict or the tool applies it.
+    basis: Basis,
+    /// Clause the verdict is drawn from, with the dated edition.
     reference: &'static str,
+    /// One-line reason, printed next to the verdict.
+    rationale: &'static str,
 }
 
-/// ANSSI post-quantum migration guidance.
-///
-/// The rows here do not turn on a size. RegleFactorisation sets a minimum RSA
-/// modulus, but ReglePQSecuAsym rules out the primitive whatever that modulus
-/// is: no size rescues something Shor breaks, so the verdict is reached without
-/// the input the NIST frame is still waiting for.
+impl Row {
+    const fn new(
+        id: &'static str,
+        verdict: Verdict,
+        basis: Basis,
+        reference: &'static str,
+        rationale: &'static str,
+    ) -> Self {
+        Self {
+            id,
+            verdict,
+            basis,
+            reference,
+            rationale,
+        }
+    }
+}
+
+/// ANSSI-PG-083 v3.00 (2026-03-20). See ADR-029 for the reading of
+/// ReglePQSecuAsym: it binds « lorsqu une securite post-quantique est visee »,
+/// so a classical primitive of conformant size is not a breach by itself.
 static ANSSI_2026: &[Row] = &[
-    // Broken by Shor. No size rescues them, so the verdict depends on no
-    // missing input, unlike the RegleFactorisation thresholds.
-    Row {
-        id: "RSA-KEY-TRANSPORT",
-        verdict: Verdict::NonCompliant,
-        reference:
-            "ANSSI-PG-083 v3.00 (2026-03-20), section 2.2 (ReglePQSecuAsym) ; section 2.2.1.1",
-    },
-    Row {
-        id: "RSA-SIGNATURE",
-        verdict: Verdict::NonCompliant,
-        reference:
-            "ANSSI-PG-083 v3.00 (2026-03-20), section 2.2 (ReglePQSecuAsym) ; section 2.2.1.1",
-    },
-    Row {
-        id: "ECDSA",
-        verdict: Verdict::NonCompliant,
-        reference:
-            "ANSSI-PG-083 v3.00 (2026-03-20), section 2.2 (ReglePQSecuAsym) ; section 2.2.1.2",
-    },
-    Row {
-        id: "ECDH",
-        verdict: Verdict::NonCompliant,
-        reference:
-            "ANSSI-PG-083 v3.00 (2026-03-20), section 2.2 (ReglePQSecuAsym) ; section 2.2.1.2",
-    },
-    // EdDSA rests on the elliptic curve discrete logarithm, like ECDSA:
-    // ReglePQSecuAsym does not distinguish between the schemes, it rules out
-    // the family. No size and no date rescue what Shor breaks.
-    Row {
-        id: "ED25519",
-        verdict: Verdict::NonCompliant,
-        reference:
-            "ANSSI-PG-083 v3.00 (2026-03-20), section 2.2 (ReglePQSecuAsym) ; section 2.2.1.2",
-    },
-    Row {
-        id: "ED448",
-        verdict: Verdict::NonCompliant,
-        reference:
-            "ANSSI-PG-083 v3.00 (2026-03-20), section 2.2 (ReglePQSecuAsym) ; section 2.2.1.2",
-    },
-    Row {
-        id: "DH",
-        verdict: Verdict::NonCompliant,
-        reference:
-            "ANSSI-PG-083 v3.00 (2026-03-20), section 2.2 (ReglePQSecuAsym) ; section 2.2.1.2",
-    },
-    Row {
-        id: "DSA",
-        verdict: Verdict::NonCompliant,
-        reference: "FIPS 186-5 (2023-02-03), section 4",
-    },
-    // The point where the two profiles diverge. Sections 2.2.2 and 2.2.3: the
-    // post-quantum mechanism alone does not satisfy RegleSecuAsym.
-    Row {
-        id: "ML-KEM-768",
-        verdict: Verdict::NonCompliant,
-        reference: "ANSSI-PG-083 v3.00 (2026-03-20), section 2.2.2 (RegleSecuAsym)",
-    },
-    Row {
-        id: "ML-DSA-65",
-        verdict: Verdict::NonCompliant,
-        reference: "ANSSI-PG-083 v3.00 (2026-03-20), section 2.2.3 (RegleSecuAsym)",
-    },
-    Row {
-        id: "SLH-DSA",
-        verdict: Verdict::Compliant,
-        reference: "ANSSI-PG-083 v3.00 (2026-03-20), section 2.2.3",
-    },
-    // Symmetric. RegleTailleCleSym sets the mandatory floor,
-    // RecoPQTailleCleSym advises 192 bits: AES-128 violates nothing and misses
-    // the recommendation. The two verdicts differ because the two clauses
-    // differ.
-    Row {
-        id: "AES-128-GCM",
-        verdict: Verdict::RecommendationNotMet,
-        reference: "ANSSI-PG-083 v3.00 (2026-03-20), section 2.1.1 (RecoPQTailleCleSym)",
-    },
-    Row {
-        id: "AES-256-GCM",
-        verdict: Verdict::Compliant,
-        reference: "ANSSI-PG-083 v3.00 (2026-03-20), section 2.1.1 (RecoPQTailleCleSym)",
-    },
-    // Digests, section 2.1.4 (not 2.1.3, which covers MACs). RegleHachage.1
-    // sets a 256-bit floor, which SHA-1 misses. RecoPQHachage advises digests
-    // of at least 384 bits when post-quantum security is sought, and the
-    // section names SHA2-256 and SHA3-256 as not meeting it: the same
-    // rule/recommendation split as AES-128, hence the same verdict.
-    Row {
-        id: "SHA-1",
-        verdict: Verdict::NonCompliant,
-        reference:
-            "ANSSI-PG-083 v3.00 (2026-03-20), section 2.1.4 (RegleHachage.1, RegleHachage.2)",
-    },
-    Row {
-        id: "SHA-256",
-        verdict: Verdict::RecommendationNotMet,
-        reference: "ANSSI-PG-083 v3.00 (2026-03-20), section 2.1.4 (RecoPQHachage)",
-    },
-    Row {
-        id: "SHA-384",
-        verdict: Verdict::Compliant,
-        reference: "ANSSI-PG-083 v3.00 (2026-03-20), section 2.1.4 (RecoPQHachage)",
-    },
-    Row {
-        id: "SHA-512",
-        verdict: Verdict::Compliant,
-        reference: "ANSSI-PG-083 v3.00 (2026-03-20), section 2.1.4 (RecoPQHachage)",
-    },
-    Row {
-        id: "SHA3-256",
-        verdict: Verdict::RecommendationNotMet,
-        reference: "ANSSI-PG-083 v3.00 (2026-03-20), section 2.1.4 (RecoPQHachage)",
-    },
-    Row {
-        id: "MD5",
-        verdict: Verdict::NonCompliant,
-        reference: "ANSSI-PG-083 v3.00 (2026-03-20), section 2.1.4 (RegleHachage.1)",
-    },
-    Row {
-        id: "DES",
-        verdict: Verdict::NonCompliant,
-        reference: "ANSSI-PG-083 v3.00 (2026-03-20), section 2.1.1 (RegleTailleCleSym)",
-    },
-    Row {
-        id: "3DES",
-        verdict: Verdict::NonCompliant,
-        reference: "ANSSI-PG-083 v3.00 (2026-03-20), sections 2.1.1 (RegleTailleCleSym) et 2.1.2.1 (RegleTailleBlocSym)",
-    },
-    Row {
-        id: "RC4",
-        verdict: Verdict::NonCompliant,
-        reference: "RFC 7465 (2015-02); not named by ANSSI-PG-083 v3.00 (2026-03-20)",
-    },
-    Row {
-        id: "ML-KEM-512",
-        verdict: Verdict::NonCompliant,
-        reference: "ANSSI-PG-083 v3.00 (2026-03-20), section 2.2.2 (RegleSecuAsym)",
-    },
-    Row {
-        id: "ML-KEM-1024",
-        verdict: Verdict::NonCompliant,
-        reference: "ANSSI-PG-083 v3.00 (2026-03-20), section 2.2.2 (RegleSecuAsym)",
-    },
-    Row {
-        id: "ML-DSA-44",
-        verdict: Verdict::NonCompliant,
-        reference: "ANSSI-PG-083 v3.00 (2026-03-20), section 2.2.3 (RegleSecuAsym)",
-    },
-    Row {
-        id: "ML-DSA-87",
-        verdict: Verdict::NonCompliant,
-        reference: "ANSSI-PG-083 v3.00 (2026-03-20), section 2.2.3 (RegleSecuAsym)",
-    },
-    Row {
-        id: "FRODOKEM",
-        verdict: Verdict::NonCompliant,
-        reference: "ANSSI-PG-083 v3.00 (2026-03-20), section 2.2.2 (RegleSecuAsym, unless hybridised)",
-    },
-    Row {
-        id: "FN-DSA",
-        verdict: Verdict::NotApplicable,
-        reference: "ANSSI-PG-083 v3.00 (2026-03-20) does not name this mechanism",
-    },
-    Row {
-        id: "HQC",
-        verdict: Verdict::NotApplicable,
-        reference: "ANSSI-PG-083 v3.00 (2026-03-20) does not name this mechanism",
-    },
-    Row {
-        id: "CLASSIC-MCELIECE",
-        verdict: Verdict::NotApplicable,
-        reference: "ANSSI-PG-083 v3.00 (2026-03-20) does not name this mechanism",
-    },
-    Row {
-        id: "LMS",
-        verdict: Verdict::NotApplicable,
-        reference: "ANSSI-PG-083 v3.00 (2026-03-20) does not name this mechanism",
-    },
-    Row {
-        id: "XMSS",
-        verdict: Verdict::NotApplicable,
-        reference: "ANSSI-PG-083 v3.00 (2026-03-20) does not name this mechanism",
-    },
-    Row {
-        id: "X25519MLKEM768",
-        verdict: Verdict::Compliant,
-        reference: "ANSSI-PG-083 v3.00 (2026-03-20), section 2.2 (hybridation) et section 2.2.2",
-    },
-    Row {
-        id: "SECP256R1MLKEM768",
-        verdict: Verdict::Compliant,
-        reference: "ANSSI-PG-083 v3.00 (2026-03-20), section 2.2 (hybridation) et section 2.2.2",
-    },
-    Row {
-        id: "SECP384R1MLKEM1024",
-        verdict: Verdict::Compliant,
-        reference: "ANSSI-PG-083 v3.00 (2026-03-20), section 2.2 (hybridation) et section 2.2.2",
-    },
+    Row::new(
+        "RSA-KEY-TRANSPORT",
+        Verdict::Undetermined,
+        Basis::Literal,
+        "ANSSI-PG-083 v3.00 (2026-03-20), section 2.2.1.1 (RegleFactorisation.1-2, RecoFactorisation.1); section 2 (RecoSecuLongTerme); section 2.2 (ReglePQSecuAsym)",
+        "modulus not stated: 2048 bits suffice until the end of 2030, 3072 bits from 2031",
+    ),
+    Row::new(
+        "RSA-SIGNATURE",
+        Verdict::Undetermined,
+        Basis::Literal,
+        "ANSSI-PG-083 v3.00 (2026-03-20), section 2.2.1.1 (RegleFactorisation.1-2, RecoFactorisation.1); section 2 (RecoSecuLongTerme); section 2.2 (ReglePQSecuAsym)",
+        "modulus not stated: 2048 bits suffice until the end of 2030, 3072 bits from 2031",
+    ),
+    Row::new(
+        "ECDSA",
+        Verdict::Undetermined,
+        Basis::Literal,
+        "ANSSI-PG-083 v3.00 (2026-03-20), section 2.2.1.2 (RegleCourbeElliptiqueGFp.1, curves named conformant); section 2 (RecoSecuLongTerme); section 2.2 (ReglePQSecuAsym)",
+        "curve not stated: RegleCourbeElliptiqueGFp.1 asks for a prime subgroup order of at least 250 bits",
+    ),
+    Row::new(
+        "ECDH",
+        Verdict::Undetermined,
+        Basis::Literal,
+        "ANSSI-PG-083 v3.00 (2026-03-20), section 2.2.1.2 (RegleCourbeElliptiqueGFp.1, curves named conformant); section 2 (RecoSecuLongTerme); section 2.2 (ReglePQSecuAsym)",
+        "curve not stated: RegleCourbeElliptiqueGFp.1 asks for a prime subgroup order of at least 250 bits",
+    ),
+    Row::new(
+        "ED25519",
+        Verdict::RecommendationNotMet,
+        Basis::Interpretation,
+        "ANSSI-PG-083 v3.00 (2026-03-20), section 2.2.1.2 (RegleCourbeElliptiqueGFp.1, curves named conformant); section 2 (RecoSecuLongTerme); section 2.2 (ReglePQSecuAsym)",
+        "EdDSA is not named; its subgroup order meets RegleCourbeElliptiqueGFp.1; post-quantum security is recommended (RecoSecuLongTerme) and required when targeted (ReglePQSecuAsym)",
+    ),
+    Row::new(
+        "ED448",
+        Verdict::RecommendationNotMet,
+        Basis::Interpretation,
+        "ANSSI-PG-083 v3.00 (2026-03-20), section 2.2.1.2 (RegleCourbeElliptiqueGFp.1, curves named conformant); section 2 (RecoSecuLongTerme); section 2.2 (ReglePQSecuAsym)",
+        "EdDSA is not named; its subgroup order meets RegleCourbeElliptiqueGFp.1; post-quantum security is recommended (RecoSecuLongTerme) and required when targeted (ReglePQSecuAsym)",
+    ),
+    Row::new(
+        "DH",
+        Verdict::Undetermined,
+        Basis::Literal,
+        "ANSSI-PG-083 v3.00 (2026-03-20), section 2.2.1.2 (RegleLogDiscretGFp.1-2, RecoLogDiscretGFp.1); section 2 (RecoSecuLongTerme); section 2.2 (ReglePQSecuAsym)",
+        "group not stated: 2048 bits suffice until the end of 2030, 3072 bits from 2031",
+    ),
+    Row::new(
+        "DSA",
+        Verdict::Undetermined,
+        Basis::Interpretation,
+        "ANSSI-PG-083 v3.00 (2026-03-20), section 2.2.1.2 (RegleLogDiscretGFp.1-2, RecoLogDiscretGFp.1); section 2 (RecoSecuLongTerme); section 2.2 (ReglePQSecuAsym)",
+        "DSA is not named; RegleLogDiscretGFp governs it; group not stated",
+    ),
+    Row::new(
+        "SHA-1",
+        Verdict::NonCompliant,
+        Basis::Literal,
+        "ANSSI-PG-083 v3.00 (2026-03-20), section 2.1.4 (RegleHachage.1, RegleHachage.2)",
+        "named non-conformant",
+    ),
+    Row::new(
+        "MD5",
+        Verdict::NonCompliant,
+        Basis::Literal,
+        "ANSSI-PG-083 v3.00 (2026-03-20), section 2.1.4 (RegleHachage.1)",
+        "128-bit digest, below the 256-bit minimum",
+    ),
+    Row::new(
+        "SHA-256",
+        Verdict::RecommendationNotMet,
+        Basis::Literal,
+        "ANSSI-PG-083 v3.00 (2026-03-20), section 2.1.4 (RecoPQHachage)",
+        "named conformant to the rules and not to RecoPQHachage (applies when post-quantum security is targeted)",
+    ),
+    Row::new(
+        "SHA-384",
+        Verdict::Compliant,
+        Basis::Literal,
+        "ANSSI-PG-083 v3.00 (2026-03-20), section 2.1.4 (RegleHachage, RecoPQHachage)",
+        "384-bit digest meets RegleHachage.1 and RecoPQHachage",
+    ),
+    Row::new(
+        "SHA-512",
+        Verdict::Compliant,
+        Basis::Literal,
+        "ANSSI-PG-083 v3.00 (2026-03-20), section 2.1.4 (RegleHachage, RecoPQHachage)",
+        "512-bit digest meets RegleHachage.1 and RecoPQHachage",
+    ),
+    Row::new(
+        "SHA3-256",
+        Verdict::RecommendationNotMet,
+        Basis::Literal,
+        "ANSSI-PG-083 v3.00 (2026-03-20), section 2.1.4 (RecoPQHachage)",
+        "named conformant to the rules and not to RecoPQHachage (applies when post-quantum security is targeted)",
+    ),
+    Row::new(
+        "AES-128-GCM",
+        Verdict::RecommendationNotMet,
+        Basis::Literal,
+        "ANSSI-PG-083 v3.00 (2026-03-20), section 2.1.1 (RecoPQTailleCleSym)",
+        "meets RegleTailleCleSym, misses the 192-bit post-quantum recommendation",
+    ),
+    Row::new(
+        "AES-256-GCM",
+        Verdict::Compliant,
+        Basis::Literal,
+        "ANSSI-PG-083 v3.00 (2026-03-20), section 2.1.1 (RecoPQTailleCleSym)",
+        "meets the rule and the post-quantum recommendation",
+    ),
+    Row::new(
+        "DES",
+        Verdict::NonCompliant,
+        Basis::Literal,
+        "ANSSI-PG-083 v3.00 (2026-03-20), section 2.1.1 (RegleTailleCleSym)",
+        "56-bit key, below the minimum",
+    ),
+    Row::new(
+        "3DES",
+        Verdict::NonCompliant,
+        Basis::Literal,
+        "ANSSI-PG-083 v3.00 (2026-03-20), sections 2.1.1 (RegleTailleCleSym) and 2.1.2.1 (RegleTailleBlocSym)",
+        "key and 64-bit block below the minimums",
+    ),
+    Row::new(
+        "RC4",
+        Verdict::NonCompliant,
+        Basis::Interpretation,
+        "ANSSI-PG-083 v3.00 (2026-03-20), section 2.1.2.2 (RegleChiffFlot); RFC 7465 (2015-02)",
+        "RC4 is not named; its published keystream biases are attacks far cheaper than 2^128, which RegleChiffFlot forbids",
+    ),
+    Row::new(
+        "ML-KEM-512",
+        Verdict::NonCompliant,
+        Basis::Literal,
+        "ANSSI-PG-083 v3.00 (2026-03-20), sections 2.2 and 2.2.2 (RegleSecuAsym)",
+        "used without hybridisation, ML-KEM breaches RegleSecuAsym whatever the parameter set",
+    ),
+    Row::new(
+        "ML-KEM-768",
+        Verdict::NonCompliant,
+        Basis::Literal,
+        "ANSSI-PG-083 v3.00 (2026-03-20), sections 2.2 and 2.2.2 (RegleSecuAsym)",
+        "used without hybridisation, ML-KEM breaches RegleSecuAsym whatever the parameter set",
+    ),
+    Row::new(
+        "ML-KEM-1024",
+        Verdict::NonCompliant,
+        Basis::Literal,
+        "ANSSI-PG-083 v3.00 (2026-03-20), sections 2.2 and 2.2.2 (RegleSecuAsym)",
+        "used without hybridisation, ML-KEM breaches RegleSecuAsym whatever the parameter set",
+    ),
+    Row::new(
+        "ML-DSA-44",
+        Verdict::NonCompliant,
+        Basis::Literal,
+        "ANSSI-PG-083 v3.00 (2026-03-20), sections 2.2 and 2.2.3 (RegleSecuAsym)",
+        "mechanisms resting only on module lattices breach RegleSecuAsym; hybridise with a classical signature",
+    ),
+    Row::new(
+        "ML-DSA-65",
+        Verdict::NonCompliant,
+        Basis::Literal,
+        "ANSSI-PG-083 v3.00 (2026-03-20), sections 2.2 and 2.2.3 (RegleSecuAsym)",
+        "mechanisms resting only on module lattices breach RegleSecuAsym; hybridise with a classical signature",
+    ),
+    Row::new(
+        "ML-DSA-87",
+        Verdict::NonCompliant,
+        Basis::Literal,
+        "ANSSI-PG-083 v3.00 (2026-03-20), sections 2.2 and 2.2.3 (RegleSecuAsym)",
+        "mechanisms resting only on module lattices breach RegleSecuAsym; hybridise with a classical signature",
+    ),
+    Row::new(
+        "SLH-DSA",
+        Verdict::Compliant,
+        Basis::Literal,
+        "ANSSI-PG-083 v3.00 (2026-03-20), section 2.2.3",
+        "named conformant to RegleSecuAsym and ReglePQSecuAsym, usable as is after 2030",
+    ),
+    Row::new(
+        "FN-DSA",
+        Verdict::NotApplicable,
+        Basis::Literal,
+        "ANSSI-PG-083 v3.00 (2026-03-20) does not name this mechanism",
+        "not named",
+    ),
+    Row::new(
+        "HQC",
+        Verdict::NotApplicable,
+        Basis::Literal,
+        "ANSSI-PG-083 v3.00 (2026-03-20) does not name this mechanism",
+        "not named",
+    ),
+    Row::new(
+        "FRODOKEM",
+        Verdict::NonCompliant,
+        Basis::Literal,
+        "ANSSI-PG-083 v3.00 (2026-03-20), sections 2.2 and 2.2.2 (RegleSecuAsym)",
+        "LWE-only mechanisms breach RegleSecuAsym; FrodoKEM is conformant only hybridised",
+    ),
+    Row::new(
+        "CLASSIC-MCELIECE",
+        Verdict::NotApplicable,
+        Basis::Literal,
+        "ANSSI-PG-083 v3.00 (2026-03-20) does not name this mechanism",
+        "not named",
+    ),
+    Row::new(
+        "LMS",
+        Verdict::Undetermined,
+        Basis::Interpretation,
+        "ANSSI-PG-083 v3.00 (2026-03-20), section 2.2 (hash-based signatures with a security proof)",
+        "not named; hash-based signatures conform when used consistently with their proof, which for a stateful scheme depends on state management the scan cannot see",
+    ),
+    Row::new(
+        "XMSS",
+        Verdict::Undetermined,
+        Basis::Interpretation,
+        "ANSSI-PG-083 v3.00 (2026-03-20), section 2.2 (hash-based signatures with a security proof)",
+        "not named; hash-based signatures conform when used consistently with their proof, which for a stateful scheme depends on state management the scan cannot see",
+    ),
+    Row::new(
+        "X25519MLKEM768",
+        Verdict::Undetermined,
+        Basis::Interpretation,
+        "ANSSI-PG-083 v3.00 (2026-03-20), section 2.2 (Modes d hybridation conformes); section 2.2.1.2 (curves named conformant); section 2.2.2",
+        "the hybrid mode conforms if its classical part does; X25519 is not named in section 2.2.1.2, though its subgroup order meets RegleCourbeElliptiqueGFp.1: expert judgement",
+    ),
+    Row::new(
+        "SECP256R1MLKEM768",
+        Verdict::Compliant,
+        Basis::Literal,
+        "ANSSI-PG-083 v3.00 (2026-03-20), section 2.2 (Modes d hybridation conformes); section 2.2.1.2 (curves named conformant); section 2.2.2",
+        "P-256 is named conformant, ML-KEM conforms hybridised; the combiner must be a well-chosen KDF",
+    ),
+    Row::new(
+        "SECP384R1MLKEM1024",
+        Verdict::Compliant,
+        Basis::Literal,
+        "ANSSI-PG-083 v3.00 (2026-03-20), section 2.2 (Modes d hybridation conformes); section 2.2.1.2 (curves named conformant); section 2.2.2",
+        "P-384 is named conformant, ML-KEM conforms hybridised; the combiner must be a well-chosen KDF",
+    ),
 ];
 
-/// NIST post-quantum standards, without the ANSSI overlay.
-///
-/// FIPS 203, 204 and 205 standardise the post-quantum mechanisms as deployable
-/// on their own. NIST discusses hybridation as permitted, not as required, so
-/// this profile clears what `anssi-2026` refuses.
+/// NIST FIPS 203 to 205 and NIST IR 8547 (2026-10).
 static NIST_FIPS_203: &[Row] = &[
-    Row {
-        id: "RSA-KEY-TRANSPORT",
-        verdict: Verdict::Undetermined,
-        reference: "NIST SP 800-131A Rev. 3 ipd (2024-11): the verdict turns on the modulus size and on the intended lifetime; no dated threshold is modelled yet",
-    },
-    Row {
-        id: "RSA-SIGNATURE",
-        verdict: Verdict::Undetermined,
-        reference: "NIST SP 800-131A Rev. 3 ipd (2024-11): the verdict turns on the modulus size and on the intended lifetime; no dated threshold is modelled yet",
-    },
-    Row {
-        id: "ECDSA",
-        verdict: Verdict::Undetermined,
-        reference: "NIST SP 800-131A Rev. 3 ipd (2024-11): the verdict turns on the named curve and on the intended lifetime; no dated threshold is modelled yet",
-    },
-    Row {
-        id: "ECDH",
-        verdict: Verdict::Undetermined,
-        reference: "NIST SP 800-131A Rev. 3 ipd (2024-11): the verdict turns on the named curve and on the intended lifetime; no dated threshold is modelled yet",
-    },
-    // FIPS 186-5 approved EdDSA, unlike DSA which it withdraws. The NIST frame
-    // therefore does not condemn Ed25519 today, and the only open point is the
-    // intended lifetime - the same missing input as for ECDSA.
-    Row {
-        id: "ED25519",
-        verdict: Verdict::Undetermined,
-        reference: "FIPS 186-5 (2023-02-03) approves EdDSA; the verdict turns on the intended lifetime, and no dated threshold is modelled yet",
-    },
-    Row {
-        id: "ED448",
-        verdict: Verdict::Undetermined,
-        reference: "FIPS 186-5 (2023-02-03) approves EdDSA; the verdict turns on the intended lifetime, and no dated threshold is modelled yet",
-    },
-    Row {
-        id: "DH",
-        verdict: Verdict::Undetermined,
-        reference: "NIST SP 800-131A Rev. 3 ipd (2024-11): the verdict turns on the group size and on the intended lifetime; no dated threshold is modelled yet",
-    },
-    Row {
-        id: "DSA",
-        verdict: Verdict::NonCompliant,
-        reference: "FIPS 186-5 (2023-02-03), section 4",
-    },
-    Row {
-        id: "ML-KEM-768",
-        verdict: Verdict::Compliant,
-        reference: "FIPS 203 (2024-08-13)",
-    },
-    Row {
-        id: "ML-DSA-65",
-        verdict: Verdict::Compliant,
-        reference: "FIPS 204 (2024-08-13)",
-    },
-    Row {
-        id: "SLH-DSA",
-        verdict: Verdict::Compliant,
-        reference: "FIPS 205 (2024-08-13)",
-    },
-    Row {
-        id: "AES-128-GCM",
-        verdict: Verdict::Compliant,
-        reference: "FIPS 197 (2023-05-09, updated edition); NIST IR 8547 (2026-10), section 4.1.3, table 6",
-    },
-    Row {
-        id: "AES-256-GCM",
-        verdict: Verdict::Compliant,
-        reference: "FIPS 197 (2023-05-09, updated edition); NIST IR 8547 (2026-10), section 4.1.3, table 6",
-    },
-    Row {
-        id: "SHA-1",
-        verdict: Verdict::NonCompliant,
-        reference: "NIST IR 8547 (2026-10), section 4.1.3, table 8 and note 4",
-    },
-    Row {
-        id: "SHA-256",
-        verdict: Verdict::Compliant,
-        reference: "NIST IR 8547 (2026-10), section 4.1.3, table 8",
-    },
-    Row {
-        id: "SHA-384",
-        verdict: Verdict::Compliant,
-        reference: "NIST IR 8547 (2026-10), section 4.1.3, table 8",
-    },
-    Row {
-        id: "SHA-512",
-        verdict: Verdict::Compliant,
-        reference: "NIST IR 8547 (2026-10), section 4.1.3, table 8",
-    },
-    Row {
-        id: "SHA3-256",
-        verdict: Verdict::Compliant,
-        reference: "FIPS 202 (2015-08-04)",
-    },
-    Row {
-        id: "MD5",
-        verdict: Verdict::NonCompliant,
-        reference: "FIPS 180-4 (2015-08): MD5 is not an approved hash function",
-    },
-    Row {
-        id: "DES",
-        verdict: Verdict::NonCompliant,
-        reference: "FIPS 46-3 withdrawn (2005-05-19)",
-    },
-    Row {
-        id: "3DES",
-        verdict: Verdict::NonCompliant,
-        reference: "NIST SP 800-131A Rev. 2 (2019-03): TDEA encryption disallowed after 2023",
-    },
-    Row {
-        id: "RC4",
-        verdict: Verdict::NonCompliant,
-        reference: "RFC 7465 (2015-02); RC4 was never NIST-approved",
-    },
-    Row {
-        id: "ML-KEM-512",
-        verdict: Verdict::Compliant,
-        reference: "FIPS 203 (2024-08-13)",
-    },
-    Row {
-        id: "ML-KEM-1024",
-        verdict: Verdict::Compliant,
-        reference: "FIPS 203 (2024-08-13)",
-    },
-    Row {
-        id: "ML-DSA-44",
-        verdict: Verdict::Compliant,
-        reference: "FIPS 204 (2024-08-13)",
-    },
-    Row {
-        id: "ML-DSA-87",
-        verdict: Verdict::Compliant,
-        reference: "FIPS 204 (2024-08-13)",
-    },
-    Row {
-        id: "FRODOKEM",
-        verdict: Verdict::NonCompliant,
-        reference: "NIST IR 8547 (2026-10), section 4.1.2: ML-KEM is the only approved post-quantum key-establishment scheme",
-    },
-    Row {
-        id: "CLASSIC-MCELIECE",
-        verdict: Verdict::NonCompliant,
-        reference: "NIST IR 8547 (2026-10), section 4.1.2: ML-KEM is the only approved post-quantum key-establishment scheme",
-    },
-    Row {
-        id: "FN-DSA",
-        verdict: Verdict::NotApplicable,
-        reference: "FIPS 206 in development, not published (NIST PQC project page, consulted 2026-12-13)",
-    },
-    Row {
-        id: "HQC",
-        verdict: Verdict::NotApplicable,
-        reference: "Selected 2025-03-11 (NIST IR 8545, 2025-03); approved only after publication, NIST IR 8547 (2026-10) section 4.1.2",
-    },
-    Row {
-        id: "LMS",
-        verdict: Verdict::Compliant,
-        reference: "NIST SP 800-208 (2020-10)",
-    },
-    Row {
-        id: "XMSS",
-        verdict: Verdict::Compliant,
-        reference: "NIST SP 800-208 (2020-10)",
-    },
-    Row {
-        id: "X25519MLKEM768",
-        verdict: Verdict::Compliant,
-        reference: "NIST IR 8547 (2026-10), sections 3.2.1 and 4.1.2 ; RFC 10024 (2026-08)",
-    },
-    Row {
-        id: "SECP256R1MLKEM768",
-        verdict: Verdict::Compliant,
-        reference: "NIST IR 8547 (2026-10), sections 3.2.1 and 4.1.2 ; RFC 10024 (2026-08)",
-    },
-    Row {
-        id: "SECP384R1MLKEM1024",
-        verdict: Verdict::Compliant,
-        reference: "NIST IR 8547 (2026-10), sections 3.2.1 and 4.1.2 ; RFC 10024 (2026-08)",
-    },
+    Row::new(
+        "RSA-KEY-TRANSPORT",
+        Verdict::Undetermined,
+        Basis::Literal,
+        "NIST IR 8547 (2026-10), section 4.1.2, table 4; SP 800-57 Part 1 Rev. 5 (2020-05), table 2",
+        "modulus not stated: approved from 2048 bits (112-bit strength), deprecated after 2030, disallowed after 2035",
+    ),
+    Row::new(
+        "RSA-SIGNATURE",
+        Verdict::Undetermined,
+        Basis::Literal,
+        "NIST IR 8547 (2026-10), section 4.1.1, table 2; SP 800-57 Part 1 Rev. 5 (2020-05), table 2",
+        "modulus not stated: approved from 2048 bits (112-bit strength), deprecated after 2030, disallowed after 2035",
+    ),
+    Row::new(
+        "ECDSA",
+        Verdict::Undetermined,
+        Basis::Literal,
+        "NIST IR 8547 (2026-10), section 4.1.1, table 2; SP 800-57 Part 1 Rev. 5 (2020-05), table 2",
+        "curve not stated: approved from 112-bit strength (224-bit curves), deprecated after 2030, disallowed after 2035",
+    ),
+    Row::new(
+        "ECDH",
+        Verdict::Undetermined,
+        Basis::Literal,
+        "NIST IR 8547 (2026-10), section 4.1.2, table 4; SP 800-57 Part 1 Rev. 5 (2020-05), table 2",
+        "curve not stated: approved from 112-bit strength (224-bit curves), deprecated after 2030, disallowed after 2035",
+    ),
+    Row::new(
+        "ED25519",
+        Verdict::Transitional,
+        Basis::Literal,
+        "NIST IR 8547 (2026-10), section 4.1.1, table 2",
+        "EdDSA (128-bit strength) is approved, deprecated after 2030 and disallowed after 2035",
+    ),
+    Row::new(
+        "ED448",
+        Verdict::Transitional,
+        Basis::Literal,
+        "NIST IR 8547 (2026-10), section 4.1.1, table 2",
+        "EdDSA (128-bit strength) is approved, deprecated after 2030 and disallowed after 2035",
+    ),
+    Row::new(
+        "DH",
+        Verdict::Undetermined,
+        Basis::Literal,
+        "NIST IR 8547 (2026-10), section 4.1.2, table 4; SP 800-57 Part 1 Rev. 5 (2020-05), table 2",
+        "group not stated: approved from 2048 bits (112-bit strength), deprecated after 2030, disallowed after 2035",
+    ),
+    Row::new(
+        "DSA",
+        Verdict::NonCompliant,
+        Basis::Literal,
+        "FIPS 186-5 (2023-02-03), section 4",
+        "DSA is no longer approved for signature generation",
+    ),
+    Row::new(
+        "ML-KEM-768",
+        Verdict::Compliant,
+        Basis::Literal,
+        "FIPS 203 (2024-08-13); NIST IR 8547 (2026-10), section 4.1.2, table 5",
+        "approved",
+    ),
+    Row::new(
+        "ML-DSA-65",
+        Verdict::Compliant,
+        Basis::Literal,
+        "FIPS 204 (2024-08-13); NIST IR 8547 (2026-10), section 4.1.1, table 3",
+        "approved",
+    ),
+    Row::new(
+        "SLH-DSA",
+        Verdict::Compliant,
+        Basis::Literal,
+        "FIPS 205 (2024-08-13); NIST IR 8547 (2026-10), section 4.1.1, table 3",
+        "approved",
+    ),
+    Row::new(
+        "AES-128-GCM",
+        Verdict::Compliant,
+        Basis::Literal,
+        "FIPS 197 (2023-05-09, updated edition); NIST IR 8547 (2026-10), section 4.1.3, table 6",
+        "approved",
+    ),
+    Row::new(
+        "AES-256-GCM",
+        Verdict::Compliant,
+        Basis::Literal,
+        "FIPS 197 (2023-05-09, updated edition); NIST IR 8547 (2026-10), section 4.1.3, table 6",
+        "approved",
+    ),
+    Row::new(
+        "SHA-1",
+        Verdict::NonCompliant,
+        Basis::Literal,
+        "NIST IR 8547 (2026-10), section 4.1.3, table 8 and note 4",
+        "disallowed for the uses note 4 lists",
+    ),
+    Row::new(
+        "SHA-256",
+        Verdict::Compliant,
+        Basis::Literal,
+        "NIST IR 8547 (2026-10), section 4.1.3, table 8",
+        "approved",
+    ),
+    Row::new(
+        "SHA-384",
+        Verdict::Compliant,
+        Basis::Literal,
+        "NIST IR 8547 (2026-10), section 4.1.3, table 8",
+        "approved",
+    ),
+    Row::new(
+        "SHA-512",
+        Verdict::Compliant,
+        Basis::Literal,
+        "NIST IR 8547 (2026-10), section 4.1.3, table 8",
+        "approved",
+    ),
+    Row::new(
+        "SHA3-256",
+        Verdict::Compliant,
+        Basis::Literal,
+        "FIPS 202 (2015-08-04); NIST IR 8547 (2026-10), section 4.1.3, table 8",
+        "approved",
+    ),
+    Row::new(
+        "MD5",
+        Verdict::NonCompliant,
+        Basis::Literal,
+        "FIPS 180-4 (2015-08); NIST IR 8547 (2026-10), section 4.1.3, table 8",
+        "not an approved hash function",
+    ),
+    Row::new(
+        "DES",
+        Verdict::NonCompliant,
+        Basis::Literal,
+        "FIPS 46-3 withdrawn (2005-05-19)",
+        "withdrawn standard",
+    ),
+    Row::new(
+        "3DES",
+        Verdict::NonCompliant,
+        Basis::Literal,
+        "NIST SP 800-131A Rev. 2 (2019-03)",
+        "TDEA encryption disallowed after 2023",
+    ),
+    Row::new(
+        "RC4",
+        Verdict::NonCompliant,
+        Basis::Literal,
+        "NIST IR 8547 (2026-10), section 4.1.3, table 6; RFC 7465 (2015-02)",
+        "not among the approved block ciphers; never NIST-approved",
+    ),
+    Row::new(
+        "ML-KEM-512",
+        Verdict::Compliant,
+        Basis::Literal,
+        "FIPS 203 (2024-08-13); NIST IR 8547 (2026-10), section 4.1.2, table 5",
+        "approved (category 1)",
+    ),
+    Row::new(
+        "ML-KEM-1024",
+        Verdict::Compliant,
+        Basis::Literal,
+        "FIPS 203 (2024-08-13); NIST IR 8547 (2026-10), section 4.1.2, table 5",
+        "approved",
+    ),
+    Row::new(
+        "ML-DSA-44",
+        Verdict::Compliant,
+        Basis::Literal,
+        "FIPS 204 (2024-08-13); NIST IR 8547 (2026-10), section 4.1.1, table 3",
+        "approved",
+    ),
+    Row::new(
+        "ML-DSA-87",
+        Verdict::Compliant,
+        Basis::Literal,
+        "FIPS 204 (2024-08-13); NIST IR 8547 (2026-10), section 4.1.1, table 3",
+        "approved",
+    ),
+    Row::new(
+        "FRODOKEM",
+        Verdict::NonCompliant,
+        Basis::Literal,
+        "NIST IR 8547 (2026-10), section 4.1.2",
+        "« At this time, ML-KEM is the only approved post-quantum key-establishment scheme »; usable only as a non-approved input of an approved hybrid (section 3.2.1)",
+    ),
+    Row::new(
+        "CLASSIC-MCELIECE",
+        Verdict::NonCompliant,
+        Basis::Literal,
+        "NIST IR 8547 (2026-10), section 4.1.2",
+        "« At this time, ML-KEM is the only approved post-quantum key-establishment scheme »; usable only as a non-approved input of an approved hybrid (section 3.2.1)",
+    ),
+    Row::new(
+        "FN-DSA",
+        Verdict::NotApplicable,
+        Basis::Literal,
+        "FIPS 206 in development, not published (NIST PQC project page, consulted 2026-12-13)",
+        "not yet a standard",
+    ),
+    Row::new(
+        "HQC",
+        Verdict::NotApplicable,
+        Basis::Literal,
+        "Selected 2025-03-11 (NIST IR 8545, 2025-03); NIST IR 8547 (2026-10), section 4.1.2",
+        "approved only after publication",
+    ),
+    Row::new(
+        "LMS",
+        Verdict::Compliant,
+        Basis::Literal,
+        "NIST SP 800-208 (2020-10); NIST IR 8547 (2026-10), section 4.1.1, table 3",
+        "approved",
+    ),
+    Row::new(
+        "XMSS",
+        Verdict::Compliant,
+        Basis::Literal,
+        "NIST SP 800-208 (2020-10); NIST IR 8547 (2026-10), section 4.1.1, table 3",
+        "approved",
+    ),
+    Row::new(
+        "X25519MLKEM768",
+        Verdict::Compliant,
+        Basis::Literal,
+        "NIST IR 8547 (2026-10), sections 3.2.1 and 4.1.2; RFC 10024 (2026-08)",
+        "a hybrid is approved when at least one input comes from an approved scheme, here ML-KEM-768",
+    ),
+    Row::new(
+        "SECP256R1MLKEM768",
+        Verdict::Compliant,
+        Basis::Literal,
+        "NIST IR 8547 (2026-10), sections 3.2.1 and 4.1.2; RFC 10024 (2026-08)",
+        "a hybrid is approved when at least one input comes from an approved scheme, here ML-KEM-768",
+    ),
+    Row::new(
+        "SECP384R1MLKEM1024",
+        Verdict::Compliant,
+        Basis::Literal,
+        "NIST IR 8547 (2026-10), sections 3.2.1 and 4.1.2; RFC 10024 (2026-08)",
+        "a hybrid is approved when at least one input comes from an approved scheme, here ML-KEM-1024",
+    ),
 ];
 
-/// BSI technical guideline TR-02102-1, edition 2026-01.
-///
-/// The whole document is a set of recommendations (« Empfehlungen »): it has
-/// no rule/recommendation split like PG-083. `non-compliant` therefore means
-/// « outside what the TR recommends » - an algorithm absent from its tables, a
-/// size under its stated minimum, or one it says never to use - and
-/// `recommendation-not-met` is reserved for a recommended mechanism used
-/// without the hybridisation the TR asks for. ADR-027 records the arbitration.
+/// BSI TR-02102-1, edition 2026-01. ADR-027 records how its recommendations
+/// map to verdicts.
 static BSI_TR_02102: &[Row] = &[
-    Row {
-        id: "RSA-KEY-TRANSPORT",
-        verdict: Verdict::Undetermined,
-        reference: "BSI TR-02102-1 (2026-01), sections 2.1, 2.3.2 and table 2.2: alone only until the end of 2031, modulus of at least 3000 bits, afterwards only combined with a quantum-safe KEM; the verdict turns on the modulus size and the intended lifetime",
-    },
-    Row {
-        id: "RSA-SIGNATURE",
-        verdict: Verdict::Undetermined,
-        reference: "BSI TR-02102-1 (2026-01), sections 2.1, 5.3.1 and table 5.3: modulus of at least 3000 bits, classical signatures expected to be recommended until the end of 2035; the verdict turns on the modulus size and the intended lifetime",
-    },
-    Row {
-        id: "ECDSA",
-        verdict: Verdict::Undetermined,
-        reference: "BSI TR-02102-1 (2026-01), sections 5.3.3 and B.3 (table B.3 lists only the brainpool curves): order of at least 2^250, expected to be recommended until the end of 2035; the verdict turns on the curve and the intended lifetime",
-    },
-    Row {
-        id: "ECDH",
-        verdict: Verdict::Undetermined,
-        reference: "BSI TR-02102-1 (2026-01), sections 2.1, 2.3.6, table 2.2 and B.3: order of at least 2^250, alone only until the end of 2031; the verdict turns on the curve and the intended lifetime",
-    },
-    Row {
-        id: "ED25519",
-        verdict: Verdict::NonCompliant,
-        reference: "BSI TR-02102-1 (2026-01), tables 5.3 and 5.5: EdDSA is not among the recommended signature schemes",
-    },
-    Row {
-        id: "ED448",
-        verdict: Verdict::NonCompliant,
-        reference: "BSI TR-02102-1 (2026-01), tables 5.3 and 5.5: EdDSA is not among the recommended signature schemes",
-    },
-    Row {
-        id: "DH",
-        verdict: Verdict::Undetermined,
-        reference: "BSI TR-02102-1 (2026-01), sections 2.1, 2.3.5 and table 2.2: group of at least 3000 bits, alone only until the end of 2031; the verdict turns on the group size and the intended lifetime",
-    },
-    Row {
-        id: "DSA",
-        verdict: Verdict::Undetermined,
-        reference: "BSI TR-02102-1 (2026-01), section 5.3.2 and table 5.3, note 1: DSA is recommended only until 2029; the verdict turns on the date of use",
-    },
-    Row {
-        id: "SHA-1",
-        verdict: Verdict::NonCompliant,
-        reference: "BSI TR-02102-1 (2026-01), section 4, remark 4.2 (i): « SHA1 sollte daher niemals als sichere kryptographische Hashfunktion verwendet werden »",
-    },
-    Row {
-        id: "MD5",
-        verdict: Verdict::NonCompliant,
-        reference: "BSI TR-02102-1 (2026-01), section 4, table 4.1: MD5 is not a recommended hash function",
-    },
-    Row {
-        id: "SHA-256",
-        verdict: Verdict::Compliant,
-        reference: "BSI TR-02102-1 (2026-01), section 4, table 4.1 (384 bits or more are advised only where collision resistance is needed for high or long-term protection)",
-    },
-    Row {
-        id: "SHA-384",
-        verdict: Verdict::Compliant,
-        reference: "BSI TR-02102-1 (2026-01), section 4, table 4.1",
-    },
-    Row {
-        id: "SHA-512",
-        verdict: Verdict::Compliant,
-        reference: "BSI TR-02102-1 (2026-01), section 4, table 4.1",
-    },
-    Row {
-        id: "SHA3-256",
-        verdict: Verdict::Compliant,
-        reference: "BSI TR-02102-1 (2026-01), section 4, table 4.1",
-    },
-    Row {
-        id: "AES-128-GCM",
-        verdict: Verdict::Compliant,
-        reference: "BSI TR-02102-1 (2026-01), section 3.1, table 3.1 (256-bit keys are advised for high or long-term protection)",
-    },
-    Row {
-        id: "AES-256-GCM",
-        verdict: Verdict::Compliant,
-        reference: "BSI TR-02102-1 (2026-01), section 3.1, table 3.1",
-    },
-    Row {
-        id: "DES",
-        verdict: Verdict::NonCompliant,
-        reference: "BSI TR-02102-1 (2026-01), section 3.1, table 3.1: AES is the only recommended block cipher",
-    },
-    Row {
-        id: "3DES",
-        verdict: Verdict::NonCompliant,
-        reference: "BSI TR-02102-1 (2026-01), section 3.1, table 3.1: AES is the only recommended block cipher; new systems use 128-bit blocks",
-    },
-    Row {
-        id: "RC4",
-        verdict: Verdict::NonCompliant,
-        reference: "BSI TR-02102-1 (2026-01), section 3.2: no dedicated stream cipher is recommended",
-    },
-    Row {
-        id: "ML-KEM-512",
-        verdict: Verdict::NonCompliant,
-        reference: "BSI TR-02102-1 (2026-01), section 2.4.3, table 2.7: only ML-KEM-768 and ML-KEM-1024 are recommended",
-    },
-    Row {
-        id: "ML-KEM-768",
-        verdict: Verdict::RecommendationNotMet,
-        reference: "BSI TR-02102-1 (2026-01), sections 2.2, 2.4 and 2.4.3, table 2.7: recommended, but only hybridised with a classical mechanism",
-    },
-    Row {
-        id: "ML-KEM-1024",
-        verdict: Verdict::RecommendationNotMet,
-        reference: "BSI TR-02102-1 (2026-01), sections 2.2, 2.4 and 2.4.3, table 2.7: recommended, but only hybridised with a classical mechanism",
-    },
-    Row {
-        id: "ML-DSA-44",
-        verdict: Verdict::NonCompliant,
-        reference: "BSI TR-02102-1 (2026-01), section 5.3.4.2, table 5.7: only ML-DSA-65 and ML-DSA-87 are recommended",
-    },
-    Row {
-        id: "ML-DSA-65",
-        verdict: Verdict::RecommendationNotMet,
-        reference: "BSI TR-02102-1 (2026-01), sections 5.3.4 and 5.3.4.2, table 5.7: recommended, but only combined with a classical signature",
-    },
-    Row {
-        id: "ML-DSA-87",
-        verdict: Verdict::RecommendationNotMet,
-        reference: "BSI TR-02102-1 (2026-01), sections 5.3.4 and 5.3.4.2, table 5.7: recommended, but only combined with a classical signature",
-    },
-    Row {
-        id: "SLH-DSA",
-        verdict: Verdict::Undetermined,
-        reference: "BSI TR-02102-1 (2026-01), section 5.3.4.1, table 5.6: only the 192 and 256 parameter sets are recommended (alone or hybrid); the registry row does not tell the parameter set",
-    },
-    Row {
-        id: "FN-DSA",
-        verdict: Verdict::NotApplicable,
-        reference: "BSI TR-02102-1 (2026-01) does not name FN-DSA",
-    },
-    Row {
-        id: "HQC",
-        verdict: Verdict::NotApplicable,
-        reference: "BSI TR-02102-1 (2026-01), section 2.4.4: the BSI intends to recommend HQC after publication of the standard; not recommended yet",
-    },
-    Row {
-        id: "FRODOKEM",
-        verdict: Verdict::Undetermined,
-        reference: "BSI TR-02102-1 (2026-01), section 2.4.1, table 2.5: only FrodoKEM-976 and FrodoKEM-1344 are recommended, hybridised; the registry row does not tell the parameter set",
-    },
-    Row {
-        id: "CLASSIC-MCELIECE",
-        verdict: Verdict::Undetermined,
-        reference: "BSI TR-02102-1 (2026-01), section 2.4.2, table 2.6: only the 460896, 6688128 and 8192128 parameter sets are recommended, hybridised; the registry row does not tell the parameter set",
-    },
-    Row {
-        id: "LMS",
-        verdict: Verdict::Compliant,
-        reference: "BSI TR-02102-1 (2026-01), section 5.3.4.3, table 5.8: all parameter sets, where state can be managed safely",
-    },
-    Row {
-        id: "XMSS",
-        verdict: Verdict::Compliant,
-        reference: "BSI TR-02102-1 (2026-01), section 5.3.4.3, table 5.8: all parameter sets, where state can be managed safely",
-    },
-    Row {
-        id: "X25519MLKEM768",
-        verdict: Verdict::Undetermined,
-        reference: "BSI TR-02102-1 (2026-01), sections 2.2 and 2.4: hybridisation is recommended but only with the combiners of table 2.1 (CatKDF, KeyCombine) and the curves of table B.3; the TLS group does not state them",
-    },
-    Row {
-        id: "SECP256R1MLKEM768",
-        verdict: Verdict::Undetermined,
-        reference: "BSI TR-02102-1 (2026-01), sections 2.2 and 2.4: hybridisation is recommended but only with the combiners of table 2.1 (CatKDF, KeyCombine) and the curves of table B.3; the TLS group does not state them",
-    },
-    Row {
-        id: "SECP384R1MLKEM1024",
-        verdict: Verdict::Undetermined,
-        reference: "BSI TR-02102-1 (2026-01), sections 2.2 and 2.4: hybridisation is recommended but only with the combiners of table 2.1 (CatKDF, KeyCombine) and the curves of table B.3; the TLS group does not state them",
-    },
+    Row::new(
+        "RSA-KEY-TRANSPORT",
+        Verdict::Undetermined,
+        Basis::Literal,
+        "BSI TR-02102-1 (2026-01), sections 2.1, 2.3.2, table 2.2; remark 2.1",
+        "modulus not stated: at least 3000 bits, recommended alone until the end of 2031",
+    ),
+    Row::new(
+        "RSA-SIGNATURE",
+        Verdict::Undetermined,
+        Basis::Literal,
+        "BSI TR-02102-1 (2026-01), sections 2.1, 5.3.1, table 5.3",
+        "modulus not stated: at least 3000 bits; classical signatures expected to be recommended until the end of 2035",
+    ),
+    Row::new(
+        "ECDSA",
+        Verdict::Undetermined,
+        Basis::Literal,
+        "BSI TR-02102-1 (2026-01), sections 2.1, 5.3.3, table 5.5, table B.3",
+        "curve not stated: order of at least 2^250, brainpool curves recommended (table B.3)",
+    ),
+    Row::new(
+        "ECDH",
+        Verdict::Undetermined,
+        Basis::Literal,
+        "BSI TR-02102-1 (2026-01), sections 2.1, 2.3.6, table 2.2, table B.3",
+        "curve not stated: order of at least 2^250, brainpool curves recommended, alone until the end of 2031",
+    ),
+    Row::new(
+        "ED25519",
+        Verdict::RecommendationNotMet,
+        Basis::Literal,
+        "BSI TR-02102-1 (2026-01), tables 5.3 and 5.5",
+        "EdDSA is not among the recommended signature schemes",
+    ),
+    Row::new(
+        "ED448",
+        Verdict::RecommendationNotMet,
+        Basis::Literal,
+        "BSI TR-02102-1 (2026-01), tables 5.3 and 5.5",
+        "EdDSA is not among the recommended signature schemes",
+    ),
+    Row::new(
+        "DH",
+        Verdict::Undetermined,
+        Basis::Literal,
+        "BSI TR-02102-1 (2026-01), sections 2.1, 2.3.5, table 2.2; remark 2.1",
+        "group not stated: at least 3000 bits, recommended alone until the end of 2031",
+    ),
+    Row::new(
+        "DSA",
+        Verdict::Undetermined,
+        Basis::Literal,
+        "BSI TR-02102-1 (2026-01), section 5.3.2, table 5.3 note 1",
+        "group not stated: p of at least 3000 bits; DSA recommended only until 2029",
+    ),
+    Row::new(
+        "SHA-1",
+        Verdict::NonCompliant,
+        Basis::Literal,
+        "BSI TR-02102-1 (2026-01), section 4, remark 4.2 (i)",
+        "« SHA1 sollte daher niemals als sichere kryptographische Hashfunktion verwendet werden »",
+    ),
+    Row::new(
+        "MD5",
+        Verdict::RecommendationNotMet,
+        Basis::Literal,
+        "BSI TR-02102-1 (2026-01), section 4, table 4.1",
+        "not a recommended hash function; the TR states no explicit prohibition",
+    ),
+    Row::new(
+        "SHA-256",
+        Verdict::Compliant,
+        Basis::Literal,
+        "BSI TR-02102-1 (2026-01), section 4, table 4.1",
+        "recommended (384 bits advised where collision resistance must hold long-term)",
+    ),
+    Row::new(
+        "SHA-384",
+        Verdict::Compliant,
+        Basis::Literal,
+        "BSI TR-02102-1 (2026-01), section 4, table 4.1",
+        "recommended",
+    ),
+    Row::new(
+        "SHA-512",
+        Verdict::Compliant,
+        Basis::Literal,
+        "BSI TR-02102-1 (2026-01), section 4, table 4.1",
+        "recommended",
+    ),
+    Row::new(
+        "SHA3-256",
+        Verdict::Compliant,
+        Basis::Literal,
+        "BSI TR-02102-1 (2026-01), section 4, table 4.1",
+        "recommended",
+    ),
+    Row::new(
+        "AES-128-GCM",
+        Verdict::Compliant,
+        Basis::Literal,
+        "BSI TR-02102-1 (2026-01), section 3.1, table 3.1",
+        "recommended",
+    ),
+    Row::new(
+        "AES-256-GCM",
+        Verdict::Compliant,
+        Basis::Literal,
+        "BSI TR-02102-1 (2026-01), section 3.1, table 3.1",
+        "recommended",
+    ),
+    Row::new(
+        "DES",
+        Verdict::RecommendationNotMet,
+        Basis::Literal,
+        "BSI TR-02102-1 (2026-01), section 3.1, table 3.1",
+        "AES is the only recommended block cipher",
+    ),
+    Row::new(
+        "3DES",
+        Verdict::RecommendationNotMet,
+        Basis::Literal,
+        "BSI TR-02102-1 (2026-01), section 3.1, table 3.1",
+        "AES is the only recommended block cipher; new applications should use 128-bit blocks",
+    ),
+    Row::new(
+        "RC4",
+        Verdict::RecommendationNotMet,
+        Basis::Literal,
+        "BSI TR-02102-1 (2026-01), section 3.2",
+        "« Zurzeit werden keine dedizierten Stromchiffren empfohlen »",
+    ),
+    Row::new(
+        "ML-KEM-512",
+        Verdict::RecommendationNotMet,
+        Basis::Literal,
+        "BSI TR-02102-1 (2026-01), section 2.4.3, table 2.7",
+        "not a recommended parameter set (categories 3 and 5 only)",
+    ),
+    Row::new(
+        "ML-KEM-768",
+        Verdict::RecommendationNotMet,
+        Basis::Literal,
+        "BSI TR-02102-1 (2026-01), sections 2.1, 2.2 and 2.4.3, table 2.7",
+        "recommended, but hybridised with a classical mechanism",
+    ),
+    Row::new(
+        "ML-KEM-1024",
+        Verdict::RecommendationNotMet,
+        Basis::Literal,
+        "BSI TR-02102-1 (2026-01), sections 2.1, 2.2 and 2.4.3, table 2.7",
+        "recommended, but hybridised with a classical mechanism",
+    ),
+    Row::new(
+        "ML-DSA-44",
+        Verdict::RecommendationNotMet,
+        Basis::Literal,
+        "BSI TR-02102-1 (2026-01), section 5.3.4.2, table 5.7",
+        "not a recommended parameter set (categories 3 and 5 only)",
+    ),
+    Row::new(
+        "ML-DSA-65",
+        Verdict::RecommendationNotMet,
+        Basis::Literal,
+        "BSI TR-02102-1 (2026-01), sections 5.3.4 and 5.3.4.2, table 5.7",
+        "recommended, but only combined with a classical signature",
+    ),
+    Row::new(
+        "ML-DSA-87",
+        Verdict::RecommendationNotMet,
+        Basis::Literal,
+        "BSI TR-02102-1 (2026-01), sections 5.3.4 and 5.3.4.2, table 5.7",
+        "recommended, but only combined with a classical signature",
+    ),
+    Row::new(
+        "SLH-DSA",
+        Verdict::Undetermined,
+        Basis::Literal,
+        "BSI TR-02102-1 (2026-01), section 5.3.4.1, table 5.6",
+        "only the 192 and 256 parameter sets are recommended; the finding does not state the set",
+    ),
+    Row::new(
+        "FN-DSA",
+        Verdict::NotApplicable,
+        Basis::Literal,
+        "BSI TR-02102-1 (2026-01) does not name FN-DSA",
+        "not named",
+    ),
+    Row::new(
+        "HQC",
+        Verdict::NotApplicable,
+        Basis::Literal,
+        "BSI TR-02102-1 (2026-01), section 2.4.4",
+        "to be recommended after publication of the standard",
+    ),
+    Row::new(
+        "FRODOKEM",
+        Verdict::Undetermined,
+        Basis::Literal,
+        "BSI TR-02102-1 (2026-01), section 2.4.1, table 2.5",
+        "only FrodoKEM-976 and -1344 are recommended, hybridised; the finding does not state the set",
+    ),
+    Row::new(
+        "CLASSIC-MCELIECE",
+        Verdict::Undetermined,
+        Basis::Literal,
+        "BSI TR-02102-1 (2026-01), section 2.4.2, table 2.6",
+        "only the 460896, 6688128 and 8192128 sets are recommended, hybridised; the finding does not state the set",
+    ),
+    Row::new(
+        "LMS",
+        Verdict::Undetermined,
+        Basis::Literal,
+        "BSI TR-02102-1 (2026-01), section 5.3.4.3, table 5.8",
+        "recommended only where safe state management is guaranteed, which the scan cannot see",
+    ),
+    Row::new(
+        "XMSS",
+        Verdict::Undetermined,
+        Basis::Literal,
+        "BSI TR-02102-1 (2026-01), section 5.3.4.3, table 5.8",
+        "recommended only where safe state management is guaranteed, which the scan cannot see",
+    ),
+    Row::new(
+        "X25519MLKEM768",
+        Verdict::Undetermined,
+        Basis::Literal,
+        "BSI TR-02102-1 (2026-01), sections 2.2 and 2.4, tables 2.1 and B.3",
+        "hybridisation recommended with the combiners of table 2.1 and the curves of table B.3; the TLS group states neither",
+    ),
+    Row::new(
+        "SECP256R1MLKEM768",
+        Verdict::Undetermined,
+        Basis::Literal,
+        "BSI TR-02102-1 (2026-01), sections 2.2 and 2.4, tables 2.1 and B.3",
+        "hybridisation recommended with the combiners of table 2.1 and the curves of table B.3; the TLS group states neither",
+    ),
+    Row::new(
+        "SECP384R1MLKEM1024",
+        Verdict::Undetermined,
+        Basis::Literal,
+        "BSI TR-02102-1 (2026-01), sections 2.2 and 2.4, tables 2.1 and B.3",
+        "hybridisation recommended with the combiners of table 2.1 and the curves of table B.3; the TLS group states neither",
+    ),
 ];
 
-/// NSA Commercial National Security Algorithm Suite 2.0, FAQ v2.2 (2026-10).
-///
-/// This profile measures the CNSA 2.0 end state, not the transition: a CNSA 1.0
-/// algorithm (RSA from 3072 bits, P-384, SHA-384) is `non-compliant` even though
-/// CNSSP 15 keeps accepting it until the dates quoted in each reference. ADR-028
-/// records why, and why no row depends on the date of the scan.
+/// NSA CNSA 2.0, FAQ v2.2 (2026-10). CNSA 1.0 algorithms are transitional
+/// until 2031-12-31 (ADR-028, ADR-029).
 static CNSA_2_0: &[Row] = &[
-    Row {
-        id: "RSA-KEY-TRANSPORT",
-        verdict: Verdict::NonCompliant,
-        reference: "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Background » (« RSA and ECC are the main algorithms that need to be replaced »); CNSA 2.0 is mandated by 2031-12-31 and required in new acquisitions from 2027-01-01 (section « Timeframe »)",
-    },
-    Row {
-        id: "RSA-SIGNATURE",
-        verdict: Verdict::NonCompliant,
-        reference: "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Background » (« RSA and ECC are the main algorithms that need to be replaced »); CNSA 2.0 is mandated by 2031-12-31 and required in new acquisitions from 2027-01-01 (section « Timeframe »)",
-    },
-    Row {
-        id: "ECDSA",
-        verdict: Verdict::NonCompliant,
-        reference: "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Background » (« RSA and ECC are the main algorithms that need to be replaced »); CNSA 2.0 is mandated by 2031-12-31 and required in new acquisitions from 2027-01-01 (section « Timeframe »)",
-    },
-    Row {
-        id: "ECDH",
-        verdict: Verdict::NonCompliant,
-        reference: "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Background » (« RSA and ECC are the main algorithms that need to be replaced »); CNSA 2.0 is mandated by 2031-12-31 and required in new acquisitions from 2027-01-01 (section « Timeframe »)",
-    },
-    Row {
-        id: "ED25519",
-        verdict: Verdict::NonCompliant,
-        reference: "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Background » (« RSA and ECC are the main algorithms that need to be replaced »); CNSA 2.0 is mandated by 2031-12-31 and required in new acquisitions from 2027-01-01 (section « Timeframe »)",
-    },
-    Row {
-        id: "ED448",
-        verdict: Verdict::NonCompliant,
-        reference: "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Background » (« RSA and ECC are the main algorithms that need to be replaced »); CNSA 2.0 is mandated by 2031-12-31 and required in new acquisitions from 2027-01-01 (section « Timeframe »)",
-    },
-    Row {
-        id: "DH",
-        verdict: Verdict::NonCompliant,
-        reference: "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « CNSSP 15 and NSM-10 »: all quantum-vulnerable algorithms are deprecated; mandated by 2031-12-31 (section « Timeframe »)",
-    },
-    Row {
-        id: "DSA",
-        verdict: Verdict::NonCompliant,
-        reference: "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « CNSSP 15 and NSM-10 »: all quantum-vulnerable algorithms are deprecated; mandated by 2031-12-31 (section « Timeframe »)",
-    },
-    Row {
-        id: "SHA-1",
-        verdict: Verdict::NonCompliant,
-        reference: "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Background », algorithm table: SHA-384 or SHA-512 only",
-    },
-    Row {
-        id: "MD5",
-        verdict: Verdict::NonCompliant,
-        reference: "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Background », algorithm table: SHA-384 or SHA-512 only",
-    },
-    Row {
-        id: "SHA-256",
-        verdict: Verdict::NonCompliant,
-        reference: "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Background », algorithm table: « Use SHA-384 or SHA-512 »",
-    },
-    Row {
-        id: "SHA-384",
-        verdict: Verdict::Compliant,
-        reference: "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Background », algorithm table",
-    },
-    Row {
-        id: "SHA-512",
-        verdict: Verdict::Compliant,
-        reference: "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Background », algorithm table",
-    },
-    Row {
-        id: "SHA3-256",
-        verdict: Verdict::NonCompliant,
-        reference: "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « CNSA 2.0 »: « neither SHA-3 nor SHAKE are approved for use in CNSA 2.0 as a general purpose hash algorithm »",
-    },
-    Row {
-        id: "AES-128-GCM",
-        verdict: Verdict::NonCompliant,
-        reference: "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Background », algorithm table: « Use 256-bit keys for all classification levels »",
-    },
-    Row {
-        id: "AES-256-GCM",
-        verdict: Verdict::Compliant,
-        reference: "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Background », algorithm table (FIPS 197, 256-bit keys)",
-    },
-    Row {
-        id: "DES",
-        verdict: Verdict::NonCompliant,
-        reference: "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Background », algorithm table: AES with 256-bit keys is the only symmetric algorithm",
-    },
-    Row {
-        id: "3DES",
-        verdict: Verdict::NonCompliant,
-        reference: "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Background », algorithm table: AES with 256-bit keys is the only symmetric algorithm",
-    },
-    Row {
-        id: "RC4",
-        verdict: Verdict::NonCompliant,
-        reference: "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Background », algorithm table: AES with 256-bit keys is the only symmetric algorithm",
-    },
-    Row {
-        id: "ML-KEM-512",
-        verdict: Verdict::NonCompliant,
-        reference: "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Background », algorithm table: « ML-KEM-1024 for all classification levels »",
-    },
-    Row {
-        id: "ML-KEM-768",
-        verdict: Verdict::NonCompliant,
-        reference: "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Background », algorithm table: « ML-KEM-1024 for all classification levels »",
-    },
-    Row {
-        id: "ML-KEM-1024",
-        verdict: Verdict::Compliant,
-        reference: "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Background », algorithm table; section « Hybrids and composites »: NSA does not require a hybrid",
-    },
-    Row {
-        id: "ML-DSA-44",
-        verdict: Verdict::NonCompliant,
-        reference: "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Background », algorithm table: « ML-DSA-87 for all classification levels »",
-    },
-    Row {
-        id: "ML-DSA-65",
-        verdict: Verdict::NonCompliant,
-        reference: "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Background », algorithm table: « ML-DSA-87 for all classification levels »",
-    },
-    Row {
-        id: "ML-DSA-87",
-        verdict: Verdict::Compliant,
-        reference: "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Background », algorithm table (pure ML-DSA; HashML-DSA is « not allowed at the present time », section « CNSA 2.0 »)",
-    },
-    Row {
-        id: "SLH-DSA",
-        verdict: Verdict::NonCompliant,
-        reference: "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « CNSA 2.0 »: « not part of CNSA and is not approved for any use in NSS »",
-    },
-    Row {
-        id: "FN-DSA",
-        verdict: Verdict::NonCompliant,
-        reference: "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « CNSA 2.0 »: « NSA does not anticipate adding FN-DSA to CNSA 2.0 when it is available »",
-    },
-    Row {
-        id: "HQC",
-        verdict: Verdict::NotApplicable,
-        reference: "NSA CNSA 2.0 FAQ v2.2 (2026-10) does not name HQC; section « Future cryptographic algorithms »: consult NSA before using cryptography CNSA does not specify",
-    },
-    Row {
-        id: "FRODOKEM",
-        verdict: Verdict::NotApplicable,
-        reference: "NSA CNSA 2.0 FAQ v2.2 (2026-10) does not name FrodoKEM; section « Future cryptographic algorithms »: consult NSA before using cryptography CNSA does not specify",
-    },
-    Row {
-        id: "CLASSIC-MCELIECE",
-        verdict: Verdict::NotApplicable,
-        reference: "NSA CNSA 2.0 FAQ v2.2 (2026-10) does not name Classic McEliece; section « Future cryptographic algorithms »: consult NSA before using cryptography CNSA does not specify",
-    },
-    Row {
-        id: "LMS",
-        verdict: Verdict::Undetermined,
-        reference: "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « CNSA 2.0 »: LMS is approved only for signing firmware and software; the finding does not state the use (HSS is not allowed, and the registry row groups HSS with LMS)",
-    },
-    Row {
-        id: "XMSS",
-        verdict: Verdict::Undetermined,
-        reference: "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « CNSA 2.0 »: XMSS is approved only for signing firmware and software; the finding does not state the use (XMSS-MT is not allowed, and the registry row groups XMSS-MT with XMSS)",
-    },
-    Row {
-        id: "X25519MLKEM768",
-        verdict: Verdict::NonCompliant,
-        reference: "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Background », algorithm table: « ML-KEM-1024 for all classification levels »; a hybrid counts only if NSA identified it (section « Hybrids and composites »)",
-    },
-    Row {
-        id: "SECP256R1MLKEM768",
-        verdict: Verdict::NonCompliant,
-        reference: "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Background », algorithm table: « ML-KEM-1024 for all classification levels »; a hybrid counts only if NSA identified it (section « Hybrids and composites »)",
-    },
-    Row {
-        id: "SECP384R1MLKEM1024",
-        verdict: Verdict::Undetermined,
-        reference: "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Hybrids and composites »: only a hybrid identified by NSA is « CNSA 2.0 compliant », and the only one the FAQ names is the IKEv2 construction, not a TLS group",
-    },
+    Row::new(
+        "RSA-KEY-TRANSPORT",
+        Verdict::Undetermined,
+        Basis::Literal,
+        "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Timeframe » (CNSA 2.0 mandated by 2031-12-31); NSA advisory PP-22-1338 v1.0 (2022-09), CNSA 1.0 table and « In the interim, CNSA 1.0 compliance continues to be required »",
+        "modulus not stated: CNSA 1.0 requires at least 3072 bits until CNSA 2.0 is mandated",
+    ),
+    Row::new(
+        "RSA-SIGNATURE",
+        Verdict::Undetermined,
+        Basis::Literal,
+        "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Timeframe » (CNSA 2.0 mandated by 2031-12-31); NSA advisory PP-22-1338 v1.0 (2022-09), CNSA 1.0 table and « In the interim, CNSA 1.0 compliance continues to be required »",
+        "modulus not stated: CNSA 1.0 requires at least 3072 bits until CNSA 2.0 is mandated",
+    ),
+    Row::new(
+        "ECDSA",
+        Verdict::Undetermined,
+        Basis::Literal,
+        "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Timeframe » (CNSA 2.0 mandated by 2031-12-31); NSA advisory PP-22-1338 v1.0 (2022-09), CNSA 1.0 table and « In the interim, CNSA 1.0 compliance continues to be required »",
+        "curve not stated: CNSA 1.0 allows P-384 only until CNSA 2.0 is mandated",
+    ),
+    Row::new(
+        "ECDH",
+        Verdict::Undetermined,
+        Basis::Literal,
+        "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Timeframe » (CNSA 2.0 mandated by 2031-12-31); NSA advisory PP-22-1338 v1.0 (2022-09), CNSA 1.0 table and « In the interim, CNSA 1.0 compliance continues to be required »",
+        "curve not stated: CNSA 1.0 allows P-384 only until CNSA 2.0 is mandated",
+    ),
+    Row::new(
+        "ED25519",
+        Verdict::NonCompliant,
+        Basis::Literal,
+        "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « CNSA 2.0 » (« CNSA 2.0 algorithms will be required for all products that employ public-standard algorithms in NSS »); question « Given the threat... »: compliant devices use P-384, RSA of at least 3072 bits or an NSA-approved alternative",
+        "in neither CNSA 1.0 nor CNSA 2.0; only an NSA-granted exception changes this",
+    ),
+    Row::new(
+        "ED448",
+        Verdict::NonCompliant,
+        Basis::Literal,
+        "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « CNSA 2.0 » (« CNSA 2.0 algorithms will be required for all products that employ public-standard algorithms in NSS »); question « Given the threat... »: compliant devices use P-384, RSA of at least 3072 bits or an NSA-approved alternative",
+        "in neither CNSA 1.0 nor CNSA 2.0; only an NSA-granted exception changes this",
+    ),
+    Row::new(
+        "DH",
+        Verdict::Undetermined,
+        Basis::Literal,
+        "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Timeframe » (CNSA 2.0 mandated by 2031-12-31); NSA advisory PP-22-1338 v1.0 (2022-09), CNSA 1.0 table and « In the interim, CNSA 1.0 compliance continues to be required »",
+        "modulus not stated: CNSA 1.0 requires at least 3072 bits until CNSA 2.0 is mandated",
+    ),
+    Row::new(
+        "DSA",
+        Verdict::NonCompliant,
+        Basis::Literal,
+        "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « CNSA 2.0 » (« CNSA 2.0 algorithms will be required for all products that employ public-standard algorithms in NSS »); section « CNSSP 15 and NSM-10 »",
+        "in neither CNSA 1.0 nor CNSA 2.0; quantum-vulnerable algorithms are deprecated",
+    ),
+    Row::new(
+        "SHA-1",
+        Verdict::NonCompliant,
+        Basis::Literal,
+        "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Background », algorithm table",
+        "« Use SHA-384 or SHA-512 »",
+    ),
+    Row::new(
+        "MD5",
+        Verdict::NonCompliant,
+        Basis::Literal,
+        "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Background », algorithm table",
+        "« Use SHA-384 or SHA-512 »",
+    ),
+    Row::new(
+        "SHA-256",
+        Verdict::NonCompliant,
+        Basis::Literal,
+        "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Background », algorithm table",
+        "« Use SHA-384 or SHA-512 »",
+    ),
+    Row::new(
+        "SHA-384",
+        Verdict::Compliant,
+        Basis::Literal,
+        "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Background », algorithm table",
+        "required hash",
+    ),
+    Row::new(
+        "SHA-512",
+        Verdict::Compliant,
+        Basis::Literal,
+        "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Background », algorithm table",
+        "required hash",
+    ),
+    Row::new(
+        "SHA3-256",
+        Verdict::NonCompliant,
+        Basis::Literal,
+        "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « CNSA 2.0 »",
+        "« neither SHA-3 nor SHAKE are approved for use in CNSA 2.0 as a general purpose hash algorithm »",
+    ),
+    Row::new(
+        "AES-128-GCM",
+        Verdict::NonCompliant,
+        Basis::Literal,
+        "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Background », algorithm table",
+        "« Use 256-bit keys for all classification levels »",
+    ),
+    Row::new(
+        "AES-256-GCM",
+        Verdict::Compliant,
+        Basis::Literal,
+        "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Background », algorithm table",
+        "required (FIPS 197, 256-bit keys)",
+    ),
+    Row::new(
+        "DES",
+        Verdict::NonCompliant,
+        Basis::Literal,
+        "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Background », algorithm table",
+        "AES-256 is the only symmetric cipher",
+    ),
+    Row::new(
+        "3DES",
+        Verdict::NonCompliant,
+        Basis::Literal,
+        "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Background », algorithm table",
+        "AES-256 is the only symmetric cipher",
+    ),
+    Row::new(
+        "RC4",
+        Verdict::NonCompliant,
+        Basis::Literal,
+        "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Background », algorithm table",
+        "AES-256 is the only symmetric cipher",
+    ),
+    Row::new(
+        "ML-KEM-512",
+        Verdict::NonCompliant,
+        Basis::Literal,
+        "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Background », algorithm table",
+        "« ML-KEM-1024 for all classification levels »",
+    ),
+    Row::new(
+        "ML-KEM-768",
+        Verdict::NonCompliant,
+        Basis::Literal,
+        "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Background », algorithm table",
+        "« ML-KEM-1024 for all classification levels »",
+    ),
+    Row::new(
+        "ML-KEM-1024",
+        Verdict::Compliant,
+        Basis::Literal,
+        "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Background », algorithm table; section « Hybrids and composites »",
+        "required; NSA does not require a hybrid",
+    ),
+    Row::new(
+        "ML-DSA-44",
+        Verdict::NonCompliant,
+        Basis::Literal,
+        "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Background », algorithm table",
+        "« ML-DSA-87 for all classification levels »",
+    ),
+    Row::new(
+        "ML-DSA-65",
+        Verdict::NonCompliant,
+        Basis::Literal,
+        "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Background », algorithm table",
+        "« ML-DSA-87 for all classification levels »",
+    ),
+    Row::new(
+        "ML-DSA-87",
+        Verdict::Compliant,
+        Basis::Literal,
+        "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Background », algorithm table; section « CNSA 2.0 » (HashML-DSA not allowed)",
+        "required (pure ML-DSA; the registry resolves HashML-DSA to this row)",
+    ),
+    Row::new(
+        "SLH-DSA",
+        Verdict::NonCompliant,
+        Basis::Literal,
+        "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « CNSA 2.0 »",
+        "« not part of CNSA and is not approved for any use in NSS »",
+    ),
+    Row::new(
+        "FN-DSA",
+        Verdict::NonCompliant,
+        Basis::Literal,
+        "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « CNSA 2.0 »",
+        "« NSA does not anticipate adding FN-DSA to CNSA 2.0 when it is available »",
+    ),
+    Row::new(
+        "HQC",
+        Verdict::NonCompliant,
+        Basis::Literal,
+        "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « CNSA 2.0 » (« CNSA 2.0 algorithms will be required for all products that employ public-standard algorithms in NSS »); section « Future cryptographic algorithms »",
+        "not a CNSA algorithm; use requires consulting NSA",
+    ),
+    Row::new(
+        "FRODOKEM",
+        Verdict::NonCompliant,
+        Basis::Literal,
+        "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « CNSA 2.0 » (« CNSA 2.0 algorithms will be required for all products that employ public-standard algorithms in NSS »); section « Future cryptographic algorithms »",
+        "not a CNSA algorithm; use requires consulting NSA",
+    ),
+    Row::new(
+        "CLASSIC-MCELIECE",
+        Verdict::NonCompliant,
+        Basis::Literal,
+        "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « CNSA 2.0 » (« CNSA 2.0 algorithms will be required for all products that employ public-standard algorithms in NSS »); section « Future cryptographic algorithms »",
+        "not a CNSA algorithm; use requires consulting NSA",
+    ),
+    Row::new(
+        "LMS",
+        Verdict::Undetermined,
+        Basis::Literal,
+        "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « CNSA 2.0 »",
+        "approved only for signing firmware and software, which the finding does not state; HSS, grouped in this row, is not allowed",
+    ),
+    Row::new(
+        "XMSS",
+        Verdict::Undetermined,
+        Basis::Literal,
+        "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « CNSA 2.0 »",
+        "approved only for signing firmware and software, which the finding does not state; XMSS-MT, grouped in this row, is not allowed",
+    ),
+    Row::new(
+        "X25519MLKEM768",
+        Verdict::NonCompliant,
+        Basis::Literal,
+        "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Background », algorithm table; section « Hybrids and composites »",
+        "« ML-KEM-1024 for all classification levels »",
+    ),
+    Row::new(
+        "SECP256R1MLKEM768",
+        Verdict::NonCompliant,
+        Basis::Literal,
+        "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Background », algorithm table; section « Hybrids and composites »",
+        "« ML-KEM-1024 for all classification levels »",
+    ),
+    Row::new(
+        "SECP384R1MLKEM1024",
+        Verdict::Undetermined,
+        Basis::Literal,
+        "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Hybrids and composites »",
+        "only a hybrid NSA identified is « CNSA 2.0 compliant »; the FAQ names the IKEv2 construction, no TLS group",
+    ),
 ];
 
-/// A size below which a profile stops recommending a primitive.
-enum Floor {
-    /// Modulus or group size, in bits (RSA, finite-field DH).
-    Modulus(u32),
-    /// Size of a named curve, in bits.
-    Curve(u32),
+/// What a dated clause turns a verdict into once its deadline has passed.
+struct Expiry {
+    /// Last day of acceptance.
+    last_day: (u16, u8, u8),
+    verdict: Verdict,
+    basis: Basis,
+    rationale: &'static str,
 }
 
-/// Floor a profile sets for a row, when the finding can carry the input.
-///
-/// - NIST: NIST IR 8547 (2026-10) tables 2 and 4 approve only parameters with
-///   at least 112 bits of classical security, i.e. a 2048-bit modulus
-///   (SP 800-57 Part 1 Rev. 5, table 2).
-/// - BSI: TR-02102-1 (2026-01) table 2.2, 3000 bits for RSA and DH; sections
-///   5.3.3 and 2.3.6, an order of at least 2^250 for elliptic curves.
-fn floor_of(profile: &ComplianceProfile, id: &str) -> Option<Floor> {
-    match (profile, id) {
-        (ComplianceProfile::NistFips203, "RSA-KEY-TRANSPORT" | "RSA-SIGNATURE" | "DH") => {
-            Some(Floor::Modulus(2048))
-        }
-        (ComplianceProfile::Bsi2026, "RSA-KEY-TRANSPORT" | "RSA-SIGNATURE" | "DH") => {
-            Some(Floor::Modulus(3000))
-        }
-        (ComplianceProfile::Bsi2026, "ECDSA" | "ECDH") => Some(Floor::Curve(250)),
-        _ => None,
+impl Expiry {
+    fn date(&self) -> ReferenceDate {
+        let (year, month, day) = self.last_day;
+        // The dates below are literals checked by a test; a bad one would be a
+        // build-time bug, never a runtime input.
+        ReferenceDate::new(year, month, day).unwrap_or_else(ReferenceDate::today)
     }
 }
 
-/// Settle an `undetermined` row when the finding carries the missing input.
+/// Which size a graded row reads.
+#[derive(Clone, Copy)]
+enum Size {
+    /// The verdict does not depend on a size.
+    None,
+    /// Modulus or group size, in bits (RSA, finite-field DH, DSA).
+    Modulus,
+    /// Named curve, in bits.
+    Curve,
+}
+
+/// One size band and the verdict it earns.
+struct Tier {
+    /// Smallest size, in bits, the band starts at.
+    min_bits: u32,
+    verdict: Verdict,
+    basis: Basis,
+    rationale: &'static str,
+    /// Deadline after which this band changes verdict.
+    until: Option<Expiry>,
+}
+
+/// A row whose verdict depends on the stated size and on the reference date.
 ///
-/// A size stated under the floor is outside the profile whatever the lifetime.
-/// At or above it the verdict still turns on the intended lifetime (dated
-/// thresholds), which the scan does not receive, so it stays `undetermined`.
-fn refine_with_strength(profile: &ComplianceProfile, row: &Row, finding: &Finding) -> Verdict {
-    if row.verdict != Verdict::Undetermined {
-        return row.verdict;
-    }
-    let below = match (floor_of(profile, row.id), finding.strength.bits()) {
-        (Some(Floor::Modulus(floor)), Some(bits)) => {
-            finding.strength.named_curve().is_none() && bits.get() < floor
-        }
-        (Some(Floor::Curve(floor)), Some(bits)) => {
-            finding.strength.named_curve().is_some() && bits.get() < floor
-        }
-        _ => false,
-    };
-    if below {
-        Verdict::NonCompliant
-    } else {
-        row.verdict
-    }
+/// Sizes below the lowest band breach the explicit minimum of the source and
+/// are `non-compliant`. A size the finding does not state leaves the row's own
+/// verdict (`undetermined`). `global` applies whatever the size once passed:
+/// « disallowed after 2035 » does not care about the modulus.
+struct Graded {
+    size: Size,
+    tiers: &'static [Tier],
+    /// Curves the source names, uppercase; a stated curve outside the list
+    /// earns `off_list`.
+    curves: Option<&'static [&'static str]>,
+    off_list: Option<(Verdict, &'static str)>,
+    global: Option<Expiry>,
+}
+
+const fn expiry(
+    last_day: (u16, u8, u8),
+    verdict: Verdict,
+    basis: Basis,
+    rationale: &'static str,
+) -> Option<Expiry> {
+    Some(Expiry {
+        last_day,
+        verdict,
+        basis,
+        rationale,
+    })
+}
+
+const ANSSI_FACTORING: Graded = Graded {
+    size: Size::Modulus,
+    tiers: &[
+        Tier {
+            min_bits: 3072,
+            verdict: Verdict::RecommendationNotMet,
+            basis: Basis::Interpretation,
+            rationale: "meets the size rules; post-quantum security is recommended for a use beyond 2030-01-01 (RecoSecuLongTerme, assumed to apply) and required when targeted (ReglePQSecuAsym)",
+            until: None,
+        },
+        Tier {
+            min_bits: 2048,
+            verdict: Verdict::Transitional,
+            basis: Basis::Literal,
+            rationale: "2048 bits are the minimum for a use not extending past the end of 2030 (rule 1); 3072 bits from 2031 (rule 2)",
+            until: expiry(
+                (2030, 12, 31),
+                Verdict::NonCompliant,
+                Basis::Literal,
+                "below the 3072-bit minimum for a use from 2031 (rule 2)",
+            ),
+        },
+    ],
+    curves: None,
+    off_list: None,
+    global: None,
+};
+
+const ANSSI_CURVE: Graded = Graded {
+    size: Size::Curve,
+    tiers: &[Tier {
+        min_bits: 250,
+        verdict: Verdict::RecommendationNotMet,
+        basis: Basis::Interpretation,
+        rationale: "meets RegleCourbeElliptiqueGFp.1; post-quantum security is recommended for a use beyond 2030-01-01 (RecoSecuLongTerme, assumed to apply) and required when targeted (ReglePQSecuAsym)",
+        until: None,
+    }],
+    curves: None,
+    off_list: None,
+    global: None,
+};
+
+const NIST_DISALLOWED_AFTER_2035: Option<Expiry> = expiry(
+    (2035, 12, 31),
+    Verdict::NonCompliant,
+    Basis::Literal,
+    "quantum-vulnerable algorithms are disallowed after 2035 (NIST IR 8547, tables 2 and 4)",
+);
+
+const NIST_MODULUS: Graded = Graded {
+    size: Size::Modulus,
+    tiers: &[Tier {
+        min_bits: 2048,
+        verdict: Verdict::Transitional,
+        basis: Basis::Literal,
+        rationale:
+            "approved at 112 bits of strength or more; deprecated after 2030, disallowed after 2035",
+        until: NIST_DISALLOWED_AFTER_2035,
+    }],
+    curves: None,
+    off_list: None,
+    global: NIST_DISALLOWED_AFTER_2035,
+};
+
+const NIST_CURVE: Graded = Graded {
+    size: Size::Curve,
+    tiers: &[Tier {
+        min_bits: 224,
+        verdict: Verdict::Transitional,
+        basis: Basis::Literal,
+        rationale:
+            "approved at 112 bits of strength or more; deprecated after 2030, disallowed after 2035",
+        until: NIST_DISALLOWED_AFTER_2035,
+    }],
+    curves: None,
+    off_list: None,
+    global: NIST_DISALLOWED_AFTER_2035,
+};
+
+const NIST_EDDSA: Graded = Graded {
+    size: Size::None,
+    tiers: &[Tier {
+        min_bits: 0,
+        verdict: Verdict::Transitional,
+        basis: Basis::Literal,
+        rationale: "EdDSA is approved, deprecated after 2030 and disallowed after 2035",
+        until: NIST_DISALLOWED_AFTER_2035,
+    }],
+    curves: None,
+    off_list: None,
+    global: NIST_DISALLOWED_AFTER_2035,
+};
+
+const BSI_KEY_AGREEMENT_2031: Option<Expiry> = expiry(
+    (2031, 12, 31),
+    Verdict::NonCompliant,
+    Basis::Literal,
+    "classical key agreement alone is recommended only until the end of 2031 (section 2.1, table 2.2); a mechanism losing the recommendation loses conformity (remark 2.1)",
+);
+
+const BSI_SIGNATURE_2035: Option<Expiry> = expiry(
+    (2035, 12, 31),
+    Verdict::Undetermined,
+    Basis::Interpretation,
+    "classical signatures are « voraussichtlich » recommended only until the end of 2035 (section 2.1); this edition does not decide beyond",
+);
+
+const BSI_MODULUS_KEY_AGREEMENT: Graded = Graded {
+    size: Size::Modulus,
+    tiers: &[Tier {
+        min_bits: 3000,
+        verdict: Verdict::Transitional,
+        basis: Basis::Literal,
+        rationale: "at least 3000 bits, recommended alone until the end of 2031 (table 2.2)",
+        until: BSI_KEY_AGREEMENT_2031,
+    }],
+    curves: None,
+    off_list: None,
+    global: BSI_KEY_AGREEMENT_2031,
+};
+
+const BSI_MODULUS_SIGNATURE: Graded = Graded {
+    size: Size::Modulus,
+    tiers: &[Tier {
+        min_bits: 3000,
+        verdict: Verdict::Transitional,
+        basis: Basis::Interpretation,
+        rationale: "at least 3000 bits (section 5.3.1); expected to be recommended until the end of 2035 (section 2.1)",
+        until: BSI_SIGNATURE_2035,
+    }],
+    curves: None,
+    off_list: None,
+    global: BSI_SIGNATURE_2035,
+};
+
+const BSI_DSA_2029: Option<Expiry> = expiry(
+    (2029, 12, 31),
+    Verdict::NonCompliant,
+    Basis::Literal,
+    "DSA is recommended only until 2029 (table 5.3, note 1)",
+);
+
+const BSI_DSA: Graded = Graded {
+    size: Size::Modulus,
+    tiers: &[Tier {
+        min_bits: 3000,
+        verdict: Verdict::Transitional,
+        basis: Basis::Literal,
+        rationale: "p of at least 3000 bits (section 5.3.2); recommended only until 2029 (table 5.3, note 1)",
+        until: BSI_DSA_2029,
+    }],
+    curves: None,
+    off_list: None,
+    global: BSI_DSA_2029,
+};
+
+const BSI_BRAINPOOL: &[&str] = &[
+    "BRAINPOOLP256R1",
+    "BRAINPOOLP320R1",
+    "BRAINPOOLP384R1",
+    "BRAINPOOLP512R1",
+];
+
+const BSI_OFF_LIST: Option<(Verdict, &str)> = Some((
+    Verdict::RecommendationNotMet,
+    "order large enough, but table B.3 recommends only the brainpool curves",
+));
+
+const BSI_ECDH: Graded = Graded {
+    size: Size::Curve,
+    tiers: &[Tier {
+        min_bits: 250,
+        verdict: Verdict::Transitional,
+        basis: Basis::Literal,
+        rationale: "brainpool curve with an order of at least 2^250, recommended alone until the end of 2031 (table 2.2)",
+        until: BSI_KEY_AGREEMENT_2031,
+    }],
+    curves: Some(BSI_BRAINPOOL),
+    off_list: BSI_OFF_LIST,
+    global: BSI_KEY_AGREEMENT_2031,
+};
+
+const BSI_ECDSA: Graded = Graded {
+    size: Size::Curve,
+    tiers: &[Tier {
+        min_bits: 250,
+        verdict: Verdict::Transitional,
+        basis: Basis::Interpretation,
+        rationale: "brainpool curve with an order of at least 2^250 (section 5.3.3); expected to be recommended until the end of 2035 (section 2.1)",
+        until: BSI_SIGNATURE_2035,
+    }],
+    curves: Some(BSI_BRAINPOOL),
+    off_list: BSI_OFF_LIST,
+    global: BSI_SIGNATURE_2035,
+};
+
+const CNSA_2031: Option<Expiry> = expiry(
+    (2031, 12, 31),
+    Verdict::NonCompliant,
+    Basis::Literal,
+    "CNSA 2.0 algorithms are mandated from 2031-12-31 (FAQ v2.2, section « Timeframe »)",
+);
+
+const CNSA_MODULUS: Graded = Graded {
+    size: Size::Modulus,
+    tiers: &[Tier {
+        min_bits: 3072,
+        verdict: Verdict::Transitional,
+        basis: Basis::Literal,
+        rationale: "CNSA 1.0 (3072 bits or more) remains required in the interim; CNSA 2.0 mandated by 2031-12-31",
+        until: CNSA_2031,
+    }],
+    curves: None,
+    off_list: None,
+    global: CNSA_2031,
+};
+
+const CNSA_CURVE: Graded = Graded {
+    size: Size::Curve,
+    tiers: &[Tier {
+        min_bits: 384,
+        verdict: Verdict::Transitional,
+        basis: Basis::Literal,
+        rationale:
+            "CNSA 1.0 (P-384) remains required in the interim; CNSA 2.0 mandated by 2031-12-31",
+        until: CNSA_2031,
+    }],
+    curves: Some(&["P-384", "SECP384R1"]),
+    off_list: Some((
+        Verdict::NonCompliant,
+        "CNSA 1.0 allows Curve P-384 only (« Use Curve P-384 for all classification levels »)",
+    )),
+    global: CNSA_2031,
+};
+
+/// Graded behaviour of a row, when its source sets a size or a date.
+fn graded_of(profile: &ComplianceProfile, id: &str) -> Option<&'static Graded> {
+    use ComplianceProfile as P;
+    Some(match (profile, id) {
+        (P::Anssi2026, "RSA-KEY-TRANSPORT" | "RSA-SIGNATURE" | "DH" | "DSA") => &ANSSI_FACTORING,
+        (P::Anssi2026, "ECDSA" | "ECDH") => &ANSSI_CURVE,
+        (P::NistFips203, "RSA-KEY-TRANSPORT" | "RSA-SIGNATURE" | "DH") => &NIST_MODULUS,
+        (P::NistFips203, "ECDSA" | "ECDH") => &NIST_CURVE,
+        (P::NistFips203, "ED25519" | "ED448") => &NIST_EDDSA,
+        (P::Bsi2026, "RSA-KEY-TRANSPORT" | "DH") => &BSI_MODULUS_KEY_AGREEMENT,
+        (P::Bsi2026, "RSA-SIGNATURE") => &BSI_MODULUS_SIGNATURE,
+        (P::Bsi2026, "DSA") => &BSI_DSA,
+        (P::Bsi2026, "ECDH") => &BSI_ECDH,
+        (P::Bsi2026, "ECDSA") => &BSI_ECDSA,
+        (P::Cnsa2, "RSA-KEY-TRANSPORT" | "RSA-SIGNATURE" | "DH") => &CNSA_MODULUS,
+        (P::Cnsa2, "ECDSA" | "ECDH") => &CNSA_CURVE,
+        _ => return None,
+    })
 }
 
 /// A built-in profile, evaluating findings against one publication.
@@ -867,6 +1399,8 @@ pub struct StaticProfile {
     /// primitive, and would silently clear a finding that named one.
     registry: StaticRegistry,
     requirements: OnceLock<Vec<Requirement>>,
+    /// Date dated clauses are evaluated at.
+    as_of: ReferenceDate,
 }
 
 impl StaticProfile {
@@ -874,7 +1408,8 @@ impl StaticProfile {
     ///
     /// `Custom` returns `None` on purpose: a profile an organisation writes is
     /// loaded by that organisation, and pretending to know it here would be the
-    /// worst possible answer.
+    /// worst possible answer. Dated clauses are evaluated at today's date until
+    /// [`StaticProfile::with_as_of`] says otherwise.
     #[must_use]
     pub fn for_profile(profile: &ComplianceProfile) -> Option<Self> {
         let rows = match profile {
@@ -889,7 +1424,21 @@ impl StaticProfile {
             rows,
             registry: StaticRegistry::new(),
             requirements: OnceLock::new(),
+            as_of: ReferenceDate::today(),
         })
+    }
+
+    /// Evaluate dated clauses at `as_of` rather than today.
+    #[must_use]
+    pub fn with_as_of(mut self, as_of: ReferenceDate) -> Self {
+        self.as_of = as_of;
+        self
+    }
+
+    /// Date dated clauses are evaluated at.
+    #[must_use]
+    pub fn as_of(&self) -> ReferenceDate {
+        self.as_of
     }
 
     fn row(&self, id: &AlgorithmId) -> Option<&'static Row> {
@@ -899,6 +1448,82 @@ impl StaticProfile {
         );
         self.rows.iter().find(|row| row.id == canonical)
     }
+
+    fn expired(&self, expiry: &Expiry, reference: &str) -> Evaluation {
+        Evaluation {
+            verdict: expiry.verdict,
+            reference: reference.to_owned(),
+            rationale: format!("{} (deadline {} passed)", expiry.rationale, expiry.date()),
+            basis: expiry.basis,
+            deadline: Some(expiry.date()),
+        }
+    }
+
+    fn grade(&self, row: &Row, graded: &Graded, finding: &Finding) -> Evaluation {
+        if let Some(global) = &graded.global {
+            if self.as_of > global.date() {
+                return self.expired(global, row.reference);
+            }
+        }
+        let unknown = Evaluation {
+            verdict: row.verdict,
+            reference: row.reference.to_owned(),
+            rationale: row.rationale.to_owned(),
+            basis: row.basis,
+            deadline: graded.global.as_ref().map(Expiry::date),
+        };
+        let strength = &finding.strength;
+        let bits = match graded.size {
+            Size::None => 0,
+            Size::Modulus if strength.named_curve().is_none() => match strength.bits() {
+                Some(bits) => bits.get(),
+                None => return unknown,
+            },
+            Size::Curve => match (strength.named_curve(), strength.bits()) {
+                (Some(name), Some(bits)) => {
+                    if let (Some(curves), Some((verdict, why))) = (graded.curves, graded.off_list) {
+                        let name = name.to_ascii_uppercase();
+                        if !curves.contains(&name.as_str()) {
+                            return Evaluation {
+                                verdict,
+                                reference: row.reference.to_owned(),
+                                rationale: format!("{name}: {why}"),
+                                basis: Basis::Literal,
+                                deadline: unknown.deadline,
+                            };
+                        }
+                    }
+                    bits.get()
+                }
+                _ => return unknown,
+            },
+            Size::Modulus => return unknown,
+        };
+        let Some(tier) = graded.tiers.iter().find(|tier| bits >= tier.min_bits) else {
+            let floor = graded.tiers.last().map_or(0, |tier| tier.min_bits);
+            return Evaluation {
+                verdict: Verdict::NonCompliant,
+                reference: row.reference.to_owned(),
+                rationale: format!(
+                    "{bits} bits stated, below the explicit minimum of {floor} bits"
+                ),
+                basis: Basis::Literal,
+                deadline: None,
+            };
+        };
+        if let Some(until) = &tier.until {
+            if self.as_of > until.date() {
+                return self.expired(until, row.reference);
+            }
+        }
+        Evaluation {
+            verdict: tier.verdict,
+            reference: row.reference.to_owned(),
+            rationale: tier.rationale.to_owned(),
+            basis: tier.basis,
+            deadline: tier.until.as_ref().map(Expiry::date),
+        }
+    }
 }
 
 impl ComplianceRuleSet for StaticProfile {
@@ -907,13 +1532,32 @@ impl ComplianceRuleSet for StaticProfile {
     }
 
     fn evaluate(&self, finding: &Finding) -> Result<Verdict, CoreError> {
+        self.explain(finding).map(|evaluation| evaluation.verdict)
+    }
+
+    fn explain(&self, finding: &Finding) -> Result<Evaluation, CoreError> {
         // A built-in table cannot hold two rows for one primitive: an invariant
         // test rejects that at build time, so ProfileConflict is unreachable
         // here. It stays in the trait signature for profiles loaded from disk.
         let Some(row) = self.row(&finding.algorithm) else {
-            return Ok(Verdict::NotApplicable);
+            return Ok(Evaluation {
+                verdict: Verdict::NotApplicable,
+                reference: format!("{} carries no row for this primitive", self.profile),
+                rationale: "the profile is silent".to_owned(),
+                basis: Basis::Literal,
+                deadline: None,
+            });
         };
-        Ok(refine_with_strength(&self.profile, row, finding))
+        if let Some(graded) = graded_of(&self.profile, row.id) {
+            return Ok(self.grade(row, graded, finding));
+        }
+        Ok(Evaluation {
+            verdict: row.verdict,
+            reference: row.reference.to_owned(),
+            rationale: row.rationale.to_owned(),
+            basis: row.basis,
+            deadline: None,
+        })
     }
 
     fn requirements(&self) -> &[Requirement] {
@@ -937,10 +1581,13 @@ mod tests {
     use crate::registry::normalise;
     use crate::StaticRegistry;
     use pqc_core::algorithm::{AlgorithmId, AlgorithmRegistry};
-    use pqc_core::compliance::{ComplianceProfile, ComplianceRuleSet, ProfileId, Verdict};
+    use pqc_core::compliance::{
+        Basis, ComplianceProfile, ComplianceRuleSet, Evaluation, ProfileId, ReferenceDate, Verdict,
+    };
     use pqc_core::detector::DetectorKind;
     use pqc_core::finding::{Finding, FindingId, KeyStrength, Location, RiskScore, Severity};
     use std::collections::BTreeSet;
+    use std::num::NonZeroU32;
     use std::path::PathBuf;
 
     fn finding(algorithm: &str) -> Finding {
@@ -1084,20 +1731,6 @@ mod tests {
     }
 
     #[test]
-    fn a_missing_input_is_named_rather_than_guessed() {
-        // The NIST frame turns on the modulus size; the ANSSI post-quantum
-        // frame does not, because no size rescues a primitive Shor breaks.
-        assert_eq!(
-            verdict(&ComplianceProfile::NistFips203, "RSA-2048"),
-            Verdict::Undetermined
-        );
-        assert_eq!(
-            verdict(&ComplianceProfile::Anssi2026, "RSA-2048"),
-            Verdict::NonCompliant
-        );
-    }
-
-    #[test]
     fn an_uncovered_primitive_is_not_cleared() {
         assert_eq!(
             verdict(&ComplianceProfile::Anssi2026, "SOMETHING-UNKNOWN"),
@@ -1158,14 +1791,15 @@ mod tests {
             let Some((_, table)) = entry.reference.split_once("ANSSI-PG-083") else {
                 continue;
             };
+            // The profile may cite more clauses than the table (the rule, the
+            // dated recommendation, the post-quantum rule), never a disjoint set.
             let table_sections = sections(table);
-            for section in sections(cited) {
-                assert!(
-                    table_sections.contains(&section),
-                    "{}: the profile cites section {section}, the table cites {table_sections:?}",
-                    row.id
-                );
-            }
+            let cited = sections(cited);
+            assert!(
+                cited.is_empty() || cited.iter().any(|section| table_sections.contains(section)),
+                "{}: the profile cites sections {cited:?}, the table cites {table_sections:?}",
+                row.id
+            );
         }
     }
 
@@ -1192,24 +1826,6 @@ mod tests {
     }
 
     #[test]
-    fn a_hybrid_tls_group_is_what_the_anssi_frame_accepts() {
-        // PG-083 section 2.2: hybridation is the compliant mode; the bare
-        // mechanism is not, whatever the parameter set (section 2.2.2).
-        assert_eq!(
-            verdict(&ComplianceProfile::Anssi2026, "X25519MLKEM768"),
-            Verdict::Compliant
-        );
-        assert_eq!(
-            verdict(&ComplianceProfile::Anssi2026, "ML-KEM-1024"),
-            Verdict::NonCompliant
-        );
-        assert_eq!(
-            verdict(&ComplianceProfile::NistFips203, "ML-KEM-1024"),
-            Verdict::Compliant
-        );
-    }
-
-    #[test]
     fn an_unpublished_standard_is_not_cleared() {
         // FIPS 206 and the HQC standard do not exist yet: no frame may call
         // them compliant.
@@ -1225,127 +1841,236 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_stated_modulus_below_112_bits_settles_the_nist_verdict() {
-        use pqc_core::finding::KeyStrength;
-        use std::num::NonZeroU32;
-        let profile =
-            StaticProfile::for_profile(&ComplianceProfile::NistFips203).expect("built-in profile");
-        let with_bits = |id: &str, bits: u32| {
-            let mut sample = finding(id);
-            sample.strength = KeyStrength::Bits(NonZeroU32::new(bits).expect("non-zero"));
-            profile.evaluate(&sample).expect("no conflict")
-        };
-        assert_eq!(with_bits("RSA-SIGNATURE", 1024), Verdict::NonCompliant);
-        assert_eq!(with_bits("DH", 1024), Verdict::NonCompliant);
-        // At 2048 bits the lifetime decides, and the scan does not know it.
-        assert_eq!(with_bits("RSA-KEY-TRANSPORT", 2048), Verdict::Undetermined);
-        // An unknown size changes nothing.
-        assert_eq!(
-            verdict(&ComplianceProfile::NistFips203, "RSA-SIGNATURE"),
-            Verdict::Undetermined
-        );
+    fn date(text: &str) -> ReferenceDate {
+        ReferenceDate::parse(text).expect("a valid date")
     }
 
-    #[test]
-    fn bsi_sets_its_own_floors() {
-        use pqc_core::finding::KeyStrength;
-        use std::num::NonZeroU32;
-        let profile =
-            StaticProfile::for_profile(&ComplianceProfile::Bsi2026).expect("built-in profile");
-        let evaluate = |id: &str, strength: KeyStrength| {
-            let mut sample = finding(id);
-            sample.strength = strength;
-            profile.evaluate(&sample).expect("no conflict")
-        };
-        let bits = |value: u32| KeyStrength::Bits(NonZeroU32::new(value).expect("non-zero"));
-        // 2048 bits passes NIST's floor and fails the BSI one (3000 bits).
-        assert_eq!(evaluate("RSA-SIGNATURE", bits(2048)), Verdict::NonCompliant);
-        assert_eq!(evaluate("RSA-SIGNATURE", bits(3072)), Verdict::Undetermined);
-        assert_eq!(
-            evaluate("RSA-SIGNATURE", KeyStrength::Unknown),
-            Verdict::Undetermined
-        );
-        let curve = |name: &str, size: u32| KeyStrength::NamedCurve {
+    fn explain_at(
+        profile: &ComplianceProfile,
+        algorithm: &str,
+        strength: KeyStrength,
+        as_of: &str,
+    ) -> Evaluation {
+        let mut sample = finding(algorithm);
+        sample.strength = strength;
+        StaticProfile::for_profile(profile)
+            .expect("built-in profile")
+            .with_as_of(date(as_of))
+            .explain(&sample)
+            .expect("a built-in table never conflicts")
+    }
+
+    fn bits(value: u32) -> KeyStrength {
+        KeyStrength::Bits(NonZeroU32::new(value).expect("non-zero"))
+    }
+
+    fn curve(name: &str, size: u32) -> KeyStrength {
+        KeyStrength::NamedCurve {
             name: name.to_owned(),
             bits: NonZeroU32::new(size).expect("non-zero"),
-        };
+        }
+    }
+
+    #[test]
+    fn every_dated_clause_is_a_real_day() {
+        // Expiry::date falls back to today on an impossible literal; this test
+        // makes that fallback unreachable.
+        for profile in [
+            ComplianceProfile::Anssi2026,
+            ComplianceProfile::NistFips203,
+            ComplianceProfile::Bsi2026,
+            ComplianceProfile::Cnsa2,
+        ] {
+            for row in StaticProfile::for_profile(&profile).expect("built-in").rows {
+                let Some(graded) = super::graded_of(&profile, row.id) else {
+                    continue;
+                };
+                let expiries = graded
+                    .global
+                    .iter()
+                    .chain(graded.tiers.iter().filter_map(|tier| tier.until.as_ref()));
+                for expiry in expiries {
+                    let (y, m, d) = expiry.last_day;
+                    assert!(
+                        ReferenceDate::new(y, m, d).is_some(),
+                        "{profile} {}",
+                        row.id
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn anssi_reads_its_rsa_rule_by_date_and_size() {
+        let p = &ComplianceProfile::Anssi2026;
+        // RegleFactorisation.1: 2048 bits until the end of 2030.
+        let e = explain_at(p, "RSA-SIGNATURE", bits(2048), "2026-12-13");
+        assert_eq!(e.verdict, Verdict::Transitional);
+        assert_eq!(e.deadline, Some(date("2030-12-31")));
+        // RegleFactorisation.2: 3072 bits from 2031.
         assert_eq!(
-            evaluate("ECDSA", curve("P-224", 224)),
+            explain_at(p, "RSA-SIGNATURE", bits(2048), "2031-01-01").verdict,
             Verdict::NonCompliant
         );
         assert_eq!(
-            evaluate("ECDSA", curve("P-256", 256)),
+            explain_at(p, "RSA-SIGNATURE", bits(1024), "2026-12-13").verdict,
+            Verdict::NonCompliant
+        );
+        // ReglePQSecuAsym binds only when post-quantum security is targeted:
+        // a conformant size is a missed recommendation, flagged as interpreted.
+        let e = explain_at(p, "RSA-SIGNATURE", bits(3072), "2026-12-13");
+        assert_eq!(e.verdict, Verdict::RecommendationNotMet);
+        assert_eq!(e.basis, Basis::Interpretation);
+        assert_eq!(
+            explain_at(p, "RSA-SIGNATURE", KeyStrength::Unknown, "2026-12-13").verdict,
             Verdict::Undetermined
         );
         assert_eq!(
-            verdict(&ComplianceProfile::NistFips203, "RSA-SIGNATURE"),
-            Verdict::Undetermined
+            explain_at(p, "ECDSA", curve("P-224", 224), "2026-12-13").verdict,
+            Verdict::NonCompliant
         );
     }
 
     #[test]
-    fn bsi_asks_for_hybridisation_and_names_what_it_recommends() {
-        // Section 2.2 and 2.4: a quantum-safe KEM is recommended hybridised.
+    fn anssi_does_not_clear_x25519_it_never_names() {
+        let p = &ComplianceProfile::Anssi2026;
+        let e = explain_at(p, "X25519MLKEM768", KeyStrength::Unknown, "2026-12-13");
+        assert_eq!(e.verdict, Verdict::Undetermined);
+        assert_eq!(e.basis, Basis::Interpretation);
+        assert_eq!(verdict(p, "SECP256R1MLKEM768"), Verdict::Compliant);
+        assert_eq!(verdict(p, "ML-KEM-768"), Verdict::NonCompliant);
+    }
+
+    #[test]
+    fn nist_approves_quantum_vulnerable_algorithms_until_2035() {
+        let p = &ComplianceProfile::NistFips203;
+        let e = explain_at(p, "RSA-SIGNATURE", bits(2048), "2026-12-13");
+        assert_eq!(e.verdict, Verdict::Transitional);
+        assert_eq!(e.deadline, Some(date("2035-12-31")));
         assert_eq!(
-            verdict(&ComplianceProfile::Bsi2026, "ML-KEM-768"),
-            Verdict::RecommendationNotMet
-        );
-        // Table 2.7 lists ML-KEM-768 and -1024 only.
-        assert_eq!(
-            verdict(&ComplianceProfile::Bsi2026, "ML-KEM-512"),
+            explain_at(p, "RSA-SIGNATURE", bits(1024), "2026-12-13").verdict,
             Verdict::NonCompliant
         );
-        // Remark 4.2 (i), and EdDSA is in no table.
-        for id in ["SHA-1", "MD5", "3DES", "ED25519"] {
+        // Disallowed after 2035, whatever the size and even when unstated.
+        for strength in [bits(4096), KeyStrength::Unknown] {
             assert_eq!(
-                verdict(&ComplianceProfile::Bsi2026, id),
-                Verdict::NonCompliant,
-                "{id}"
+                explain_at(p, "RSA-SIGNATURE", strength, "2036-01-01").verdict,
+                Verdict::NonCompliant
             );
         }
         assert_eq!(
-            verdict(&ComplianceProfile::Bsi2026, "SHA-256"),
-            Verdict::Compliant
+            explain_at(p, "ED25519", KeyStrength::Unknown, "2026-12-13").verdict,
+            Verdict::Transitional
         );
-        // Unpublished or unnamed: never cleared.
+        // « ML-KEM is the only approved post-quantum key-establishment scheme ».
+        assert_eq!(verdict(p, "FRODOKEM"), Verdict::NonCompliant);
+    }
+
+    #[test]
+    fn bsi_separates_absence_from_prohibition() {
+        let p = &ComplianceProfile::Bsi2026;
+        // Absent from the tables: a recommendation the code does not follow.
+        for id in ["MD5", "3DES", "RC4", "ED25519", "ML-KEM-512", "ML-DSA-44"] {
+            assert_eq!(verdict(p, id), Verdict::RecommendationNotMet, "{id}");
+        }
+        // « niemals »: an explicit prohibition.
+        assert_eq!(verdict(p, "SHA-1"), Verdict::NonCompliant);
+        // Below the stated minimum, or past the dated recommendation.
         assert_eq!(
-            verdict(&ComplianceProfile::Bsi2026, "HQC"),
-            Verdict::NotApplicable
+            explain_at(p, "RSA-KEY-TRANSPORT", bits(2048), "2026-12-13").verdict,
+            Verdict::NonCompliant
+        );
+        assert_eq!(
+            explain_at(p, "RSA-KEY-TRANSPORT", bits(3072), "2026-12-13").verdict,
+            Verdict::Transitional
+        );
+        assert_eq!(
+            explain_at(p, "RSA-KEY-TRANSPORT", bits(3072), "2032-01-01").verdict,
+            Verdict::NonCompliant
+        );
+        // Table B.3 names only brainpool curves.
+        assert_eq!(
+            explain_at(p, "ECDH", curve("P-256", 256), "2026-12-13").verdict,
+            Verdict::RecommendationNotMet
+        );
+        assert_eq!(
+            explain_at(p, "ECDH", curve("brainpoolP256r1", 256), "2026-12-13").verdict,
+            Verdict::Transitional
         );
     }
 
     #[test]
-    fn cnsa_2_0_accepts_one_parameter_set_per_algorithm() {
+    fn cnsa_keeps_cnsa_1_0_until_2031_and_rejects_the_rest() {
         let p = &ComplianceProfile::Cnsa2;
-        // « ML-KEM-1024 for all classification levels », « ML-DSA-87 ... ».
+        let e = explain_at(p, "RSA-SIGNATURE", bits(3072), "2026-12-13");
+        assert_eq!(e.verdict, Verdict::Transitional);
+        assert_eq!(e.deadline, Some(date("2031-12-31")));
+        assert_eq!(
+            explain_at(p, "RSA-SIGNATURE", bits(3072), "2032-01-01").verdict,
+            Verdict::NonCompliant
+        );
+        assert_eq!(
+            explain_at(p, "RSA-SIGNATURE", bits(2048), "2026-12-13").verdict,
+            Verdict::NonCompliant
+        );
+        assert_eq!(
+            explain_at(p, "ECDH", curve("P-384", 384), "2026-12-13").verdict,
+            Verdict::Transitional
+        );
+        assert_eq!(
+            explain_at(p, "ECDH", curve("P-256", 256), "2026-12-13").verdict,
+            Verdict::NonCompliant
+        );
+        for id in [
+            "FRODOKEM",
+            "CLASSIC-MCELIECE",
+            "HQC",
+            "SLH-DSA",
+            "ML-KEM-768",
+            "SHA-256",
+        ] {
+            assert_eq!(verdict(p, id), Verdict::NonCompliant, "{id}");
+        }
         assert_eq!(verdict(p, "ML-KEM-1024"), Verdict::Compliant);
-        assert_eq!(verdict(p, "ML-DSA-87"), Verdict::Compliant);
-        for id in ["ML-KEM-512", "ML-KEM-768", "ML-DSA-44", "ML-DSA-65"] {
-            assert_eq!(verdict(p, id), Verdict::NonCompliant, "{id}");
-        }
-        // AES-256 and SHA-384/512 only; SHA-3 is not a general-purpose hash.
-        assert_eq!(verdict(p, "AES-256-GCM"), Verdict::Compliant);
-        assert_eq!(verdict(p, "AES-128-GCM"), Verdict::NonCompliant);
-        assert_eq!(verdict(p, "SHA-384"), Verdict::Compliant);
-        assert_eq!(verdict(p, "SHA-256"), Verdict::NonCompliant);
-        assert_eq!(verdict(p, "SHA3-256"), Verdict::NonCompliant);
-        // RSA and ECC are replaced, whatever their size.
-        for id in ["RSA-SIGNATURE", "RSA-KEY-TRANSPORT", "ECDSA", "ECDH", "DH"] {
-            assert_eq!(verdict(p, id), Verdict::NonCompliant, "{id}");
-        }
+        assert_eq!(verdict(p, "LMS"), Verdict::Undetermined);
     }
 
+    /// Golden table: every (profile, primitive) pair, its verdict at two
+    /// reference dates for a finding that states no size, its basis and its
+    /// citation. Any change to a verdict shows up as a reviewed diff of
+    /// `tests/golden/verdicts.tsv`; regenerate with `PQC_BLESS=1 cargo test`.
     #[test]
-    fn cnsa_2_0_does_not_clear_what_it_cannot_see() {
-        let p = &ComplianceProfile::Cnsa2;
-        // LMS and XMSS are approved for firmware and software signing only.
-        assert_eq!(verdict(p, "LMS"), Verdict::Undetermined);
-        assert_eq!(verdict(p, "XMSS"), Verdict::Undetermined);
-        // Only a hybrid NSA identified is compliant; a TLS group is not one the
-        // FAQ names.
-        assert_eq!(verdict(p, "SECP384R1MLKEM1024"), Verdict::Undetermined);
-        // Not named by the FAQ: the profile does not invent a verdict.
-        assert_eq!(verdict(p, "HQC"), Verdict::NotApplicable);
+    fn verdicts_match_the_reviewed_golden_table() {
+        let mut rendered = String::from(
+            "# profile\tprimitive\tverdict@2026-12-13\tverdict@2036-01-01\tbasis\tdeadline\treference\trationale\n",
+        );
+        for profile in [
+            ComplianceProfile::Anssi2026,
+            ComplianceProfile::NistFips203,
+            ComplianceProfile::Bsi2026,
+            ComplianceProfile::Cnsa2,
+        ] {
+            for row in StaticProfile::for_profile(&profile).expect("built-in").rows {
+                let now = explain_at(&profile, row.id, KeyStrength::Unknown, "2026-12-13");
+                let later = explain_at(&profile, row.id, KeyStrength::Unknown, "2036-01-01");
+                let deadline = now.deadline.map(|d| d.to_string()).unwrap_or_default();
+                rendered.push_str(&format!(
+                    "{profile}\t{}\t{}\t{}\t{}\t{deadline}\t{}\t{}\n",
+                    row.id, now.verdict, later.verdict, now.basis, now.reference, now.rationale
+                ));
+            }
+        }
+        let path =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/verdicts.tsv");
+        if std::env::var_os("PQC_BLESS").is_some() {
+            std::fs::write(&path, &rendered).expect("golden table written");
+            return;
+        }
+        let golden = std::fs::read_to_string(&path).expect("golden table present");
+        for (line, (want, got)) in golden.lines().zip(rendered.lines()).enumerate() {
+            assert_eq!(want, got, "golden table line {}", line + 1);
+        }
+        assert_eq!(golden.lines().count(), rendered.lines().count());
     }
 }

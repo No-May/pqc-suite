@@ -25,7 +25,7 @@
 //! identifier is published rather than recomputed by the consumer.
 
 use crate::json::Json;
-use pqc_core::compliance::Verdict;
+use pqc_core::compliance::{Assessment, Verdict};
 use pqc_core::error::CoreError;
 use pqc_core::finding::{Finding, KeyStrength, Severity};
 use pqc_core::report::{ReportFormat, ReportGenerator, ReportInput};
@@ -176,6 +176,9 @@ fn describe(rule: &RuleDescription<'_>) -> String {
         Verdict::RecommendationNotMet => {
             "satisfies every rule of the profile and misses a recommendation"
         }
+        Verdict::Transitional => {
+            "is accepted by the profile until a dated deadline, evaluated at the scan's reference date"
+        }
         Verdict::NotApplicable => "is not covered by the profile",
         Verdict::Compliant => "satisfies the profile",
         // `Verdict` is non_exhaustive, so a wildcard is mandatory. It must not
@@ -244,6 +247,30 @@ fn write_result(json: &mut Json, finding: &Finding, input: &ReportInput<'_>) {
     json.string(&input.profile.to_string());
     json.key("verdict");
     json.optional_string(verdict.map(Verdict::as_str));
+    let evaluation = input
+        .assessment
+        .and_then(|assessment| assessment.evaluation(&finding.id));
+    json.key("verdictReference");
+    json.optional_string(evaluation.map(|e| e.reference.as_str()));
+    json.key("verdictRationale");
+    json.optional_string(evaluation.map(|e| e.rationale.as_str()));
+    json.key("verdictBasis");
+    json.optional_string(evaluation.map(|e| e.basis.as_str()));
+    json.key("verdictDeadline");
+    json.optional_string(
+        evaluation
+            .and_then(|e| e.deadline)
+            .map(|d| d.to_string())
+            .as_deref(),
+    );
+    json.key("asOf");
+    json.optional_string(
+        input
+            .assessment
+            .and_then(Assessment::as_of)
+            .map(|d| d.to_string())
+            .as_deref(),
+    );
     // Which of the two scales produced `level`. Without it a reader cannot tell
     // a verdict-driven error from a severity-driven one.
     json.key("levelSource");
@@ -267,7 +294,7 @@ fn level_for(verdict: Option<Verdict>, severity: Severity) -> &'static str {
     match verdict {
         Some(Verdict::NonCompliant) => "error",
         Some(Verdict::Undetermined) => "warning",
-        Some(Verdict::RecommendationNotMet) => "note",
+        Some(Verdict::RecommendationNotMet | Verdict::Transitional) => "note",
         Some(Verdict::NotApplicable | Verdict::Compliant) => "none",
         // An unmapped verdict surfaces as a warning: silence would hide it and
         // `error` would assert something this build cannot state.
@@ -643,7 +670,7 @@ mod tests {
         // both functions need an explicit arm before the number is raised.
         assert_eq!(
             Verdict::ALL.len(),
-            5,
+            6,
             "a verdict was added, map it in level_for and describe"
         );
         assert_eq!(

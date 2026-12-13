@@ -96,6 +96,16 @@ pub enum Verdict {
     /// AES-128 under ANSSI-PG-083 is the reference case: no rule forbids it,
     /// RecoPQTailleCleSym advises at least 192 bits of symmetric key.
     RecommendationNotMet,
+    /// The source accepts the primitive today and sets a dated end to that
+    /// acceptance.
+    ///
+    /// NIST IR 8547 approving RSA until 2035, CNSA 2.0 keeping CNSA 1.0
+    /// required « in the interim », BSI TR-02102-1 recommending classical key
+    /// agreement until 2031: calling these `compliant` hides the deadline,
+    /// calling them `non-compliant` contradicts the text. The deadline travels
+    /// with the evaluation, and the verdict is computed against the reference
+    /// date of the scan (`--as-of`). It does not fail a gated run.
+    Transitional,
     /// The profile has nothing to say about this primitive. Reported as such
     /// rather than as compliant: an auditor needs to see the gap.
     NotApplicable,
@@ -105,10 +115,11 @@ pub enum Verdict {
 
 impl Verdict {
     /// Every verdict, from the most in need of attention to the least.
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::NonCompliant,
         Self::Undetermined,
         Self::RecommendationNotMet,
+        Self::Transitional,
         Self::NotApplicable,
         Self::Compliant,
     ];
@@ -120,6 +131,7 @@ impl Verdict {
             Self::NonCompliant => "non-compliant",
             Self::Undetermined => "undetermined",
             Self::RecommendationNotMet => "recommendation-not-met",
+            Self::Transitional => "transitional",
             Self::NotApplicable => "not-applicable",
             Self::Compliant => "compliant",
         }
@@ -144,6 +156,132 @@ impl fmt::Display for Verdict {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(self.as_str())
     }
+}
+
+/// Whether a verdict reads the source literally or interprets it.
+///
+/// An expert must be able to tell « the text says so » from « the tool
+/// concluded so ». Every evaluation carries one of the two, and every report
+/// prints it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[non_exhaustive]
+pub enum Basis {
+    /// The cited clause states the verdict: an explicit approval, prohibition,
+    /// minimum, deadline or exhaustive list.
+    Literal,
+    /// The verdict applies a clause to a case the text does not name.
+    Interpretation,
+}
+
+impl Basis {
+    /// Canonical lowercase name, as it appears in reports.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Literal => "literal",
+            Self::Interpretation => "interpretation",
+        }
+    }
+}
+
+impl fmt::Display for Basis {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+/// Calendar date a scan is evaluated at, for dated verdicts.
+///
+/// A plain civil date, no time zone: the sources set deadlines by day
+/// (« after 2030 », « bis Ende 2031 », « by December 31, 2031 »).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct ReferenceDate {
+    year: u16,
+    month: u8,
+    day: u8,
+}
+
+impl ReferenceDate {
+    /// A date, when the three fields name a real day of the Gregorian calendar.
+    #[must_use]
+    pub fn new(year: u16, month: u8, day: u8) -> Option<Self> {
+        let leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
+        let days = match month {
+            1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+            4 | 6 | 9 | 11 => 30,
+            2 if leap => 29,
+            2 => 28,
+            _ => return None,
+        };
+        (day >= 1 && day <= days).then_some(Self { year, month, day })
+    }
+
+    /// Parse `YYYY-MM-DD`.
+    #[must_use]
+    pub fn parse(text: &str) -> Option<Self> {
+        let mut parts = text.split('-');
+        let (year, month, day) = (parts.next()?, parts.next()?, parts.next()?);
+        if parts.next().is_some() || year.len() != 4 || month.len() != 2 || day.len() != 2 {
+            return None;
+        }
+        Self::new(year.parse().ok()?, month.parse().ok()?, day.parse().ok()?)
+    }
+
+    /// Today in UTC, from the system clock.
+    ///
+    /// Falls back to the Unix epoch on a clock set before 1970, which makes
+    /// every dated acceptance current rather than inventing an expiry.
+    #[must_use]
+    pub fn today() -> Self {
+        let seconds = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |elapsed| elapsed.as_secs());
+        Self::from_days(i64::try_from(seconds / 86_400).unwrap_or(0))
+    }
+
+    /// Civil date of a day count since 1970-01-01 (H. Hinnant's algorithm).
+    fn from_days(days: i64) -> Self {
+        let z = days + 719_468;
+        let era = z.div_euclid(146_097);
+        let doe = z.rem_euclid(146_097);
+        let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+        let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+        let mp = (5 * doy + 2) / 153;
+        let day = doy - (153 * mp + 2) / 5 + 1;
+        let month = if mp < 10 { mp + 3 } else { mp - 9 };
+        let year = yoe + era * 400 + i64::from(month <= 2);
+        Self {
+            year: u16::try_from(year).unwrap_or(u16::MAX),
+            month: u8::try_from(month).unwrap_or(1),
+            day: u8::try_from(day).unwrap_or(1),
+        }
+    }
+}
+
+impl fmt::Display for ReferenceDate {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{:04}-{:02}-{:02}", self.year, self.month, self.day)
+    }
+}
+
+/// A verdict with the clause it comes from.
+///
+/// Every verdict a report prints travels with its citation, a one-line reason,
+/// whether that reason is literal or interpreted, and the deadline it depends
+/// on, if any. A verdict without its source is an assertion an expert cannot
+/// check.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Evaluation {
+    /// The verdict.
+    pub verdict: Verdict,
+    /// Dated citation of the clause.
+    pub reference: String,
+    /// One-line reason.
+    pub rationale: String,
+    /// Literal reading or interpretation.
+    pub basis: Basis,
+    /// Date after which the verdict changes, when the clause sets one.
+    pub deadline: Option<ReferenceDate>,
 }
 
 /// A single requirement inside a profile.
@@ -173,6 +311,8 @@ pub struct Requirement {
 pub struct Assessment {
     profile: ComplianceProfile,
     verdicts: BTreeMap<FindingId, Verdict>,
+    evaluations: BTreeMap<FindingId, Evaluation>,
+    as_of: Option<ReferenceDate>,
 }
 
 impl Assessment {
@@ -182,7 +322,32 @@ impl Assessment {
         Self {
             profile,
             verdicts: BTreeMap::new(),
+            evaluations: BTreeMap::new(),
+            as_of: None,
         }
+    }
+
+    /// Record the reference date dated verdicts were computed at.
+    pub fn set_as_of(&mut self, as_of: ReferenceDate) {
+        self.as_of = Some(as_of);
+    }
+
+    /// Reference date dated verdicts were computed at, when one was recorded.
+    #[must_use]
+    pub const fn as_of(&self) -> Option<ReferenceDate> {
+        self.as_of
+    }
+
+    /// Record a verdict together with its citation.
+    pub fn record_evaluation(&mut self, finding: FindingId, evaluation: Evaluation) {
+        self.verdicts.insert(finding.clone(), evaluation.verdict);
+        self.evaluations.insert(finding, evaluation);
+    }
+
+    /// Citation and reason behind one finding's verdict, when recorded.
+    #[must_use]
+    pub fn evaluation(&self, finding: &FindingId) -> Option<&Evaluation> {
+        self.evaluations.get(finding)
     }
 
     /// Record the verdict reached for one finding.
@@ -253,6 +418,23 @@ pub trait ComplianceRuleSet {
     /// ever reaches should not prevent the tool from running.
     fn evaluate(&self, finding: &Finding) -> Result<Verdict, CoreError>;
 
+    /// Evaluate one finding and say why.
+    ///
+    /// The default carries no citation; a built-in profile overrides it.
+    ///
+    /// # Errors
+    ///
+    /// As [`ComplianceRuleSet::evaluate`].
+    fn explain(&self, finding: &Finding) -> Result<Evaluation, CoreError> {
+        Ok(Evaluation {
+            verdict: self.evaluate(finding)?,
+            reference: String::new(),
+            rationale: String::new(),
+            basis: Basis::Interpretation,
+            deadline: None,
+        })
+    }
+
     /// Requirements this profile carries, in declaration order.
     fn requirements(&self) -> &[Requirement];
 }
@@ -289,6 +471,7 @@ mod tests {
         assert!(Verdict::Undetermined.fails_a_gated_run());
         assert!(Verdict::NonCompliant.fails_a_gated_run());
         assert!(!Verdict::RecommendationNotMet.fails_a_gated_run());
+        assert!(!Verdict::Transitional.fails_a_gated_run());
         assert!(!Verdict::NotApplicable.fails_a_gated_run());
         assert!(!Verdict::Compliant.fails_a_gated_run());
     }
@@ -308,5 +491,20 @@ mod tests {
             ComplianceProfile::Custom(ProfileId::new("acme-2027")).to_string(),
             "custom:acme-2027"
         );
+    }
+
+    #[test]
+    #[allow(clippy::expect_used)]
+    fn reference_dates_parse_strictly_and_order_by_day() {
+        use super::ReferenceDate;
+        let date = ReferenceDate::parse("2031-12-31").expect("a date");
+        assert_eq!(date.to_string(), "2031-12-31");
+        assert!(ReferenceDate::parse("2032-01-01").expect("a date") > date);
+        for bad in ["2031-02-30", "2031-13-01", "31-12-2031", "2031-1-01", ""] {
+            assert!(ReferenceDate::parse(bad).is_none(), "{bad}");
+        }
+        assert!(ReferenceDate::parse("2028-02-29").is_some());
+        assert_eq!(ReferenceDate::from_days(0).to_string(), "1970-01-01");
+        assert_eq!(ReferenceDate::from_days(20_800).to_string(), "2026-12-13");
     }
 }

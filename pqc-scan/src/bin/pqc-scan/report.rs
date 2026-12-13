@@ -122,6 +122,21 @@ fn write_finding(json: &mut Json, finding: &Finding, assessment: Option<&Assessm
             .and_then(|held| held.verdict(&finding.id))
             .map(Verdict::as_str),
     );
+    // The clause behind the verdict: an expert checks the citation, not the tool.
+    let evaluation = assessment.and_then(|held| held.evaluation(&finding.id));
+    json.key("verdictReference");
+    json.optional_string(evaluation.map(|e| e.reference.as_str()));
+    json.key("verdictRationale");
+    json.optional_string(evaluation.map(|e| e.rationale.as_str()));
+    json.key("verdictBasis");
+    json.optional_string(evaluation.map(|e| e.basis.as_str()));
+    json.key("verdictDeadline");
+    json.optional_string(
+        evaluation
+            .and_then(|e| e.deadline)
+            .map(|d| d.to_string())
+            .as_deref(),
+    );
 
     json.key("evidence");
     json.optional_string(finding.evidence.as_deref());
@@ -176,6 +191,8 @@ fn write_compliance(json: &mut Json, assessment: Option<&Assessment>) {
     json.begin_object();
     json.key("profile");
     json.string(&assessment.profile().to_string());
+    json.key("asOf");
+    json.optional_string(assessment.as_of().map(|d| d.to_string()).as_deref());
     json.key("worst");
     json.optional_string(assessment.worst().map(Verdict::as_str));
     for verdict in Verdict::ALL {
@@ -218,6 +235,19 @@ impl ReportGenerator for TextReport {
             );
             if let Some(verdict) = input.assessment.and_then(|held| held.verdict(&finding.id)) {
                 let _ = writeln!(out, "  {}: {verdict}", input.profile);
+                if let Some(e) = input
+                    .assessment
+                    .and_then(|held| held.evaluation(&finding.id))
+                {
+                    let deadline = e
+                        .deadline
+                        .map(|d| format!(", deadline {d}"))
+                        .unwrap_or_default();
+                    let _ = writeln!(out, "  [{}{deadline}] {}", e.basis, e.rationale);
+                    if !e.reference.is_empty() {
+                        let _ = writeln!(out, "  source: {}", e.reference);
+                    }
+                }
             }
             if let Some(evidence) = &finding.evidence {
                 let _ = writeln!(out, "  {evidence}");
@@ -298,7 +328,10 @@ fn compliance_line(assessment: &Assessment) -> String {
         .map(|verdict| format!("{} {verdict}", assessment.count(*verdict)))
         .collect::<Vec<_>>()
         .join(", ");
-    format!("{}: {counted}", assessment.profile())
+    match assessment.as_of() {
+        Some(as_of) => format!("{}: {counted} (as of {as_of})", assessment.profile()),
+        None => format!("{}: {counted}", assessment.profile()),
+    }
 }
 
 fn summary_line(findings: &[Finding]) -> String {
@@ -533,7 +566,7 @@ mod tests {
             "unexpected text: {text}"
         );
         assert!(
-            text.ends_with("anssi-2026: 1 non-compliant, 0 undetermined, 0 recommendation-not-met, 0 not-applicable, 0 compliant\n"),
+            text.ends_with("anssi-2026: 1 non-compliant, 0 undetermined, 0 recommendation-not-met, 0 transitional, 0 not-applicable, 0 compliant\n"),
             "unexpected summary: {text}"
         );
     }

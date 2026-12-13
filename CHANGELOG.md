@@ -52,6 +52,22 @@ reste stable ; avant 1.0, une version mineure peut la changer.
   (ML-KEM-1024, ML-DSA-87, AES-256, SHA-384/512) et non la transition ; RSA/ECC,
   SHA-256, SHA-3 general, AES-128, ML-KEM-768 sont `non-compliant`. Dates de
   CNSSP 15 (2027-01-01, 2030-12-31, 2031-12-31) citees, jamais evaluees. ADR-028.
+- Regle des verdicts (ADR-029, docs/VERDICTS.md) : `compliant`/`non-compliant` seulement
+  si le texte primaire le dit. Nouveau verdict `transitional` (accepte jusqu'a
+  une echeance datee, ne fait pas echouer), option `--as-of` (date de
+  reference, ecrite dans le rapport), base `literal`/`interpretation`, citation
+  et justification dans tous les formats, table de verdicts de reference
+  (`pqc-rules/tests/golden/verdicts.tsv`).
+- Requalification (ADR-029) : ANSSI, RSA/ECC/DH de taille conforme ne sont plus
+  `non-compliant` (RèglePQSécuAsym ne vaut que si une securite post-quantique
+  est visee) et X25519MLKEM768 passe a `undetermined` ; NIST, RSA/ECC/EdDSA/DH
+  `transitional` jusqu'au 2035-12-31 ; BSI, absence des tableaux =>
+  `recommendation-not-met` ; CNSA 2.0, CNSA 1.0 `transitional` jusqu'au
+  2031-12-31, FrodoKEM/McEliece/HQC `non-compliant`.
+- CBOM CycloneDX 1.6 : verdict, base (`literal`/`interpretation`), echeance,
+  justification et citation dans `properties` de chaque composant ; profil et
+  date de reference dans `metadata.properties`. Verdicts differents selon les
+  sites d'un meme primitif : `varies` et liste des verdicts distincts.
 
 ### Corrige
 

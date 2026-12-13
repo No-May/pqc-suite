@@ -157,8 +157,10 @@ enonce la valeur ; ADR-026 liste les omissions et leur raison.
 leur index : c'est ce qui rend un rapport transmissible a un tiers.
 
 `--profile` evalue chaque constat contre un referentiel et rend un verdict :
-`non-compliant`, `undetermined`, `recommendation-not-met`, `not-applicable` ou
-`compliant`. Les quatre profils integres ne disent pas la meme chose du meme
+`non-compliant`, `undetermined`, `recommendation-not-met`, `transitional`,
+`not-applicable` ou `compliant`, avec sa citation, sa base (`literal` ou
+`interpretation`) et son echeance (voir [docs/VERDICTS.md](docs/VERDICTS.md)).
+`--as-of` fixe la date d evaluation des clauses datees. Les quatre profils integres ne disent pas la meme chose du meme
 code - PG-083 refuse un ML-KEM-768 seul, FIPS 203 le normalise tel quel :
 
 ```bash
@@ -166,6 +168,7 @@ cargo run --bin pqc-scan -- --profile anssi-2026 .
 cargo run --bin pqc-scan -- --profile nist-fips-203 .
 cargo run --bin pqc-scan -- --profile bsi-tr-02102-1 .
 cargo run --bin pqc-scan -- --profile cnsa-2.0 .
+cargo run --bin pqc-scan -- --profile cnsa-2.0 --as-of 2032-01-01 .
 ```
 
 Codes de sortie : `0` rien au-dessus de `--fail-on` et aucun verdict en echec,

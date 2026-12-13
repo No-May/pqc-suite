@@ -91,7 +91,7 @@ tbody tr:nth-child(even) { background: var(--panel); }
          font-size: 0.8rem; border: 1px solid currentColor; white-space: nowrap; }
 .critical, .high, .non-compliant { color: var(--red); }
 .medium, .undetermined { color: var(--amber); }
-.low, .recommendation-not-met { color: var(--cyan); }
+.low, .recommendation-not-met, .transitional { color: var(--cyan); }
 .informational, .not-applicable { color: var(--muted); }
 .compliant { color: var(--green); }
 .empty { color: var(--muted); font-style: italic; }
@@ -393,6 +393,14 @@ fn write_compliance_counts(out: &mut String, assessment: Option<&Assessment>) {
         );
         return;
     };
+    if let Some(as_of) = assessment.as_of() {
+        let _ = writeln!(
+            out,
+            "<p class=\"label\">{} evaluated as of {}</p>",
+            escape(&assessment.profile().to_string()),
+            escape(&as_of.to_string())
+        );
+    }
     let _ = writeln!(out, "<ul class=\"counts\">");
     for verdict in Verdict::ALL {
         let _ = writeln!(
@@ -462,11 +470,29 @@ fn write_findings(out: &mut String, input: &ReportInput<'_>) {
 
         match verdict {
             Some(verdict) => {
-                let _ = writeln!(
+                let _ = write!(
                     out,
-                    "<td><span class=\"badge {0}\">{0}</span></td>",
+                    "<td><span class=\"badge {0}\">{0}</span>",
                     escape(verdict.as_str())
                 );
+                if let Some(e) = input
+                    .assessment
+                    .and_then(|assessment| assessment.evaluation(&finding.id))
+                {
+                    let deadline = e
+                        .deadline
+                        .map(|d| format!(", deadline {d}"))
+                        .unwrap_or_default();
+                    let _ = write!(
+                        out,
+                        "<br><span class=\"label\">[{}{}] {}</span><br><span class=\"label\">{}</span>",
+                        escape(e.basis.as_str()),
+                        escape(&deadline),
+                        escape(&e.rationale),
+                        escape(&e.reference)
+                    );
+                }
+                let _ = writeln!(out, "</td>");
             }
             None => {
                 let _ = writeln!(out, "<td class=\"empty\">not evaluated</td>");

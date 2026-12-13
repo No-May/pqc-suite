@@ -31,7 +31,7 @@
 //! for the users this project targets. The cost is a leading `\u{feff}` for a
 //! naive parser; the JSON output exists for that reader.
 
-use pqc_core::compliance::Verdict;
+use pqc_core::compliance::{Evaluation, Verdict};
 use pqc_core::error::CoreError;
 use pqc_core::finding::Finding;
 use pqc_core::report::{ReportFormat, ReportGenerator, ReportInput};
@@ -76,7 +76,7 @@ fn path_column(finding: &Finding) -> String {
 /// Named separately from the row writer so that a column added to one and not
 /// the other fails a test rather than shifting every value one cell to the
 /// left.
-const COLUMNS: [&str; 13] = [
+const COLUMNS: [&str; 17] = [
     "finding_id",
     "detector",
     "path",
@@ -90,6 +90,10 @@ const COLUMNS: [&str; 13] = [
     "verdict",
     "remediation",
     "evidence",
+    "verdict_basis",
+    "verdict_deadline",
+    "verdict_rationale",
+    "verdict_reference",
 ];
 
 /// Written in the `verdict` column when no profile was applied.
@@ -114,11 +118,31 @@ impl ReportGenerator for CsvReport {
             let verdict = input
                 .assessment
                 .and_then(|assessment| assessment.verdict(&finding.id));
-            write_record(&mut out, row(finding, verdict));
+            let evaluation = input
+                .assessment
+                .and_then(|assessment| assessment.evaluation(&finding.id));
+            write_record(&mut out, row(finding, verdict).chain(citation(evaluation)));
         }
 
         Ok(out)
     }
+}
+
+/// The four citation columns, appended after the original thirteen so that a
+/// consumer reading columns by position keeps working.
+fn citation(evaluation: Option<&Evaluation>) -> impl Iterator<Item = String> {
+    let (basis, deadline, rationale, reference) = evaluation.map_or_else(
+        || (String::new(), String::new(), String::new(), String::new()),
+        |e| {
+            (
+                e.basis.as_str().to_owned(),
+                e.deadline.map(|d| d.to_string()).unwrap_or_default(),
+                e.rationale.clone(),
+                e.reference.clone(),
+            )
+        },
+    );
+    [basis, deadline, rationale, reference].into_iter()
 }
 
 /// Values of one row, in [`COLUMNS`] order.

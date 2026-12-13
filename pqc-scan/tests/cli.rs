@@ -556,3 +556,88 @@ fn a_cbom_oid_is_a_bare_dotted_number_and_never_a_signature_suite() {
         "no component carried an OID: nothing was checked"
     );
 }
+
+#[test]
+fn the_cbom_carries_the_verdict_citation_basis_deadline_and_reference_date() {
+    let document = scan_cbom(&["--profile", "anssi-2026", "--as-of", "2026-12-13"]);
+
+    let metadata: Vec<(&str, &str)> = document["metadata"]["properties"]
+        .as_array()
+        .expect("metadata properties")
+        .iter()
+        .map(|p| {
+            (
+                p["name"].as_str().expect("name"),
+                p["value"].as_str().expect("value"),
+            )
+        })
+        .collect();
+    assert!(metadata.contains(&("pqc-scan:profile", "anssi-2026")));
+    assert!(metadata.contains(&("pqc-scan:as-of", "2026-12-13")));
+
+    let properties = |name: &str| -> Vec<(String, String)> {
+        document["components"]
+            .as_array()
+            .expect("components")
+            .iter()
+            .find(|c| c["name"] == name)
+            .unwrap_or_else(|| panic!("component {name}"))["properties"]
+            .as_array()
+            .expect("component properties")
+            .iter()
+            .map(|p| {
+                (
+                    p["name"].as_str().expect("name").to_owned(),
+                    p["value"].as_str().expect("value").to_owned(),
+                )
+            })
+            .collect()
+    };
+    let value = |props: &[(String, String)], key: &str| -> Option<String> {
+        props.iter().find(|(n, _)| n == key).map(|(_, v)| v.clone())
+    };
+
+    // SHA-1: named non-conformant, literal, cited.
+    let sha1 = properties("SHA-1");
+    assert_eq!(
+        value(&sha1, "pqc-scan:verdict").as_deref(),
+        Some("non-compliant")
+    );
+    assert_eq!(
+        value(&sha1, "pqc-scan:verdict:basis").as_deref(),
+        Some("literal")
+    );
+    assert!(value(&sha1, "pqc-scan:verdict:reference")
+        .expect("a citation")
+        .starts_with("ANSSI-PG-083 v3.00 (2026-03-20)"));
+    assert!(value(&sha1, "pqc-scan:verdict:rationale").is_some());
+
+    // Ed25519: an interpretation, and the CBOM says so.
+    let ed = properties("ED25519");
+    assert_eq!(
+        value(&ed, "pqc-scan:verdict:basis").as_deref(),
+        Some("interpretation")
+    );
+
+    // A dated acceptance carries its deadline.
+    let document = scan_cbom(&["--profile", "nist-fips-203", "--as-of", "2026-12-13"]);
+    let deadlines: Vec<String> = document["components"]
+        .as_array()
+        .expect("components")
+        .iter()
+        .flat_map(|c| c["properties"].as_array().cloned().unwrap_or_default())
+        .filter(|p| p["name"].as_str().is_some_and(|n| n.ends_with(":deadline")))
+        .filter_map(|p| p["value"].as_str().map(str::to_owned))
+        .collect();
+    assert!(deadlines.iter().any(|d| d == "2035-12-31"), "{deadlines:?}");
+}
+
+#[test]
+fn a_custom_profile_writes_no_verdict_property_in_the_cbom() {
+    // No evaluation surface: the document must not claim a verdict.
+    let document = scan_cbom(&["--profile", "custom:acme"]);
+    assert!(document["metadata"]["properties"].is_null());
+    for component in document["components"].as_array().expect("components") {
+        assert!(component["properties"].is_null(), "{}", component["name"]);
+    }
+}

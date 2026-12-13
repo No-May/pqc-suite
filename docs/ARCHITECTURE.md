@@ -1752,7 +1752,15 @@ empfohlen ». Le profil lit donc les verdicts ainsi :
 - `not-applicable` : la directive se tait (FN-DSA) ou annonce une recommandation
   future (HQC, section 2.4.4).
 
-Ce choix est un arbitrage, pas une lecture litterale : un utilisateur qui
+*Revu par ADR-029.* La relecture a montre que la directive lie elle-meme la
+« Konformität » au respect de ses recommandations (remarque 2.1 ; historique
+des versions, « Verlängerung der Konformität von RSA-Schlüsseln »). Le profil
+garde donc `non-compliant` pour SHA-1 (« niemals »), une taille sous le
+minimum et une echeance depassee, et rend `recommendation-not-met` pour ce qui
+est seulement absent des tableaux (MD5, DES, 3DES, RC4, EdDSA, ML-KEM-512,
+ML-DSA-44). Les seuils dates deviennent `transitional` (ADR-029).
+
+Ce choix initial etait un arbitrage, pas une lecture litterale : un utilisateur qui
 voudrait que « non recommande » ne fasse pas echouer le scan peut utiliser un
 profil `custom:`. Il est signale dans la description de la PR.
 
@@ -1792,6 +1800,13 @@ refuse ; FN-DSA non anticipe ; LMS et XMSS seulement pour signer firmware et
 logiciels ; HSS et XMSS^MT interdits ; HashML-DSA non autorise ; RSA et ECC « a
 remplacer », quelle que soit la taille.
 
+*Revu par ADR-029 :* les algorithmes CNSA 1.0 (RSA >= 3072, P-384, DH >= 3072)
+sont `transitional` jusqu'au 2031-12-31 puis `non-compliant`, evalues a la
+date `--as-of` ; FrodoKEM, Classic McEliece et HQC sont `non-compliant`
+(« CNSA 2.0 algorithms will be required for all products that employ
+public-standard algorithms in NSS »). Le paragraphe suivant decrit le choix
+initial.
+
 **Les dates sont citees, pas evaluees.** CNSSP 15 impose CNSA 2.0 dans toute
 nouvelle acquisition au 1er janvier 2027, retire les equipements qui ne le
 supportent pas au 31 decembre 2030 et le rend obligatoire au 31 decembre 2031
@@ -1815,3 +1830,74 @@ references portent les dates pour que le lecteur juge.
 - FrodoKEM, Classic McEliece et HQC ne sont pas nommes par la FAQ : `not-applicable`
   (« ne dire que ce que le texte nomme »), alors qu'ils ne sont evidemment pas
   dans la liste CNSA 2.0. A trancher par l'utilisateur.
+
+## ADR-029 - Un verdict ne dit que ce que le texte dit : base, citation, date de reference
+
+**Contexte.** Le public de l'outil est fait d'experts. Un `non-compliant` qui
+est en realite conforme, ou un `compliant` qui ne l'est pas, est le pire
+defaut possible : il detruit la confiance dans tous les autres verdicts. La
+relecture des textes primaires a montre trois ecarts de ce type dans les
+profils precedents :
+
+- ANSSI : RSA, ECDSA, ECDH et DH etaient `non-compliant` au titre de
+  RèglePQSécuAsym. Or cette regle ne s'applique que « lorsqu'une sécurité
+  post-quantique est visée » (PG-083, section 2.2). Hors de ce cas, RSA-2048
+  est conforme a RègleFactorisation.1 jusqu'a fin 2030 et RSA-3072 au-dela ;
+  le guide *recommande* la securite post-quantique pour une utilisation
+  au-dela du 1er janvier 2030 (RecoSécuLongTerme).
+- ANSSI : X25519MLKEM768 etait `compliant` alors que X25519 n'est nomme nulle
+  part dans PG-083.
+- CNSA 2.0 : les algorithmes CNSA 1.0 etaient `non-compliant` alors que la NSA
+  ecrit « In the interim, CNSA 1.0 compliance continues to be required ».
+
+**Regle.** Un profil n'emet `compliant` ou `non-compliant` que si le texte
+primaire le soutient litteralement : approbation explicite, interdiction
+explicite, minimum explicite non atteint, echeance explicite depassee, ou
+liste explicitement exhaustive. Sinon il emet le verdict intermediaire honnete
+(`recommendation-not-met`, `undetermined` ou `transitional`).
+
+**Decision 1 - un verdict `transitional`.** Le texte accepte la primitive
+aujourd'hui et fixe une fin datee. Il se place entre `recommendation-not-met`
+et `not-applicable` dans l'ordre d'attention et **ne fait pas echouer** un
+run (contrat de sortie inchange : seuls `non-compliant` et `undetermined`
+donnent le code 1). Une fois l'echeance passee, la ligne bascule vers le
+verdict que le texte prevoit (`non-compliant` pour NIST « disallowed after
+2035 », CNSA « mandated by 2031-12-31 », BSI « bis Ende 2031 » ;
+`undetermined` pour la date BSI des signatures, qui n'est que
+« voraussichtlich »).
+
+**Decision 2 - `--as-of <YYYY-MM-DD>`.** Les verdicts dates sont calcules a
+une date de reference : par defaut la date du scan (UTC), ou celle passee en
+argument. Elle est ecrite dans le rapport (JSON `compliance.asOf`, SARIF
+`properties.asOf`, resume texte « (as of ...) », HTML) : rejouer un scan
+avec la meme date donne les memes verdicts. Cela nuance ADR-018 : la duree de
+vie du systeme reste inconnue, mais la date d'evaluation est desormais un
+parametre explicite et trace.
+
+**Decision 3 - chaque verdict porte sa source.** `Evaluation` (pqc-core)
+transporte le verdict, la citation datee, une justification d'une ligne, la
+**base** (`literal` ou `interpretation`) et l'echeance eventuelle. Tous les
+formats l'impriment : texte (`[literal, deadline ...] ...` puis
+`source: ...`), JSON et SARIF (`verdictReference`, `verdictRationale`,
+`verdictBasis`, `verdictDeadline`), CSV (quatre colonnes ajoutees en fin
+de ligne pour ne pas decaler les colonnes existantes), HTML, et CBOM.
+
+**CBOM (CycloneDX 1.6).** Le schema n'a aucun champ de conformite et refuse
+toute cle inconnue ; il offre en revanche `properties`, une liste de paires
+nom/valeur prevue pour cela. Le verdict y est donc ecrit sous
+`pqc-scan:verdict`, avec `:basis`, `:deadline`, `:rationale` et
+`:reference` ; `metadata.properties` porte `pqc-scan:profile` et
+`pqc-scan:as-of`. Un composant regroupe tous les sites d'un primitif, et ces
+sites peuvent differer par la taille de cle : quand leurs verdicts different,
+`pqc-scan:verdict` vaut `varies` et chaque verdict distinct est liste
+(`pqc-scan:verdict-1`, ... avec `:sites`), du plus grave au moins grave.
+Sans profil applicable, aucune propriete de verdict n'est ecrite. Les documents
+ont ete revalides avec `scripts/validate-cbom.sh` pour les cinq profils.
+
+**Decision 4 - une table de verdicts de reference.**
+`pqc-rules/tests/golden/verdicts.tsv` fige, pour chaque couple (profil,
+primitive), le verdict au 2026-12-13 et au 2036-01-01 sans taille connue, la
+base, l'echeance, la citation et la justification. Tout changement de verdict
+devient un diff relu ; `PQC_BLESS=1 cargo test` regenere la table.
+
+**Detail par profil et cas soumis a jugement humain :** `docs/VERDICTS.md`.

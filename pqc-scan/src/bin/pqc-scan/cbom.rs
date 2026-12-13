@@ -41,7 +41,7 @@
 
 use crate::json::Json;
 use pqc_core::algorithm::AlgorithmId;
-use pqc_core::compliance::Verdict;
+use pqc_core::compliance::{Evaluation, Verdict};
 use pqc_core::error::CoreError;
 use pqc_core::finding::Finding;
 use pqc_core::report::{ReportFormat, ReportGenerator, ReportInput};
@@ -152,6 +152,17 @@ impl ReportGenerator for CbomReport {
         // scans are the same document.
         out.key("metadata");
         out.begin_object();
+        // The profile and the reference date every dated verdict was computed
+        // at, so a CBOM can be read back and reproduced (ADR-029).
+        if let Some(assessment) = input.assessment {
+            out.key("properties");
+            out.begin_array();
+            write_property(&mut out, "pqc-scan:profile", &input.profile.to_string());
+            if let Some(as_of) = assessment.as_of() {
+                write_property(&mut out, "pqc-scan:as-of", &as_of.to_string());
+            }
+            out.end_array();
+        }
         out.key("tools");
         out.begin_object();
         out.key("components");
@@ -185,6 +196,8 @@ struct Asset {
     id: String,
     sites: usize,
     verdict: Option<Verdict>,
+    /// Verdicts and citations of every site, in finding order.
+    evaluations: Vec<Evaluation>,
     oid: Option<String>,
 }
 
@@ -202,14 +215,21 @@ fn inventory(input: &ReportInput<'_>) -> Vec<Asset> {
             .assessment
             .and_then(|assessment| assessment.verdict(&finding.id));
 
-        seen.entry(id.clone())
-            .and_modify(|asset| asset.sites += 1)
-            .or_insert_with(|| Asset {
-                oid: oid_for(finding),
-                id,
-                sites: 1,
-                verdict,
-            });
+        let evaluation = input
+            .assessment
+            .and_then(|assessment| assessment.evaluation(&finding.id))
+            .cloned();
+        let asset = seen.entry(id.clone()).or_insert_with(|| Asset {
+            oid: oid_for(finding),
+            id,
+            sites: 0,
+            verdict,
+            evaluations: Vec::new(),
+        });
+        asset.sites += 1;
+        if let Some(evaluation) = evaluation {
+            asset.evaluations.push(evaluation);
+        }
     }
 
     seen.into_values().collect()
@@ -267,6 +287,75 @@ fn write_component(out: &mut Json, asset: &Asset) {
     }
 
     out.end_object();
+
+    // CycloneDX models no compliance judgement. `properties` is the schema's
+    // own extension point (name/value pairs), so the verdict and everything an
+    // expert needs to check it travel there without breaking validation.
+    let distinct = distinct_evaluations(asset);
+    if !distinct.is_empty() {
+        out.key("properties");
+        out.begin_array();
+        if distinct.len() > 1 {
+            // Sizes differ between sites: one verdict for the asset would be a
+            // claim no site supports. Each distinct verdict is listed.
+            write_property(out, "pqc-scan:verdict", "varies");
+        }
+        for (index, evaluation) in distinct.iter().enumerate() {
+            let prefix = if distinct.len() > 1 {
+                format!("pqc-scan:verdict-{}", index + 1)
+            } else {
+                "pqc-scan:verdict".to_owned()
+            };
+            write_property(out, &prefix, evaluation.verdict.as_str());
+            if distinct.len() > 1 {
+                let sites = asset
+                    .evaluations
+                    .iter()
+                    .filter(|other| same_evaluation(other, evaluation))
+                    .count();
+                write_property(out, &format!("{prefix}:sites"), &sites.to_string());
+            }
+            write_property(out, &format!("{prefix}:basis"), evaluation.basis.as_str());
+            if let Some(deadline) = evaluation.deadline {
+                write_property(out, &format!("{prefix}:deadline"), &deadline.to_string());
+            }
+            write_property(out, &format!("{prefix}:rationale"), &evaluation.rationale);
+            write_property(out, &format!("{prefix}:reference"), &evaluation.reference);
+        }
+        out.end_array();
+    }
+    out.end_object();
+}
+
+fn same_evaluation(left: &Evaluation, right: &Evaluation) -> bool {
+    left.verdict == right.verdict
+        && left.reference == right.reference
+        && left.rationale == right.rationale
+        && left.basis == right.basis
+        && left.deadline == right.deadline
+}
+
+/// Distinct verdicts of an asset, worst first.
+fn distinct_evaluations(asset: &Asset) -> Vec<&Evaluation> {
+    let mut distinct: Vec<&Evaluation> = Vec::new();
+    for evaluation in &asset.evaluations {
+        if !distinct
+            .iter()
+            .any(|held| same_evaluation(held, evaluation))
+        {
+            distinct.push(evaluation);
+        }
+    }
+    distinct.sort_by_key(|evaluation| evaluation.verdict);
+    distinct
+}
+
+fn write_property(out: &mut Json, name: &str, value: &str) {
+    out.begin_object();
+    out.key("name");
+    out.string(name);
+    out.key("value");
+    out.string(value);
     out.end_object();
 }
 
@@ -281,6 +370,11 @@ fn describe(asset: &Asset) -> String {
     } else {
         format!("{} sites", asset.sites)
     };
+    let distinct = distinct_evaluations(asset);
+    if distinct.len() > 1 {
+        let listed: Vec<&str> = distinct.iter().map(|e| e.verdict.as_str()).collect();
+        return format!("{sites}; verdicts vary by site: {}", listed.join(", "));
+    }
     match asset.verdict {
         Some(verdict) => format!("{sites}; {verdict} under the applied profile"),
         None => format!("{sites}; not evaluated"),

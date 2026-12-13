@@ -25,7 +25,7 @@ use cbom::CbomReport;
 use cli::{Format, Options, Outcome};
 use csv::CsvReport;
 use html::HtmlReport;
-use pqc_core::compliance::{Assessment, ComplianceRuleSet};
+use pqc_core::compliance::{Assessment, ComplianceRuleSet, ReferenceDate};
 use pqc_core::detector::{CryptoDetector, ScanRequest};
 use pqc_core::error::CoreError;
 use pqc_core::finding::Severity;
@@ -114,7 +114,8 @@ fn run(options: &Options, excluded: Vec<PathBuf>) -> Result<ExitCode, CoreError>
         options.root.display().to_string()
     };
 
-    let assessment = assess(&findings, &options.profile)?;
+    let as_of = options.as_of.unwrap_or_else(ReferenceDate::today);
+    let assessment = assess(&findings, &options.profile, as_of)?;
 
     // Measured after the detectors have run, and from the same walk rules, so
     // the report can tell "nothing here" from "nobody opened it". A findings
@@ -173,13 +174,16 @@ fn run(options: &Options, excluded: Vec<PathBuf>) -> Result<ExitCode, CoreError>
 fn assess(
     findings: &[pqc_core::finding::Finding],
     profile: &pqc_core::compliance::ComplianceProfile,
+    as_of: ReferenceDate,
 ) -> Result<Option<Assessment>, CoreError> {
     let Some(rules) = StaticProfile::for_profile(profile) else {
         return Ok(None);
     };
+    let rules = rules.with_as_of(as_of);
     let mut assessment = Assessment::new(profile.clone());
+    assessment.set_as_of(as_of);
     for finding in findings {
-        assessment.record(finding.id.clone(), rules.evaluate(finding)?);
+        assessment.record_evaluation(finding.id.clone(), rules.explain(finding)?);
     }
     Ok(Some(assessment))
 }
