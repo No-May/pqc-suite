@@ -621,6 +621,190 @@ static BSI_TR_02102: &[Row] = &[
     },
 ];
 
+/// NSA Commercial National Security Algorithm Suite 2.0, FAQ v2.2 (2026-10).
+///
+/// This profile measures the CNSA 2.0 end state, not the transition: a CNSA 1.0
+/// algorithm (RSA from 3072 bits, P-384, SHA-384) is `non-compliant` even though
+/// CNSSP 15 keeps accepting it until the dates quoted in each reference. ADR-028
+/// records why, and why no row depends on the date of the scan.
+static CNSA_2_0: &[Row] = &[
+    Row {
+        id: "RSA-KEY-TRANSPORT",
+        verdict: Verdict::NonCompliant,
+        reference: "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Background » (« RSA and ECC are the main algorithms that need to be replaced »); CNSA 2.0 is mandated by 2031-12-31 and required in new acquisitions from 2027-01-01 (section « Timeframe »)",
+    },
+    Row {
+        id: "RSA-SIGNATURE",
+        verdict: Verdict::NonCompliant,
+        reference: "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Background » (« RSA and ECC are the main algorithms that need to be replaced »); CNSA 2.0 is mandated by 2031-12-31 and required in new acquisitions from 2027-01-01 (section « Timeframe »)",
+    },
+    Row {
+        id: "ECDSA",
+        verdict: Verdict::NonCompliant,
+        reference: "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Background » (« RSA and ECC are the main algorithms that need to be replaced »); CNSA 2.0 is mandated by 2031-12-31 and required in new acquisitions from 2027-01-01 (section « Timeframe »)",
+    },
+    Row {
+        id: "ECDH",
+        verdict: Verdict::NonCompliant,
+        reference: "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Background » (« RSA and ECC are the main algorithms that need to be replaced »); CNSA 2.0 is mandated by 2031-12-31 and required in new acquisitions from 2027-01-01 (section « Timeframe »)",
+    },
+    Row {
+        id: "ED25519",
+        verdict: Verdict::NonCompliant,
+        reference: "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Background » (« RSA and ECC are the main algorithms that need to be replaced »); CNSA 2.0 is mandated by 2031-12-31 and required in new acquisitions from 2027-01-01 (section « Timeframe »)",
+    },
+    Row {
+        id: "ED448",
+        verdict: Verdict::NonCompliant,
+        reference: "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Background » (« RSA and ECC are the main algorithms that need to be replaced »); CNSA 2.0 is mandated by 2031-12-31 and required in new acquisitions from 2027-01-01 (section « Timeframe »)",
+    },
+    Row {
+        id: "DH",
+        verdict: Verdict::NonCompliant,
+        reference: "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « CNSSP 15 and NSM-10 »: all quantum-vulnerable algorithms are deprecated; mandated by 2031-12-31 (section « Timeframe »)",
+    },
+    Row {
+        id: "DSA",
+        verdict: Verdict::NonCompliant,
+        reference: "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « CNSSP 15 and NSM-10 »: all quantum-vulnerable algorithms are deprecated; mandated by 2031-12-31 (section « Timeframe »)",
+    },
+    Row {
+        id: "SHA-1",
+        verdict: Verdict::NonCompliant,
+        reference: "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Background », algorithm table: SHA-384 or SHA-512 only",
+    },
+    Row {
+        id: "MD5",
+        verdict: Verdict::NonCompliant,
+        reference: "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Background », algorithm table: SHA-384 or SHA-512 only",
+    },
+    Row {
+        id: "SHA-256",
+        verdict: Verdict::NonCompliant,
+        reference: "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Background », algorithm table: « Use SHA-384 or SHA-512 »",
+    },
+    Row {
+        id: "SHA-384",
+        verdict: Verdict::Compliant,
+        reference: "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Background », algorithm table",
+    },
+    Row {
+        id: "SHA-512",
+        verdict: Verdict::Compliant,
+        reference: "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Background », algorithm table",
+    },
+    Row {
+        id: "SHA3-256",
+        verdict: Verdict::NonCompliant,
+        reference: "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « CNSA 2.0 »: « neither SHA-3 nor SHAKE are approved for use in CNSA 2.0 as a general purpose hash algorithm »",
+    },
+    Row {
+        id: "AES-128-GCM",
+        verdict: Verdict::NonCompliant,
+        reference: "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Background », algorithm table: « Use 256-bit keys for all classification levels »",
+    },
+    Row {
+        id: "AES-256-GCM",
+        verdict: Verdict::Compliant,
+        reference: "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Background », algorithm table (FIPS 197, 256-bit keys)",
+    },
+    Row {
+        id: "DES",
+        verdict: Verdict::NonCompliant,
+        reference: "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Background », algorithm table: AES with 256-bit keys is the only symmetric algorithm",
+    },
+    Row {
+        id: "3DES",
+        verdict: Verdict::NonCompliant,
+        reference: "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Background », algorithm table: AES with 256-bit keys is the only symmetric algorithm",
+    },
+    Row {
+        id: "RC4",
+        verdict: Verdict::NonCompliant,
+        reference: "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Background », algorithm table: AES with 256-bit keys is the only symmetric algorithm",
+    },
+    Row {
+        id: "ML-KEM-512",
+        verdict: Verdict::NonCompliant,
+        reference: "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Background », algorithm table: « ML-KEM-1024 for all classification levels »",
+    },
+    Row {
+        id: "ML-KEM-768",
+        verdict: Verdict::NonCompliant,
+        reference: "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Background », algorithm table: « ML-KEM-1024 for all classification levels »",
+    },
+    Row {
+        id: "ML-KEM-1024",
+        verdict: Verdict::Compliant,
+        reference: "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Background », algorithm table; section « Hybrids and composites »: NSA does not require a hybrid",
+    },
+    Row {
+        id: "ML-DSA-44",
+        verdict: Verdict::NonCompliant,
+        reference: "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Background », algorithm table: « ML-DSA-87 for all classification levels »",
+    },
+    Row {
+        id: "ML-DSA-65",
+        verdict: Verdict::NonCompliant,
+        reference: "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Background », algorithm table: « ML-DSA-87 for all classification levels »",
+    },
+    Row {
+        id: "ML-DSA-87",
+        verdict: Verdict::Compliant,
+        reference: "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Background », algorithm table (pure ML-DSA; HashML-DSA is « not allowed at the present time », section « CNSA 2.0 »)",
+    },
+    Row {
+        id: "SLH-DSA",
+        verdict: Verdict::NonCompliant,
+        reference: "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « CNSA 2.0 »: « not part of CNSA and is not approved for any use in NSS »",
+    },
+    Row {
+        id: "FN-DSA",
+        verdict: Verdict::NonCompliant,
+        reference: "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « CNSA 2.0 »: « NSA does not anticipate adding FN-DSA to CNSA 2.0 when it is available »",
+    },
+    Row {
+        id: "HQC",
+        verdict: Verdict::NotApplicable,
+        reference: "NSA CNSA 2.0 FAQ v2.2 (2026-10) does not name HQC; section « Future cryptographic algorithms »: consult NSA before using cryptography CNSA does not specify",
+    },
+    Row {
+        id: "FRODOKEM",
+        verdict: Verdict::NotApplicable,
+        reference: "NSA CNSA 2.0 FAQ v2.2 (2026-10) does not name FrodoKEM; section « Future cryptographic algorithms »: consult NSA before using cryptography CNSA does not specify",
+    },
+    Row {
+        id: "CLASSIC-MCELIECE",
+        verdict: Verdict::NotApplicable,
+        reference: "NSA CNSA 2.0 FAQ v2.2 (2026-10) does not name Classic McEliece; section « Future cryptographic algorithms »: consult NSA before using cryptography CNSA does not specify",
+    },
+    Row {
+        id: "LMS",
+        verdict: Verdict::Undetermined,
+        reference: "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « CNSA 2.0 »: LMS is approved only for signing firmware and software; the finding does not state the use (HSS is not allowed, and the registry row groups HSS with LMS)",
+    },
+    Row {
+        id: "XMSS",
+        verdict: Verdict::Undetermined,
+        reference: "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « CNSA 2.0 »: XMSS is approved only for signing firmware and software; the finding does not state the use (XMSS-MT is not allowed, and the registry row groups XMSS-MT with XMSS)",
+    },
+    Row {
+        id: "X25519MLKEM768",
+        verdict: Verdict::NonCompliant,
+        reference: "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Background », algorithm table: « ML-KEM-1024 for all classification levels »; a hybrid counts only if NSA identified it (section « Hybrids and composites »)",
+    },
+    Row {
+        id: "SECP256R1MLKEM768",
+        verdict: Verdict::NonCompliant,
+        reference: "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Background », algorithm table: « ML-KEM-1024 for all classification levels »; a hybrid counts only if NSA identified it (section « Hybrids and composites »)",
+    },
+    Row {
+        id: "SECP384R1MLKEM1024",
+        verdict: Verdict::Undetermined,
+        reference: "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Hybrids and composites »: only a hybrid identified by NSA is « CNSA 2.0 compliant », and the only one the FAQ names is the IKEv2 construction, not a TLS group",
+    },
+];
+
 /// A size below which a profile stops recommending a primitive.
 enum Floor {
     /// Modulus or group size, in bits (RSA, finite-field DH).
@@ -697,6 +881,7 @@ impl StaticProfile {
             ComplianceProfile::Anssi2026 => ANSSI_2026,
             ComplianceProfile::NistFips203 => NIST_FIPS_203,
             ComplianceProfile::Bsi2026 => BSI_TR_02102,
+            ComplianceProfile::Cnsa2 => CNSA_2_0,
             _ => return None,
         };
         Some(Self {
@@ -748,7 +933,7 @@ impl ComplianceRuleSet for StaticProfile {
 #[cfg(test)]
 #[allow(clippy::expect_used)]
 mod tests {
-    use super::{StaticProfile, ANSSI_2026, BSI_TR_02102, NIST_FIPS_203};
+    use super::{StaticProfile, ANSSI_2026, BSI_TR_02102, CNSA_2_0, NIST_FIPS_203};
     use crate::registry::normalise;
     use crate::StaticRegistry;
     use pqc_core::algorithm::{AlgorithmId, AlgorithmRegistry};
@@ -786,7 +971,7 @@ mod tests {
     #[test]
     fn every_row_names_a_primitive_the_registry_knows() {
         let registry = StaticRegistry::new();
-        for rows in [ANSSI_2026, NIST_FIPS_203, BSI_TR_02102] {
+        for rows in [ANSSI_2026, NIST_FIPS_203, BSI_TR_02102, CNSA_2_0] {
             for row in rows {
                 assert!(
                     registry.get(&AlgorithmId::new(row.id)).is_some(),
@@ -812,6 +997,7 @@ mod tests {
             ("anssi-2026", ANSSI_2026),
             ("nist-fips-203", NIST_FIPS_203),
             ("bsi-tr-02102-1", BSI_TR_02102),
+            ("cnsa-2.0", CNSA_2_0),
         ] {
             let covered: BTreeSet<&str> = rows.iter().map(|row| row.id).collect();
             let missing: Vec<&&str> = known.difference(&covered).collect();
@@ -823,7 +1009,7 @@ mod tests {
     fn every_identifier_is_already_normalised() {
         // evaluate() normalises what it is given; a row that is not already
         // normalised would silently never match.
-        for rows in [ANSSI_2026, NIST_FIPS_203, BSI_TR_02102] {
+        for rows in [ANSSI_2026, NIST_FIPS_203, BSI_TR_02102, CNSA_2_0] {
             for row in rows {
                 assert_eq!(normalise(row.id), row.id);
             }
@@ -832,7 +1018,7 @@ mod tests {
 
     #[test]
     fn a_profile_never_holds_two_rows_for_one_primitive() {
-        for rows in [ANSSI_2026, NIST_FIPS_203, BSI_TR_02102] {
+        for rows in [ANSSI_2026, NIST_FIPS_203, BSI_TR_02102, CNSA_2_0] {
             let ids: BTreeSet<&str> = rows.iter().map(|row| row.id).collect();
             assert_eq!(ids.len(), rows.len(), "a primitive is covered twice");
         }
@@ -840,7 +1026,7 @@ mod tests {
 
     #[test]
     fn every_row_cites_a_dated_edition() {
-        for rows in [ANSSI_2026, NIST_FIPS_203, BSI_TR_02102] {
+        for rows in [ANSSI_2026, NIST_FIPS_203, BSI_TR_02102, CNSA_2_0] {
             for row in rows {
                 assert!(
                     row.reference.contains("19") || row.reference.contains("20"),
@@ -1031,6 +1217,7 @@ mod tests {
             ComplianceProfile::Anssi2026,
             ComplianceProfile::NistFips203,
             ComplianceProfile::Bsi2026,
+            ComplianceProfile::Cnsa2,
         ] {
             for id in ["FN-DSA", "HQC"] {
                 assert_ne!(verdict(&profile, id), Verdict::Compliant, "{id}");
@@ -1126,5 +1313,39 @@ mod tests {
             verdict(&ComplianceProfile::Bsi2026, "HQC"),
             Verdict::NotApplicable
         );
+    }
+
+    #[test]
+    fn cnsa_2_0_accepts_one_parameter_set_per_algorithm() {
+        let p = &ComplianceProfile::Cnsa2;
+        // « ML-KEM-1024 for all classification levels », « ML-DSA-87 ... ».
+        assert_eq!(verdict(p, "ML-KEM-1024"), Verdict::Compliant);
+        assert_eq!(verdict(p, "ML-DSA-87"), Verdict::Compliant);
+        for id in ["ML-KEM-512", "ML-KEM-768", "ML-DSA-44", "ML-DSA-65"] {
+            assert_eq!(verdict(p, id), Verdict::NonCompliant, "{id}");
+        }
+        // AES-256 and SHA-384/512 only; SHA-3 is not a general-purpose hash.
+        assert_eq!(verdict(p, "AES-256-GCM"), Verdict::Compliant);
+        assert_eq!(verdict(p, "AES-128-GCM"), Verdict::NonCompliant);
+        assert_eq!(verdict(p, "SHA-384"), Verdict::Compliant);
+        assert_eq!(verdict(p, "SHA-256"), Verdict::NonCompliant);
+        assert_eq!(verdict(p, "SHA3-256"), Verdict::NonCompliant);
+        // RSA and ECC are replaced, whatever their size.
+        for id in ["RSA-SIGNATURE", "RSA-KEY-TRANSPORT", "ECDSA", "ECDH", "DH"] {
+            assert_eq!(verdict(p, id), Verdict::NonCompliant, "{id}");
+        }
+    }
+
+    #[test]
+    fn cnsa_2_0_does_not_clear_what_it_cannot_see() {
+        let p = &ComplianceProfile::Cnsa2;
+        // LMS and XMSS are approved for firmware and software signing only.
+        assert_eq!(verdict(p, "LMS"), Verdict::Undetermined);
+        assert_eq!(verdict(p, "XMSS"), Verdict::Undetermined);
+        // Only a hybrid NSA identified is compliant; a TLS group is not one the
+        // FAQ names.
+        assert_eq!(verdict(p, "SECP384R1MLKEM1024"), Verdict::Undetermined);
+        // Not named by the FAQ: the profile does not invent a verdict.
+        assert_eq!(verdict(p, "HQC"), Verdict::NotApplicable);
     }
 }

@@ -157,6 +157,24 @@ fn the_bsi_profile_is_selectable_and_judges_on_its_own_tables() {
 }
 
 #[test]
+fn the_cnsa_profile_is_selectable_and_judges_on_its_own_table() {
+    let anssi = scan_sarif(&["--profile", "anssi-2026"]);
+    let cnsa = scan_sarif(&["--profile", "cnsa-2.0"]);
+
+    let levels = |document: &Value| -> Vec<String> {
+        document["runs"][0]["results"]
+            .as_array()
+            .expect("an array")
+            .iter()
+            .filter_map(|result| result["level"].as_str().map(str::to_owned))
+            .collect()
+    };
+
+    assert_eq!(levels(&anssi).len(), levels(&cnsa).len());
+    assert_ne!(levels(&anssi), levels(&cnsa));
+}
+
+#[test]
 fn anonymize_reaches_the_sarif_output_too() {
     // A report shared with a third party must not carry paths or excerpts,
     // whatever the format it was rendered in.

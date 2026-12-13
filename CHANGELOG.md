@@ -48,6 +48,10 @@ reste stable ; avant 1.0, une version mineure peut la changer.
   section et tableau. Seuils dates non devines (cle classique seule jusqu'a
   2031, signatures jusqu'a 2035, DSA jusqu'a 2029 : `undetermined`) ; modules
   RSA/DH sous 3000 bits et courbes sous 250 bits rendus `non-compliant`. ADR-027.
+- Profil `cnsa-2.0` : NSA CNSA 2.0 (FAQ v2.2, 2026-10), 35 lignes. Mesure l'etat final
+  (ML-KEM-1024, ML-DSA-87, AES-256, SHA-384/512) et non la transition ; RSA/ECC,
+  SHA-256, SHA-3 general, AES-128, ML-KEM-768 sont `non-compliant`. Dates de
+  CNSSP 15 (2027-01-01, 2030-12-31, 2031-12-31) citees, jamais evaluees. ADR-028.
 
 ### Corrige
 

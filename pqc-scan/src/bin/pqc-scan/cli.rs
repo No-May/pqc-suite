@@ -25,7 +25,7 @@ OPTIONS:
     -x, --exclude <PATH>          Exclude a path, repeatable
         --anonymize               Drop source excerpts and replace file names
         --profile <NAME>          anssi-2026, nist-fips-203, bsi-tr-02102-1,
-                                  or custom:<id>
+                                  cnsa-2.0, or custom:<id>
                                   (default: anssi-2026)
         --min-severity <NAME>     Report findings at or above this bucket
                                   (default: informational)
@@ -268,6 +268,7 @@ fn parse_profile(value: &str) -> ComplianceProfile {
         "anssi-2026" => ComplianceProfile::Anssi2026,
         "nist-fips-203" => ComplianceProfile::NistFips203,
         "bsi-tr-02102-1" => ComplianceProfile::Bsi2026,
+        "cnsa-2.0" => ComplianceProfile::Cnsa2,
         other => {
             let id = other.strip_prefix("custom:").unwrap_or(other);
             ComplianceProfile::Custom(ProfileId::new(id))

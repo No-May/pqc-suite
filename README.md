@@ -63,7 +63,7 @@ n'est pas reproduit ici, il change a chaque commit ; il se lit en fin de scan.
 | Crate | Role | Etat |
 |---|---|---|
 | `pqc-core` | modele de findings, traits de detection, codes d'erreur | interfaces |
-| `pqc-rules` | table des algorithmes et profils de conformite (ADR-009, ADR-016) | registre, trois profils |
+| `pqc-rules` | table des algorithmes et profils de conformite (ADR-009, ADR-016) | registre, quatre profils |
 | `pqc-scan` | inventaire cryptographique (sources, certificats) | Python, JS, TS, Go, Rust, Java, certificats |
 
 Le workspace ne contient que ces trois crates. `pqc-migrate` (plan de migration,
@@ -158,13 +158,14 @@ leur index : c'est ce qui rend un rapport transmissible a un tiers.
 
 `--profile` evalue chaque constat contre un referentiel et rend un verdict :
 `non-compliant`, `undetermined`, `recommendation-not-met`, `not-applicable` ou
-`compliant`. Les trois profils integres ne disent pas la meme chose du meme
+`compliant`. Les quatre profils integres ne disent pas la meme chose du meme
 code - PG-083 refuse un ML-KEM-768 seul, FIPS 203 le normalise tel quel :
 
 ```bash
 cargo run --bin pqc-scan -- --profile anssi-2026 .
 cargo run --bin pqc-scan -- --profile nist-fips-203 .
 cargo run --bin pqc-scan -- --profile bsi-tr-02102-1 .
+cargo run --bin pqc-scan -- --profile cnsa-2.0 .
 ```
 
 Codes de sortie : `0` rien au-dessus de `--fail-on` et aucun verdict en echec,

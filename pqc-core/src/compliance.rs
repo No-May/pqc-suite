@@ -46,6 +46,8 @@ pub enum ComplianceProfile {
     NistFips203,
     /// BSI technical guideline TR-02102-1, edition 2026-01.
     Bsi2026,
+    /// NSA Commercial National Security Algorithm Suite 2.0.
+    Cnsa2,
     /// Organisation-specific profile loaded from disk.
     Custom(ProfileId),
 }
@@ -56,6 +58,7 @@ impl fmt::Display for ComplianceProfile {
             Self::Anssi2026 => f.write_str("anssi-2026"),
             Self::NistFips203 => f.write_str("nist-fips-203"),
             Self::Bsi2026 => f.write_str("bsi-tr-02102-1"),
+            Self::Cnsa2 => f.write_str("cnsa-2.0"),
             Self::Custom(id) => write!(f, "custom:{id}"),
         }
     }
@@ -300,6 +303,7 @@ mod tests {
         assert_eq!(ComplianceProfile::Anssi2026.to_string(), "anssi-2026");
         assert_eq!(ComplianceProfile::NistFips203.to_string(), "nist-fips-203");
         assert_eq!(ComplianceProfile::Bsi2026.to_string(), "bsi-tr-02102-1");
+        assert_eq!(ComplianceProfile::Cnsa2.to_string(), "cnsa-2.0");
         assert_eq!(
             ComplianceProfile::Custom(ProfileId::new("acme-2027")).to_string(),
             "custom:acme-2027"

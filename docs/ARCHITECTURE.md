@@ -1774,3 +1774,44 @@ le jeu de parametres, `undetermined`. Les groupes TLS hybrides sont
 d'un groupe TLS n'enonce ni l'un ni l'autre. Les courbes NIST et Curve25519
 n'etant pas au tableau B.3, ECDSA/ECDH ne peuvent etre `compliant` sans connaitre
 la courbe ; le profil ne le declare jamais.
+
+## ADR-028 - Un profil CNSA 2.0 : l'etat final, pas la transition
+
+**Contexte.** La NSA publie les exigences CNSA 2.0 dans l'avis PP-22-1338
+(version 1.0, septembre 2022) et dans la FAQ PP-26-3194 (version 2.2, octobre
+2026), qui la met a jour. Le texte de la FAQ fait foi : c'est lui qui est cite.
+L'URL « 2025 » de l'avis sert en realite le texte de 2022. Les sites
+media.defense.gov et nsa.gov refusent curl (403) ; les PDF ont ete lus par un
+outil de fetch.
+
+**Decision.** Un quatrieme profil statique, `cnsa-2.0`, table `CNSA_2_0`. Chaque
+ligne cite la section de la FAQ (ses sections sont nommees, pas numerotees) ou
+une question exacte. Resume : ML-KEM-1024 et ML-DSA-87 uniquement ; AES-256 ;
+SHA-384 ou SHA-512 ; SHA-3 et SHAKE refuses comme hachage general ; SLH-DSA
+refuse ; FN-DSA non anticipe ; LMS et XMSS seulement pour signer firmware et
+logiciels ; HSS et XMSS^MT interdits ; HashML-DSA non autorise ; RSA et ECC « a
+remplacer », quelle que soit la taille.
+
+**Les dates sont citees, pas evaluees.** CNSSP 15 impose CNSA 2.0 dans toute
+nouvelle acquisition au 1er janvier 2027, retire les equipements qui ne le
+supportent pas au 31 decembre 2030 et le rend obligatoire au 31 decembre 2031
+(FAQ, section « Timeframe ») ; l'objectif de NSM-10 est 2035. Jusque-la CNSA 1.0
+(RSA >= 3072 bits, P-384, SHA-384) reste accepte. Le profil mesure le point
+d'arrivee : un RSA-3072 est `non-compliant` meme s'il reste admis aujourd'hui.
+Aucun verdict ne depend de la date du scan - un outil hors ligne et
+reproductible (ADR-018) ne lit pas l'horloge pour changer de verdict - et les
+references portent les dates pour que le lecteur juge.
+
+**Ce que le profil ne sait pas dire.**
+
+- Le registre fusionne LMS avec HSS et XMSS avec XMSS^MT, que la NSA exclut. Les
+  deux lignes restent `undetermined` (usage firmware non lisible dans le fichier).
+- HashML-DSA se resout sur la ligne ML-DSA : ML-DSA-87 est `compliant` meme si le
+  fichier nomme la variante pre-hash.
+- Hybrides : seule une construction identifiee par la NSA est « CNSA 2.0
+  compliant ». La seule que la FAQ nomme est celle d'IKEv2 ; aucun groupe TLS.
+  Les deux groupes en ML-KEM-768 sont `non-compliant` (le parametre suffit),
+  SecP384r1MLKEM1024 reste `undetermined`.
+- FrodoKEM, Classic McEliece et HQC ne sont pas nommes par la FAQ : `not-applicable`
+  (« ne dire que ce que le texte nomme »), alors qu'ils ne sont evidemment pas
+  dans la liste CNSA 2.0. A trancher par l'utilisateur.
