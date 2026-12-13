@@ -99,7 +99,7 @@ pub(crate) const ENTRIES: &[Entry] = &[
         risk: QuantumRisk::Broken,
         status: AnssiStatus::Deprecated,
         replacement: hybrid("ML-KEM-768", "ECDH", NistStandard::Fips203),
-        reference: "ANSSI-PG-083 v3.00 (2026-03-20), section 2.2.1.1",
+        reference: "ANSSI-PG-083 v3.00 (2026-03-20), sections 2.2 (ReglePQSecuAsym) et 2.2.1.1",
     },
     Entry {
         id: "RSA-SIGNATURE",
@@ -122,7 +122,7 @@ pub(crate) const ENTRIES: &[Entry] = &[
         risk: QuantumRisk::Broken,
         status: AnssiStatus::Deprecated,
         replacement: hybrid("ML-DSA-65", "ECDSA", NistStandard::Fips204),
-        reference: "ANSSI-PG-083 v3.00 (2026-03-20), sections 2.2.1.1 et 2.2.3",
+        reference: "ANSSI-PG-083 v3.00 (2026-03-20), sections 2.2 (ReglePQSecuAsym), 2.2.1.1 et 2.2.3",
     },
     Entry {
         id: "ECDSA",
@@ -145,7 +145,7 @@ pub(crate) const ENTRIES: &[Entry] = &[
         risk: QuantumRisk::Broken,
         status: AnssiStatus::Deprecated,
         replacement: hybrid("ML-DSA-65", "ECDSA", NistStandard::Fips204),
-        reference: "ANSSI-PG-083 v3.00 (2026-03-20), sections 2.2.1.2 et 2.2.3",
+        reference: "ANSSI-PG-083 v3.00 (2026-03-20), sections 2.2 (ReglePQSecuAsym), 2.2.1.2 et 2.2.3",
     },
     // EdDSA is not an alias of ECDSA, and the reason is not taxonomic. The
     // migration target names the classical half that is kept: an Ed25519
@@ -159,7 +159,7 @@ pub(crate) const ENTRIES: &[Entry] = &[
         risk: QuantumRisk::Broken,
         status: AnssiStatus::Deprecated,
         replacement: hybrid("ML-DSA-65", "ED25519", NistStandard::Fips204),
-        reference: "ANSSI-PG-083 v3.00 (2026-03-20), sections 2.2.1.2 et 2.2.3",
+        reference: "ANSSI-PG-083 v3.00 (2026-03-20), sections 2.2 (ReglePQSecuAsym), 2.2.1.2 et 2.2.3",
     },
     Entry {
         id: "ED448",
@@ -168,7 +168,7 @@ pub(crate) const ENTRIES: &[Entry] = &[
         risk: QuantumRisk::Broken,
         status: AnssiStatus::Deprecated,
         replacement: hybrid("ML-DSA-65", "ED448", NistStandard::Fips204),
-        reference: "ANSSI-PG-083 v3.00 (2026-03-20), sections 2.2.1.2 et 2.2.3",
+        reference: "ANSSI-PG-083 v3.00 (2026-03-20), sections 2.2 (ReglePQSecuAsym), 2.2.1.2 et 2.2.3",
     },
     Entry {
         id: "ECDH",
@@ -195,7 +195,7 @@ pub(crate) const ENTRIES: &[Entry] = &[
         risk: QuantumRisk::Broken,
         status: AnssiStatus::Deprecated,
         replacement: hybrid("ML-KEM-768", "ECDH", NistStandard::Fips203),
-        reference: "ANSSI-PG-083 v3.00 (2026-03-20), sections 2.2.1.2 et 2.2.4",
+        reference: "ANSSI-PG-083 v3.00 (2026-03-20), sections 2.2 (ReglePQSecuAsym), 2.2.1.2 et 2.2.4",
     },
     Entry {
         id: "DSA",
@@ -235,7 +235,7 @@ pub(crate) const ENTRIES: &[Entry] = &[
         risk: QuantumRisk::Broken,
         status: AnssiStatus::Deprecated,
         replacement: hybrid("ML-KEM-768", "ECDH", NistStandard::Fips203),
-        reference: "ANSSI-PG-083 v3.00 (2026-03-20), section 2.2.1.2",
+        reference: "ANSSI-PG-083 v3.00 (2026-03-20), sections 2.2 (ReglePQSecuAsym) et 2.2.1.2",
     },
     // --- Hashing ----------------------------------------------------------
     Entry {
@@ -248,7 +248,7 @@ pub(crate) const ENTRIES: &[Entry] = &[
         risk: QuantumRisk::Weakened,
         status: AnssiStatus::Forbidden,
         replacement: direct("SHA3-256", NistStandard::Fips202),
-        reference: "ANSSI-PG-083 v3.00 (2026-03-20), section 2.1.4",
+        reference: "ANSSI-PG-083 v3.00 (2026-03-20), section 2.1.4 (RegleHachage.1, RegleHachage.2)",
     },
     Entry {
         id: "SHA-256",
@@ -256,16 +256,16 @@ pub(crate) const ENTRIES: &[Entry] = &[
         primitive: Primitive::Hash,
         // Grover brings preimage resistance from 2^256 down to 2^128, out of
         // reach. Collision resistance is not affected under a realistic model.
-        // NIST IR 8547: « NIST does not expect to need to transition away from
-        // these standards as part of the PQC migration ». Reporting it would
-        // drown the findings that matter.
+        // NIST IR 8547 section 2.1.3: « NIST does not expect to need to
+        // transition away from these standards as part of the PQC migration ».
+        // Reporting it would drown the findings that matter.
         //
-        // The reference is an Initial Public Draft, not a final document. The
-        // ipd suffix is in the citation so that the reader knows it.
+        // The report was an Initial Public Draft (2024-11) until its final
+        // edition of October 2026, against which this citation was re-read.
         risk: QuantumRisk::Resistant,
         status: AnssiStatus::Compliant,
         replacement: None,
-        reference: "NIST IR 8547 ipd (2024-11), section 4.1.3",
+        reference: "NIST IR 8547 (2026-10), sections 2.1.3 and 4.1.3",
     },
     // SHA-384 and SHA-512 are here because a certificate scanner meets them
     // constantly: they are the digests of the most common RSA and ECDSA
@@ -278,7 +278,7 @@ pub(crate) const ENTRIES: &[Entry] = &[
         risk: QuantumRisk::Resistant,
         status: AnssiStatus::Compliant,
         replacement: None,
-        reference: "NIST IR 8547 ipd (2024-11), section 4.1.3",
+        reference: "NIST IR 8547 (2026-10), sections 2.1.3 and 4.1.3",
     },
     Entry {
         id: "SHA-512",
@@ -287,7 +287,7 @@ pub(crate) const ENTRIES: &[Entry] = &[
         risk: QuantumRisk::Resistant,
         status: AnssiStatus::Compliant,
         replacement: None,
-        reference: "NIST IR 8547 ipd (2024-11), section 4.1.3",
+        reference: "NIST IR 8547 (2026-10), sections 2.1.3 and 4.1.3",
     },
     // --- Symmetric --------------------------------------------------------
     Entry {
@@ -312,7 +312,7 @@ pub(crate) const ENTRIES: &[Entry] = &[
         // AES-256 as a target, so the recommendation issued here is stricter
         // than the cited source: that is a choice, not a reading.
         replacement: direct("AES-256-GCM", NistStandard::Fips197),
-        reference: "ANSSI-PG-083 v3.00 (2026-03-20), section 2.1.1",
+        reference: "ANSSI-PG-083 v3.00 (2026-03-20), section 2.1.1 (RecoPQTailleCleSym)",
     },
     Entry {
         id: "AES-256-GCM",
@@ -321,7 +321,7 @@ pub(crate) const ENTRIES: &[Entry] = &[
         risk: QuantumRisk::Resistant,
         status: AnssiStatus::Compliant,
         replacement: None,
-        reference: "FIPS 197 (2023-05)",
+        reference: "FIPS 197 (2023-05-09, updated edition) ; ANSSI-PG-083 v3.00 (2026-03-20), section 2.1.1",
     },
     // --- Post-quantum targets ---------------------------------------------
     Entry {

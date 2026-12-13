@@ -743,6 +743,41 @@ refuse une citation sans millesime. C'est exactement ainsi que « ANSSI, RGS
 annexe B1 » avait pu designer pendant des mois un document de 2014 sans que rien
 ne le signale. Le test a ete verifie par sonde, en retirant la date de FIPS 202.
 
+### Note : seconde passe de verification (13 decembre 2026)
+
+Relecture des citations contre les PDF officiels : ANSSI-PG-083 v3.00
+(messervices.cyber.gouv.fr, fichier anssi-guide-mecanismes-crypto-3.00.pdf) et
+NIST IR 8547 dans son edition **finale d'octobre 2026** (nvlpubs.nist.gov,
+approuvee le 21/10/2026). Cinq corrections :
+
+- **SHA-1 et les condensats** : le profil citait PG-083 section 2.1.3, qui traite
+  des MAC. Les fonctions de hachage sont en section 2.1.4 (RegleHachage,
+  RecoPQHachage) ; la table avait raison.
+- **AES-128 / AES-256** : le profil citait la section 2.1.4 pour
+  RecoPQTailleCleSym ; la recommandation est en section 2.1.1. La table avait
+  raison.
+- **ReglePQSecuAsym** est enoncee dans l'introduction de la section 2.2, pas en
+  2.2.1.1 (qui est la factorisation). Les lignes RSA, ECDSA, ECDH, EdDSA et DH
+  citent desormais « section 2.2 (ReglePQSecuAsym) » puis la section du probleme
+  mathematique (2.2.1.1 ou 2.2.1.2).
+- **SHA-256 et SHA3-256 sous `anssi-2026`** passent de `compliant` a
+  `recommendation-not-met` : la section 2.1.4 les nomme explicitement comme non
+  conformes a RecoPQHachage (empreintes d'au moins 384 bits recommandees). Meme
+  raisonnement que pour AES-128 ; ne pas l'appliquer rendait l'outil plus
+  laxiste que sa source. Aucun effet sur le code de sortie
+  (`recommendation-not-met` ne fait pas echouer, ADR-016). SHA-384 et SHA-512
+  satisfont la recommandation par leur taille d'empreinte.
+- **NIST IR 8547 n'est plus un brouillon.** Le suffixe `ipd` est retire ; la
+  citation sur SHA-2/SHA-3 (« NIST does not expect to need to transition away... »)
+  est en section 2.1.3 de l'edition finale, les tableaux AES (tableau 6) et
+  condensats (tableau 8) en section 4.1.3 - et non 4.1.2 pour AES. SP 800-131A
+  Rev. 3 reste a l'etat de brouillon (ipd du 21/10/2024, pas d'edition finale sur
+  le CSRC au 13/12/2026).
+
+Un invariant est ajoute : `anssi_citations_agree_with_the_algorithm_table`
+exige que, lorsque la table et le profil citent PG-083 pour la meme primitive,
+les numeros de section du profil figurent dans la reference de la table.
+
 ## ADR-014 - `pqc-migrate` planifie une migration, il ne la fait pas
 
 ### Contexte

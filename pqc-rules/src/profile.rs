@@ -53,22 +53,26 @@ static ANSSI_2026: &[Row] = &[
     Row {
         id: "RSA-KEY-TRANSPORT",
         verdict: Verdict::NonCompliant,
-        reference: "ANSSI-PG-083 v3.00 (2026-03-20), section 2.2.1.1 (ReglePQSecuAsym)",
+        reference:
+            "ANSSI-PG-083 v3.00 (2026-03-20), section 2.2 (ReglePQSecuAsym) ; section 2.2.1.1",
     },
     Row {
         id: "RSA-SIGNATURE",
         verdict: Verdict::NonCompliant,
-        reference: "ANSSI-PG-083 v3.00 (2026-03-20), section 2.2.1.1 (ReglePQSecuAsym)",
+        reference:
+            "ANSSI-PG-083 v3.00 (2026-03-20), section 2.2 (ReglePQSecuAsym) ; section 2.2.1.1",
     },
     Row {
         id: "ECDSA",
         verdict: Verdict::NonCompliant,
-        reference: "ANSSI-PG-083 v3.00 (2026-03-20), section 2.2.1.1 (ReglePQSecuAsym)",
+        reference:
+            "ANSSI-PG-083 v3.00 (2026-03-20), section 2.2 (ReglePQSecuAsym) ; section 2.2.1.2",
     },
     Row {
         id: "ECDH",
         verdict: Verdict::NonCompliant,
-        reference: "ANSSI-PG-083 v3.00 (2026-03-20), section 2.2.1.1 (ReglePQSecuAsym)",
+        reference:
+            "ANSSI-PG-083 v3.00 (2026-03-20), section 2.2 (ReglePQSecuAsym) ; section 2.2.1.2",
     },
     // EdDSA rests on the elliptic curve discrete logarithm, like ECDSA:
     // ReglePQSecuAsym does not distinguish between the schemes, it rules out
@@ -76,17 +80,20 @@ static ANSSI_2026: &[Row] = &[
     Row {
         id: "ED25519",
         verdict: Verdict::NonCompliant,
-        reference: "ANSSI-PG-083 v3.00 (2026-03-20), section 2.2.1.1 (ReglePQSecuAsym)",
+        reference:
+            "ANSSI-PG-083 v3.00 (2026-03-20), section 2.2 (ReglePQSecuAsym) ; section 2.2.1.2",
     },
     Row {
         id: "ED448",
         verdict: Verdict::NonCompliant,
-        reference: "ANSSI-PG-083 v3.00 (2026-03-20), section 2.2.1.1 (ReglePQSecuAsym)",
+        reference:
+            "ANSSI-PG-083 v3.00 (2026-03-20), section 2.2 (ReglePQSecuAsym) ; section 2.2.1.2",
     },
     Row {
         id: "DH",
         verdict: Verdict::NonCompliant,
-        reference: "ANSSI-PG-083 v3.00 (2026-03-20), section 2.2.1.1 (ReglePQSecuAsym)",
+        reference:
+            "ANSSI-PG-083 v3.00 (2026-03-20), section 2.2 (ReglePQSecuAsym) ; section 2.2.1.2",
     },
     Row {
         id: "DSA",
@@ -117,40 +124,43 @@ static ANSSI_2026: &[Row] = &[
     Row {
         id: "AES-128-GCM",
         verdict: Verdict::RecommendationNotMet,
-        reference: "ANSSI-PG-083 v3.00 (2026-03-20), section 2.1.4 (RecoPQTailleCleSym)",
+        reference: "ANSSI-PG-083 v3.00 (2026-03-20), section 2.1.1 (RecoPQTailleCleSym)",
     },
     Row {
         id: "AES-256-GCM",
         verdict: Verdict::Compliant,
-        reference: "ANSSI-PG-083 v3.00 (2026-03-20), section 2.1.4 (RecoPQTailleCleSym)",
+        reference: "ANSSI-PG-083 v3.00 (2026-03-20), section 2.1.1 (RecoPQTailleCleSym)",
     },
-    // Digests. Grover does not halve collision resistance, and no clause
-    // withdraws SHA-256: the verdict follows the clause, not the intuition of
-    // a factor of two.
+    // Digests, section 2.1.4 (not 2.1.3, which covers MACs). RegleHachage.1
+    // sets a 256-bit floor, which SHA-1 misses. RecoPQHachage advises digests
+    // of at least 384 bits when post-quantum security is sought, and the
+    // section names SHA2-256 and SHA3-256 as not meeting it: the same
+    // rule/recommendation split as AES-128, hence the same verdict.
     Row {
         id: "SHA-1",
         verdict: Verdict::NonCompliant,
-        reference: "ANSSI-PG-083 v3.00 (2026-03-20), section 2.1.3",
+        reference:
+            "ANSSI-PG-083 v3.00 (2026-03-20), section 2.1.4 (RegleHachage.1, RegleHachage.2)",
     },
     Row {
         id: "SHA-256",
-        verdict: Verdict::Compliant,
-        reference: "ANSSI-PG-083 v3.00 (2026-03-20), section 2.1.3",
+        verdict: Verdict::RecommendationNotMet,
+        reference: "ANSSI-PG-083 v3.00 (2026-03-20), section 2.1.4 (RecoPQHachage)",
     },
     Row {
         id: "SHA-384",
         verdict: Verdict::Compliant,
-        reference: "ANSSI-PG-083 v3.00 (2026-03-20), section 2.1.3",
+        reference: "ANSSI-PG-083 v3.00 (2026-03-20), section 2.1.4 (RecoPQHachage)",
     },
     Row {
         id: "SHA-512",
         verdict: Verdict::Compliant,
-        reference: "ANSSI-PG-083 v3.00 (2026-03-20), section 2.1.3",
+        reference: "ANSSI-PG-083 v3.00 (2026-03-20), section 2.1.4 (RecoPQHachage)",
     },
     Row {
         id: "SHA3-256",
-        verdict: Verdict::Compliant,
-        reference: "ANSSI-PG-083 v3.00 (2026-03-20), section 2.1.3",
+        verdict: Verdict::RecommendationNotMet,
+        reference: "ANSSI-PG-083 v3.00 (2026-03-20), section 2.1.4 (RecoPQHachage)",
     },
 ];
 
@@ -221,32 +231,32 @@ static NIST_FIPS_203: &[Row] = &[
     Row {
         id: "AES-128-GCM",
         verdict: Verdict::Compliant,
-        reference: "FIPS 197 (2001-11-26); NIST IR 8547 ipd (2024-11), section 4.1.2",
+        reference: "FIPS 197 (2023-05-09, updated edition); NIST IR 8547 (2026-10), section 4.1.3, table 6",
     },
     Row {
         id: "AES-256-GCM",
         verdict: Verdict::Compliant,
-        reference: "FIPS 197 (2001-11-26); NIST IR 8547 ipd (2024-11), section 4.1.2",
+        reference: "FIPS 197 (2023-05-09, updated edition); NIST IR 8547 (2026-10), section 4.1.3, table 6",
     },
     Row {
         id: "SHA-1",
         verdict: Verdict::NonCompliant,
-        reference: "NIST IR 8547 ipd (2024-11), section 4.1.3",
+        reference: "NIST IR 8547 (2026-10), section 4.1.3, table 8 and note 4",
     },
     Row {
         id: "SHA-256",
         verdict: Verdict::Compliant,
-        reference: "NIST IR 8547 ipd (2024-11), section 4.1.3",
+        reference: "NIST IR 8547 (2026-10), section 4.1.3, table 8",
     },
     Row {
         id: "SHA-384",
         verdict: Verdict::Compliant,
-        reference: "NIST IR 8547 ipd (2024-11), section 4.1.3",
+        reference: "NIST IR 8547 (2026-10), section 4.1.3, table 8",
     },
     Row {
         id: "SHA-512",
         verdict: Verdict::Compliant,
-        reference: "NIST IR 8547 ipd (2024-11), section 4.1.3",
+        reference: "NIST IR 8547 (2026-10), section 4.1.3, table 8",
     },
     Row {
         id: "SHA3-256",
@@ -519,5 +529,64 @@ mod tests {
             assert_eq!(requirement.reference, row.reference);
             assert_eq!(requirement.verdict, row.verdict);
         }
+    }
+
+    #[test]
+    fn anssi_citations_agree_with_the_algorithm_table() {
+        // The two tables are independent statements (ADR-016), but when both
+        // cite PG-083 for the same primitive they must point at the same
+        // section. They once disagreed - SHA-1 in 2.1.4 here and 2.1.3 there,
+        // AES-128 in 2.1.1 and 2.1.4 - and nothing noticed.
+        fn sections(reference: &str) -> Vec<&str> {
+            reference
+                .split(|c: char| !(c.is_ascii_digit() || c == '.'))
+                .filter(|token| token.starts_with("2.") && token.len() >= 3)
+                .map(|token| token.trim_end_matches('.'))
+                .collect()
+        }
+        for row in ANSSI_2026 {
+            let Some((_, cited)) = row.reference.split_once("ANSSI-PG-083") else {
+                continue;
+            };
+            let Some(entry) = crate::table::ENTRIES
+                .iter()
+                .find(|entry| entry.id == row.id)
+            else {
+                continue;
+            };
+            let Some((_, table)) = entry.reference.split_once("ANSSI-PG-083") else {
+                continue;
+            };
+            let table_sections = sections(table);
+            for section in sections(cited) {
+                assert!(
+                    table_sections.contains(&section),
+                    "{}: the profile cites section {section}, the table cites {table_sections:?}",
+                    row.id
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_256_bit_digest_misses_the_post_quantum_recommendation_only() {
+        // PG-083 section 2.1.4: SHA2-256 and SHA3-256 satisfy RegleHachage and
+        // miss RecoPQHachage (384 bits); SHA-1 breaks RegleHachage.1.
+        assert_eq!(
+            verdict(&ComplianceProfile::Anssi2026, "SHA-256"),
+            Verdict::RecommendationNotMet
+        );
+        assert_eq!(
+            verdict(&ComplianceProfile::Anssi2026, "SHA3-256"),
+            Verdict::RecommendationNotMet
+        );
+        assert_eq!(
+            verdict(&ComplianceProfile::Anssi2026, "SHA-384"),
+            Verdict::Compliant
+        );
+        assert_eq!(
+            verdict(&ComplianceProfile::Anssi2026, "SHA-1"),
+            Verdict::NonCompliant
+        );
     }
 }

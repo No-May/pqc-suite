@@ -21,7 +21,7 @@ pqc-scan/tests/fixtures/legacy_crypto.go:25:12: high: RSA-KEY-TRANSPORT (score 7
   caveat: key generation does not state the usage; confirm against the signing or decryption call
 ...
 75 findings: 54 high, 21 informational
-anssi-2026: 54 non-compliant, 0 undetermined, 0 recommendation-not-met, 0 not-applicable, 21 compliant
+anssi-2026: 54 non-compliant, 0 undetermined, 20 recommendation-not-met, 0 not-applicable, 1 compliant
 coverage: 20 file(s) opened, 0 not analysed
 ```
 
