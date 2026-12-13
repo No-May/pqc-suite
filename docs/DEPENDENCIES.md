@@ -181,6 +181,15 @@ Alternatives : aucune - c'est precisement l'independance de l'implementation qui
                fait la valeur du test.
 Licence      : MIT OR Apache-2.0
 Reseau       : non
+Note         : la version 1.0.157 est un minimum de securite : les versions
+               anterieures sont touchees par RUSTSEC-2026-0649 (validation
+               sautee pour RawValue) et RUSTSEC-2026-0650 (debordement de pile
+               sur entree non fiable). tree-sitter tire aussi serde_json, mais
+               en dependance de **build** : elle sert au script de construction
+               et n'est pas liee dans le binaire livre. Les versions recentes
+               tirent foldhash (licence Zlib, au moins depuis 1.0.154), ajoutee
+               a la liste de deny.toml : permissive, compatible AGPL-3.0, et
+               elle aussi limitee a la phase de build.
 
 ## Format des entrees
 

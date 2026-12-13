@@ -26,6 +26,10 @@ allow = [
     "Apache-2.0",
     "MIT",
     "Unicode-3.0",
+    # foldhash, tiree par serde_json (au moins depuis 1.0.154) : dependance de
+    # build de tree-sitter et de dev de pqc-scan, jamais liee dans le binaire
+    # livre. Licence permissive, voir docs/DEPENDENCIES.md.
+    "Zlib",
 ]
 confidence-threshold = 0.93
 
