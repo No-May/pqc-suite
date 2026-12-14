@@ -1536,7 +1536,29 @@ impl StaticProfile {
         // ADR-037 applies under a declaration too: each candidate usage is
         // evaluated with the declaration, a verdict is stated only when they
         // agree, and a documented default forces basis = interpretation.
-        let evaluation = if finding.alternatives.is_empty() {
+        // Usage not declared by the artefact, but a hybrid counterpart is:
+        // the counterpart's kind names the usage the declaration is about
+        // (a PQ signature hybridises a signature, a PQ KEM a key
+        // establishment). The usage then rests on the declaration, so the
+        // result keeps basis = declared-context and, when the hybrid reading
+        // applies, is declaration-only (ADR-034).
+        let resolved = if finding.alternatives.is_empty() || pq_targeted != Some(true) {
+            None
+        } else {
+            hybrid_with.and_then(|counterpart| counterpart_usage(finding, counterpart))
+        };
+        let evaluation = if let (Some(id), Some(counterpart)) = (resolved.as_ref(), hybrid_with) {
+            let mut one = finding.clone();
+            one.algorithm = id.clone();
+            one.alternatives = Vec::new();
+            let mut evaluation =
+                self.explain_declared_one(&one, pq_targeted, origin, hybrid_with)?;
+            evaluation.rationale = format!(
+                "usage not declared by the artefact; resolved as {id} from the kind of the                  declared counterpart {counterpart}: {}",
+                evaluation.rationale
+            );
+            evaluation
+        } else if finding.alternatives.is_empty() {
             self.explain_declared_one(finding, pq_targeted, origin, hybrid_with)?
         } else {
             let mut candidates = Vec::with_capacity(1 + finding.alternatives.len());
@@ -1551,6 +1573,18 @@ impl StaticProfile {
             }
             combine_candidates(candidates)
         };
+        if resolved.is_some() {
+            // The documented provider default is superseded by the declared
+            // counterpart; it is still named so the reading stays auditable.
+            if let Some(assumption) = &finding.assumption {
+                let mut evaluation = evaluation;
+                evaluation.rationale = format!(
+                    "{} [provider default not used: {assumption}]",
+                    evaluation.rationale
+                );
+                return Ok(evaluation);
+            }
+        }
         Ok(with_assumption(finding, evaluation))
     }
 
@@ -1913,6 +1947,32 @@ fn with_assumption(finding: &Finding, mut evaluation: Evaluation) -> Evaluation 
     }
     evaluation
 }
+
+/// Candidate usage of an ambiguous finding whose kind matches the declared
+/// hybrid counterpart: the signature usage for ML-DSA, SLH-DSA, LMS or XMSS,
+/// the key-establishment usage for ML-KEM or FrodoKEM. `BNone` when the
+/// counterpart is unknown or no candidate has that kind.
+fn counterpart_usage(finding: &Finding, counterpart: &str) -> Option<AlgorithmId> {
+    let wants_signature = if PQ_SIGNATURE_COUNTERPARTS.contains(&counterpart) {
+        true
+    } else if counterpart.starts_with("ML-KEM") || counterpart.starts_with("FRODOKEM") {
+        false
+    } else {
+        return None;
+    };
+    std::iter::once(&finding.algorithm)
+        .chain(finding.alternatives.iter())
+        .find(|id| {
+            let id = id.as_str();
+            let signature = ANSSI_CLASSICAL_SIGNATURES.contains(&id);
+            let key_establishment = KEY_ESTABLISHMENT_USAGES.contains(&id);
+            (signature || key_establishment) && signature == wants_signature
+        })
+        .cloned()
+}
+
+/// Classical key-establishment usages a declaration may resolve to.
+const KEY_ESTABLISHMENT_USAGES: &[&str] = &["RSA-KEY-TRANSPORT", "ECDH", "DH", "X25519", "X448"];
 
 #[cfg(test)]
 #[allow(clippy::expect_used)]
@@ -2476,7 +2536,9 @@ mod tests {
             .expect("built-in")
             .with_as_of(date("2026-12-13"));
         // Usage unknown (RSA signature or key transport), with a documented
-        // default: the declared-hybrid path must keep both ADR-037 effects.
+        // default: the declared counterpart ML-KEM-768 is a key
+        // establishment, so the usage is resolved as RSA-KEY-TRANSPORT and
+        // the result rests on the declaration (declaration-only, ADR-034).
         let mut ambiguous = finding("RSA-SIGNATURE");
         ambiguous.alternatives = vec![AlgorithmId::new("RSA-KEY-TRANSPORT")];
         ambiguous.assumption = Some("documented provider default".to_owned());
@@ -2488,17 +2550,59 @@ mod tests {
                 Some("ML-KEM-768"),
             )
             .expect("a built-in table never conflicts");
-        assert_eq!(got.basis, Basis::Interpretation, "{got:?}");
+        assert_eq!(got.basis, Basis::DeclaredContext, "{got:?}");
         assert!(
-            got.rationale
-                .contains("[assumption: documented provider default]"),
+            got.rationale.contains("resolved as RSA-KEY-TRANSPORT"),
             "{got:?}"
         );
-        assert!(got.rationale.contains("RSA-KEY-TRANSPORT"), "{got:?}");
-        // A key-exchange counterpart fits one candidate usage and not the
-        // other: the verdict must not be stated from the primary usage alone.
+        assert!(
+            got.rationale
+                .contains("[provider default not used: documented provider default]"),
+            "{got:?}"
+        );
         assert_eq!(got.verdict, Verdict::Undetermined, "{got:?}");
-        assert!(!got.declaration_only, "{got:?}");
+        assert!(got.declaration_only, "{got:?}");
+
+        // A signature counterpart resolves the same key as a signature: the
+        // declared ML-DSA-65 covers it, again declaration-only.
+        let sig = rules
+            .explain_declared_hybrid(
+                &ambiguous,
+                Some(true),
+                "pqc.toml (component t)",
+                Some("ML-DSA-65"),
+            )
+            .expect("a built-in table never conflicts");
+        assert!(
+            sig.rationale.contains("resolved as RSA-SIGNATURE"),
+            "{sig:?}"
+        );
+        assert_eq!(sig.basis, Basis::DeclaredContext, "{sig:?}");
+        assert!(sig.declaration_only, "{sig:?}");
+
+        // No counterpart declared: ADR-037 combination, nothing is resolved.
+        let no_counterpart = rules
+            .explain_declared_hybrid(&ambiguous, Some(true), "pqc.toml (component t)", None)
+            .expect("a built-in table never conflicts");
+        assert_eq!(
+            no_counterpart.basis,
+            Basis::Interpretation,
+            "{no_counterpart:?}"
+        );
+        assert!(!no_counterpart.declaration_only, "{no_counterpart:?}");
+
+        // ECC key whose usage is undeclared (ECDSA or ECDH): LMS resolves it
+        // as ECDSA.
+        let mut ecc = finding("ECDSA");
+        ecc.alternatives = vec![AlgorithmId::new("ECDH")];
+        let ecc_sig = rules
+            .explain_declared_hybrid(&ecc, Some(true), "pqc.toml (component t)", Some("LMS"))
+            .expect("a built-in table never conflicts");
+        assert!(
+            ecc_sig.rationale.contains("resolved as ECDSA"),
+            "{ecc_sig:?}"
+        );
+        assert!(ecc_sig.declaration_only, "{ecc_sig:?}");
 
         // Unambiguous usage, no assumption: unchanged behaviour.
         let plain = rules
