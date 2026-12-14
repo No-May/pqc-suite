@@ -9,7 +9,7 @@ surface d'API justifiee par l'usage reel.
 
 ## Etat actuel
 
-Onze dependances externes, toutes dans `pqc-scan`, plus une dependance de
+Quatorze dependances externes, toutes dans `pqc-scan`, plus une dependance de
 developpement (`serde_json`) qui n'est jamais liee dans le binaire livre.
 
 `tree-sitter` et ses six grammaires (Python, JavaScript, TypeScript, Go, Rust,
@@ -224,6 +224,65 @@ Note         : la version 1.0.157 est un minimum de securite : les versions
                tirent foldhash (licence Zlib, au moins depuis 1.0.154), ajoutee
                a la liste de deny.toml : permissive, compatible AGPL-3.0, et
                elle aussi limitee a la phase de build.
+
+### sha2 0.10
+
+Utilisee par : `pqc-scan` (binaire)
+Raison       : SHA-256 du dossier de preuve (binaire, fichiers scannes, rapports,
+               regles ; ADR-040). Reecrire une fonction de hachage pour un outil
+               de securite serait le mauvais choix.
+Alternatives : `sha2` 0.11, ecartee : 0.11.1 et suivantes declarent
+               `rust-version` 1.88, au-dessus du plancher 1.85. `ring` et
+               `aws-lc-rs` apportent du C et une chaine de compilation pour un
+               condensat. La branche 0.10 (RustCrypto) reste maintenue et aucun
+               avis RUSTSEC ne la vise (`cargo audit` vert au 2026-12-14).
+Licence      : MIT OR Apache-2.0
+Reseau       : non
+
+### fips204 0.5
+
+Utilisee par : `pqc-scan` (binaire)
+Raison       : ML-DSA (FIPS 204) pour `keygen`, `sign` et `verify` (ADR-041).
+               Une implementation maison d'un schema de signature reticulaire
+               serait le choix le plus risque possible.
+Alternatives : RustCrypto `ml-dsa` : 0.1.2/0.1.3 (correctifs de temps constant)
+               exigent Rust 1.87 ; 0.1.1 n'a pas ces correctifs. `libcrux-ml-dsa`
+               0.0.x, MSRV 1.88. `aws-lc-rs` : code C. Detail dans ADR-041.
+Licence      : MIT OR Apache-2.0
+Reseau       : non
+Note         : MSRV 1.85, sans `unsafe`, tire `sha3` 0.10, `keccak`, `zeroize`,
+               `rand_core` 0.6. Aucun audit independant publie connu.
+
+### rand_core 0.6 (feature getrandom)
+
+Utilisee par : `pqc-scan` (binaire)
+Raison       : `OsRng` pour la graine de `keygen` ; meme version que celle de
+               `fips204`, qui l'utilise pour la signature hedged. Tire
+               `getrandom` 0.2 (appel systeme, pas de reseau).
+Alternatives : `getrandom` seul : equivalent, mais `fips204` expose deja
+               `rand_core` 0.6 ; un seul chemin d'alea est plus simple a relire.
+Licence      : MIT OR Apache-2.0
+Reseau       : non
+
+### fips205 0.5
+
+Utilisee par : `pqc-scan` (binaire)
+Raison       : SLH-DSA (FIPS 205), ADR-043. Meme auteur et meme API que `fips204`.
+Alternatives : RustCrypto `slh-dsa`, non retenue pour rester sur une seule famille
+               d'API ; implementation maison, exclue.
+Licence      : MIT OR Apache-2.0
+Reseau       : non
+
+### p384 0.14, sha2 0.11.0, getrandom 0.4 (crate optionnelle `pqc-sign-hybrid`)
+
+Utilisee par : `pqc-sign-hybrid`, liee seulement avec `hybrid-signing` (ADR-044)
+Raison       : ECDSA P-384, moitie classique de la signature hybride. `p384` 0.14
+               tire `crypto-bigint` 0.7.12, corrige de RUSTSEC-2026-0387.
+Alternatives : `p384` 0.13, compatible 1.85 mais touchee par RUSTSEC-2026-0387.
+Licence      : Apache-2.0 OR MIT (`subtle` : BSD-3-Clause)
+Reseau       : non
+Note         : `sha2` 0.11.0 et non 0.11.1+, qui exige Rust 1.88 ; la feature
+               est testee sur 1.87.
 
 ## Format des entrees
 

@@ -62,4 +62,20 @@ mkdir -p "${workspace}/pkg/tests/target"
 canary > "${workspace}/pkg/tests/target/canary.txt"
 expect_detected "target imbrique" "${workspace}/pkg/tests/target/canary.txt"
 
-echo "auto-test: la configuration detecte les deux temoins"
+# 3. Chaque exclusion par chemin `target/` de .gitleaks.toml doit designer un
+# repertoire que .gitignore ecarte : sinon un secret y serait committable et
+# invisible au scan.
+for excluded in target pqc-sign-hybrid/target; do
+    if ! git -C "$repo_root" check-ignore -q --no-index "${excluded}/probe"; then
+        echo "auto-test: ${excluded}/ est exclu par .gitleaks.toml mais pas ignore par .gitignore" >&2
+        exit 1
+    fi
+done
+
+# 4. Un `target/` sous la crate hybride mais plus profond que sa racine
+# n'est pas couvert par l'ancre : il doit rester detecte.
+mkdir -p "${workspace}/pqc-sign-hybrid/src/target"
+canary > "${workspace}/pqc-sign-hybrid/src/target/canary.txt"
+expect_detected "target imbrique (crate hybride)" "${workspace}/pqc-sign-hybrid/src/target/canary.txt"
+
+echo "auto-test: la configuration detecte les temoins et s'accorde avec .gitignore"

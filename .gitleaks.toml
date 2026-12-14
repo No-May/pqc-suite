@@ -66,4 +66,10 @@ paths = [
     # fichiers doivent decrire le meme ensemble ; c'est ce que
     # `scripts/gitleaks-selftest.sh` verifie maintenant.
     '''^target/''',
+    # Meme raisonnement pour la crate hors workspace (ADR-044) : son
+    # `target/` propre est ignore par Git (`/pqc-sign-hybrid/target/` dans
+    # .gitignore) et contient les memes metadonnees de crates tierces. Ancre,
+    # pour ne pas couvrir un `target/` imbrique ailleurs ;
+    # scripts/gitleaks-selftest.sh verifie l'accord avec .gitignore.
+    '''^pqc-sign-hybrid/target/''',
 ]
