@@ -30,7 +30,12 @@ jobs:
       - run: scripts/check-action-pins.sh
       - run: cargo install cargo-audit cargo-deny --locked
       - run: cargo audit --deny warnings
-      - run: cargo deny check
+      # La crate hybride est hors workspace (ADR-044) : son lockfile propre
+      # n'est pas couvert par l'audit ci-dessus.
+      - run: cargo audit --deny warnings --file pqc-sign-hybrid/Cargo.lock
+      # --all-features : les binaires publies sont compiles avec
+      # hybrid-signing, c'est cette configuration qui doit passer les licences.
+      - run: cargo deny --all-features check
 
   static-analysis:
     runs-on: ubuntu-latest

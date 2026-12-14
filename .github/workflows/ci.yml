@@ -71,7 +71,9 @@ jobs:
         with:
           toolchain: "1.85"
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
-      - run: cargo check --workspace --all-features --all-targets
+      # Fonctionnalites par defaut seulement : la feature optionnelle
+      # hybrid-signing exige Rust 1.87 (ADR-044) et a son propre job ci-dessous.
+      - run: cargo check --workspace --all-targets
 
   no-network:
     needs: lint
@@ -120,6 +122,32 @@ jobs:
           # une dependance ouvrirait une socket si elle devait le faire.
           scripts/verify-offline.sh target/release/pqc-scan pqc-scan/tests/fixtures
 
+  # La signature hybride ML-DSA + ECDSA P-384 (ADR-044) est derriere une
+  # feature qui exige Rust 1.87. Ce job la compile et la teste sur 1.87, le
+  # minimum qu'elle annonce.
+  hybrid-signing:
+    needs: lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@02cb101ec7c40f2c49e1d9714d64511d8e1b74de # v1
+        with:
+          toolchain: "1.87"
+          components: clippy
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+      - run: cargo clippy --locked -p pqc-scan --all-targets --features hybrid-signing
+        env:
+          RUSTUP_TOOLCHAIN: "1.87"
+      - run: cargo test --locked -p pqc-scan --features hybrid-signing
+        env:
+          RUSTUP_TOOLCHAIN: "1.87"
+      - run: cargo clippy --locked --manifest-path pqc-sign-hybrid/Cargo.toml --all-targets
+        env:
+          RUSTUP_TOOLCHAIN: "1.87"
+      - run: cargo test --locked --manifest-path pqc-sign-hybrid/Cargo.toml
+        env:
+          RUSTUP_TOOLCHAIN: "1.87"
+
   # Point d'accroche unique du ruleset pour ce workflow.
   #
   # Un check requis se designe par son nom, et un job de matrice publie
@@ -134,7 +162,7 @@ jobs:
   # qu'un check absent - la garde deviendrait un blocage permanent au lieu d'un
   # verdict.
   ci-complete:
-    needs: [lint, test, msrv, no-network]
+    needs: [lint, test, msrv, no-network, hybrid-signing]
     if: always()
     runs-on: ubuntu-latest
     steps:

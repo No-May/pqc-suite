@@ -22,9 +22,12 @@ mod context;
 mod csv;
 mod evidence;
 mod html;
+#[cfg(feature = "hybrid-signing")]
+mod hybrid;
 mod json;
 mod report;
 mod sarif;
+mod sign;
 
 use cbom::CbomReport;
 use cli::{Format, Options, Outcome};

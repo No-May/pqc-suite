@@ -29,6 +29,10 @@ der = "0.8"
 lexopt = "0.3"
 tree-sitter-java = "0.23.5"
 sha2 = "0.10"
+fips204 = "0.5.1"
+rand_core = { version = "0.6", features = ["getrandom"] }
+fips205 = "0.5.0"
+pqc-sign-hybrid = { version = "0.2.0", path = "../pqc-sign-hybrid", optional = true }
 
 [dev-dependencies]
 # Utilisee uniquement pour valider la sortie JSON ecrite a la main, jamais
@@ -37,6 +41,10 @@ serde_json = "1.0"
 
 [features]
 default = []
+# Hybrid ML-DSA + ECDSA P-384 signatures (ADR-044). Needs Rust 1.87: the
+# crate pqc-sign-hybrid is outside the workspace so that cargo 1.85 never
+# builds it unless this feature is enabled.
+hybrid-signing = ["dep:pqc-sign-hybrid"]
 network = []
 # Contrepartie explicite : `network` seul refuse de compiler. Activer les deux
 # est un acte volontaire et relisible dans un diff. Voir docs/SECURITY.md.

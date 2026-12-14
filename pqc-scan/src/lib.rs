@@ -57,10 +57,15 @@ mod walk;
 // `lexopt` is used by the `pqc-scan` binary, `serde_json` by the tests that
 // validate its JSON output. `unused_crate_dependencies` is evaluated per
 // target and does not see either use from the library, so both are named here.
+use fips204 as _;
+use fips205 as _;
 use lexopt as _;
 use pqc_core::coverage::Coverage;
 use pqc_core::detector::ScanRequest;
 use pqc_core::error::CoreError;
+#[cfg(feature = "hybrid-signing")]
+use pqc_sign_hybrid as _;
+use rand_core as _;
 #[cfg(test)]
 use serde_json as _;
 use sha2 as _;
