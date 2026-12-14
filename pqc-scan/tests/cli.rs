@@ -1140,3 +1140,47 @@ fn a_new_declared_hybrid_blocks_the_ratchet_only_when_strict() {
     ]);
     assert_eq!(strict.status.code(), Some(1));
 }
+
+/// A tls_private_key RSA key does not say what it is for (signature or key
+/// transport). With hybrid_with declared, the counterpart's kind resolves
+/// the usage and the site is a declaration-only undetermined: exit 0 by
+/// default, exit 1 under --strict-declarations (ADR-034, ADR-037).
+#[test]
+fn declared_hybrid_resolves_an_ambiguous_rsa_usage_from_the_counterpart() {
+    for (counterpart, usage) in [
+        ("ML-KEM-768", "RSA-KEY-TRANSPORT"),
+        ("ML-DSA-65", "RSA-SIGNATURE"),
+    ] {
+        let dir = std::env::temp_dir().join(format!(
+            "pqc-declared-ambiguous-{}-{counterpart}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        std::fs::write(
+            dir.join("main.tf"),
+            "resource \"tls_private_key\" \"ca\" {\n  algorithm = \"RSA\"\n  rsa_bits  = 4096\n}\n",
+        )
+        .expect("terraform written");
+        std::fs::write(
+            dir.join("pqc.toml"),
+            format!(
+                "version = 1\n\n[[component]]\nname = \"ca\"\npaths = [\"*.tf\"]\npq_targeted = true\nhybrid_with = \"{counterpart}\"\n"
+            ),
+        )
+        .expect("context written");
+        let root = dir.to_str().expect("UTF-8");
+        let lenient = run(&["--format", "json", root]);
+        assert_eq!(lenient.status.code(), Some(0), "{}", stdout(&lenient));
+        let document: Value = serde_json::from_str(&stdout(&lenient)).expect("JSON");
+        assert_eq!(
+            document["declarationOnlyUndetermined"]["count"], 1,
+            "{document}"
+        );
+        let text = document.to_string();
+        assert!(text.contains(&format!("resolved as {usage}")), "{text}");
+        let strict = run(&["--strict-declarations", root]);
+        assert_eq!(strict.status.code(), Some(1));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
