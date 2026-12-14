@@ -1536,6 +1536,86 @@ impl ComplianceRuleSet for StaticProfile {
     }
 
     fn explain(&self, finding: &Finding) -> Result<Evaluation, CoreError> {
+        let mut evaluation = self.explain_candidates(finding)?;
+        if let Some(assumption) = &finding.assumption {
+            // A documented default is not something the artefact wrote: the
+            // verdict leans on the tool's reading, whatever the clause says.
+            evaluation.basis = Basis::Interpretation;
+            evaluation.rationale = format!("{} [assumption: {assumption}]", evaluation.rationale);
+        }
+        Ok(evaluation)
+    }
+
+    fn requirements(&self) -> &[Requirement] {
+        self.requirement_list()
+    }
+}
+
+impl StaticProfile {
+    /// Evaluate the finding, and every other usage it may denote (ADR-037).
+    ///
+    /// When the artefact does not say what a key is for, the verdicts of the
+    /// candidate rows are compared: if they agree the verdict is stated, and if
+    /// they differ it is `undetermined` with each candidate and its reason listed.
+    /// Never a pick of the convenient one.
+    fn explain_candidates(&self, finding: &Finding) -> Result<Evaluation, CoreError> {
+        let primary = self.explain_one(finding)?;
+        if finding.alternatives.is_empty() {
+            return Ok(primary);
+        }
+        let mut candidates = vec![(finding.algorithm.clone(), primary)];
+        for alternative in &finding.alternatives {
+            let mut other = finding.clone();
+            other.algorithm = alternative.clone();
+            other.alternatives = Vec::new();
+            candidates.push((alternative.clone(), self.explain_one(&other)?));
+        }
+        let verdict = candidates.first().map(|(_, e)| e.verdict);
+        let agree = candidates.iter().all(|(_, e)| Some(e.verdict) == verdict);
+        let listed: Vec<String> = candidates
+            .iter()
+            .map(|(id, e)| format!("{id}: {} ({})", e.verdict, e.rationale))
+            .collect();
+        let mut references: Vec<&str> = Vec::new();
+        for (_, evaluation) in &candidates {
+            if !references.contains(&evaluation.reference.as_str()) {
+                references.push(evaluation.reference.as_str());
+            }
+        }
+        let reference = references.join(" ; ");
+        let deadline = candidates.iter().filter_map(|(_, e)| e.deadline).min();
+        if agree {
+            let interpreted = candidates
+                .iter()
+                .any(|(_, e)| e.basis == Basis::Interpretation);
+            return Ok(Evaluation {
+                verdict: verdict.unwrap_or(Verdict::Undetermined),
+                reference,
+                rationale: format!(
+                    "usage not declared; every candidate usage gives the same verdict - {}",
+                    listed.join("; ")
+                ),
+                basis: if interpreted {
+                    Basis::Interpretation
+                } else {
+                    Basis::Literal
+                },
+                deadline,
+            });
+        }
+        Ok(Evaluation {
+            verdict: Verdict::Undetermined,
+            reference,
+            rationale: format!(
+                "usage not declared and the candidate usages differ - {}",
+                listed.join("; ")
+            ),
+            basis: Basis::Literal,
+            deadline,
+        })
+    }
+
+    fn explain_one(&self, finding: &Finding) -> Result<Evaluation, CoreError> {
         // A built-in table cannot hold two rows for one primitive: an invariant
         // test rejects that at build time, so ProfileConflict is unreachable
         // here. It stays in the trait signature for profiles loaded from disk.
@@ -1560,7 +1640,7 @@ impl ComplianceRuleSet for StaticProfile {
         })
     }
 
-    fn requirements(&self) -> &[Requirement] {
+    fn requirement_list(&self) -> &[Requirement] {
         self.requirements.get_or_init(|| {
             self.rows
                 .iter()
@@ -1594,6 +1674,8 @@ mod tests {
         Finding {
             id: FindingId::new("TEST-0001"),
             detector: DetectorKind::StaticSource,
+            alternatives: Vec::new(),
+            assumption: None,
             algorithm: AlgorithmId::new(algorithm),
             strength: KeyStrength::Unknown,
             location: Location {

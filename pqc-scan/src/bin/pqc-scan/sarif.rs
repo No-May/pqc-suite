@@ -429,6 +429,8 @@ mod tests {
         Finding {
             id: FindingId::new(format!("PY-{algorithm}-0001")),
             detector: DetectorKind::StaticSource,
+            alternatives: Vec::new(),
+            assumption: None,
             algorithm: AlgorithmId::new(algorithm),
             strength: KeyStrength::Unknown,
             location: Location {

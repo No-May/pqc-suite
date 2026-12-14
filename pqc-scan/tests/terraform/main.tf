@@ -16,8 +16,19 @@ resource "aws_kms_key" "pq" {
 }
 
 resource "aws_kms_key" "default_usage" {
-  # key_usage absent : le defaut du fournisseur n'est pas ecrit, rien n'est rapporte.
+  # key_usage absent : le defaut documente du fournisseur (ENCRYPT_DECRYPT) est
+  # applique, en interpretation, avec une reserve visible dans le rapport.
   customer_master_key_spec = "RSA_4096"
+}
+
+resource "aws_kms_key" "ecc_no_usage" {
+  # Une cle ECC KMS ne sert ni a chiffrer ni par defaut : usage non declare.
+  key_spec = "ECC_NIST_P256"
+}
+
+resource "aws_kms_key" "variable_usage" {
+  key_spec  = "RSA_2048"
+  key_usage = var.usage
 }
 
 resource "aws_kms_key" "symmetric" {

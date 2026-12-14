@@ -278,6 +278,19 @@ pub struct Finding {
     pub algorithm: AlgorithmId,
     /// Parameter size observed at the site, when the artefact states one.
     pub strength: KeyStrength,
+    /// Other registry rows the same observation may denote.
+    ///
+    /// Filled when the artefact names a key but not what it is used for: an RSA
+    /// key is a signature key or a key-transport key, and the file does not
+    /// say. A profile then evaluates every candidate and states a verdict only
+    /// when they agree (ADR-037). Empty when the artefact is unambiguous.
+    pub alternatives: Vec<AlgorithmId>,
+    /// An assumption the observation rests on, in words, when the artefact does
+    /// not state a value the row needs and a documented default was applied.
+    ///
+    /// Its presence forces the verdict basis to `interpretation` and the text is
+    /// appended to the rationale (ADR-037).
+    pub assumption: Option<String>,
     /// Where it was observed.
     pub location: Location,
     /// Triage bucket.

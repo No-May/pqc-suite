@@ -10,6 +10,9 @@ reste stable ; avant 1.0, une version mineure peut la changer.
 
 - **Terraform** (ADR-037) : `aws_kms_key` (specification et usage de cle) et
   `tls_private_key` (algorithme, taille, courbe), valeurs litterales seulement.
+  Usage de cle non declare : defaut documente du fournisseur applique en
+  interpretation pour KMS/RSA, sinon verdict commun des usages candidats ou
+  `undetermined` (`Finding::alternatives`, `Finding::assumption`).
 
 - **Inventaire des dependances** (ADR-035, ADR-036) : `Cargo.lock`,
   `package-lock.json`, `yarn.lock`, `pnpm-lock.yaml`, `go.mod`/`go.sum`,
@@ -83,6 +86,11 @@ reste stable ; avant 1.0, une version mineure peut la changer.
   sites d'un meme primitif : `varies` et liste des verdicts distincts.
 
 ### Corrige
+
+- Hook `pre-commit` : `cargo audit` ecrivait l'arbre de sa base d'avis dans
+  l'index du depot (GIT_INDEX_FILE herite pendant `git commit`), ce qui faisait
+  echouer le commit avec « invalid object ». Les variables GIT_* sont retirees
+  pour cet appel.
 
 - **OID du CBOM** : le champ `oid` etait deduit du premier alias numerique de la
   ligne. Il donnait `ecdsa-with-SHA256` pour ECDSA, `sha1WithRSAEncryption` pour

@@ -1995,5 +1995,28 @@ defaut n'est pas ecrit dans le fichier. `SYMMETRIC_DEFAULT`, `HMAC_*` et `SM2`
 n'ont pas de ligne dans le registre. Les blocs imbriques et les modules ne
 sont pas suivis.
 
+**Usage de cle non declare (decision du 2026-12-14).**
+
+- `aws_kms_key` sans `key_usage` : le defaut documente du fournisseur,
+  `ENCRYPT_DECRYPT`, est applique a une cle RSA (donc `RSA-KEY-TRANSPORT`). Le
+  verdict est alors toujours de base `interpretation`, la rationale porte
+  l'hypothese (« key_usage is not written; the aws provider documents ... »),
+  et la remediation porte une reserve. Une valeur ecrite mais non litterale
+  (variable) n'est jamais remplacee par le defaut : rien n'est rapporte.
+- Une cle ECC KMS sans `key_usage` : AWS KMS documente les specifications ECC
+  pour la signature ou la derivation de secrets partages, pas pour le
+  chiffrement (docs.aws.amazon.com/kms, « Key spec reference »). Le defaut
+  `ENCRYPT_DECRYPT` ne peut pas s'appliquer : l'usage est non declare.
+- `tls_private_key` `RSA` : le fichier nomme un type de cle, pas un usage. Usage
+  non declare.
+- Un usage non declare est porte par `Finding::alternatives` (autres lignes du
+  registre que la meme observation peut designer). Le profil evalue chaque
+  candidat : si les verdicts concordent, ce verdict est emis (la rationale
+  liste les candidats) ; sinon le verdict est `undetermined` et la rationale
+  donne chaque candidat avec son verdict. Aucun candidat n'est choisi parce
+  qu'il arrange. Exemple : un RSA-4096 non declare est `recommendation-not-met`
+  chez l'ANSSI (les deux usages concordent) mais `undetermined` chez le BSI en
+  2033 (fin 2031 pour l'echange de cles, fin 2035 pour les signatures).
+
 **Limites.** `aws_acm_certificate`, `google_kms_crypto_key` et
 `azurerm_key_vault_key` ne sont pas encore couverts.

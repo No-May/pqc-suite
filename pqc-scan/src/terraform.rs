@@ -39,6 +39,10 @@ struct Block {
     kind: String,
     line: usize,
     attributes: BTreeMap<String, String>,
+    /// Attributes written with a value that is not a literal (variable,
+    /// interpolation): present in the file, so a provider default must not be
+    /// applied in their place.
+    unresolved: std::collections::BTreeSet<String>,
 }
 
 /// Strip a line comment, ignoring comment markers inside a string.
@@ -92,12 +96,15 @@ fn blocks(text: &str) -> Vec<Block> {
                     kind,
                     line: number,
                     attributes: BTreeMap::new(),
+                    unresolved: std::collections::BTreeSet::new(),
                 });
             }
         } else if depth == 1 {
             if let (Some(block), Some((key, value))) = (current.as_mut(), line.split_once('=')) {
                 if let Some(value) = literal(value) {
                     block.attributes.insert(key.trim().to_owned(), value);
+                } else {
+                    block.unresolved.insert(key.trim().to_owned());
                 }
             }
         }
@@ -132,23 +139,70 @@ fn curve(name: &str, size: u32) -> KeyStrength {
     })
 }
 
+/// What a block states about a key, before it becomes a finding.
+struct Observation {
+    id: &'static str,
+    strength: KeyStrength,
+    /// Rows the same key may denote when its usage is not declared.
+    alternatives: &'static [&'static str],
+    /// Documented provider default applied, in words.
+    assumption: Option<&'static str>,
+    caveat: Option<&'static str>,
+}
+
+impl Observation {
+    const fn plain(id: &'static str, strength: KeyStrength) -> Self {
+        Self {
+            id,
+            strength,
+            alternatives: &[],
+            assumption: None,
+            caveat: None,
+        }
+    }
+}
+
+const KMS_DEFAULT_USAGE: &str = "key_usage is not written; the aws provider documents ENCRYPT_DECRYPT as its default (registry.terraform.io, hashicorp/aws, aws_kms_key, read 2026-12-14)";
+const KMS_DEFAULT_CAVEAT: &str =
+    "key_usage not declared: provider default ENCRYPT_DECRYPT applied (interpretation)";
+const USAGE_UNDECLARED: &str = "key usage not declared: the verdict covers every candidate usage, or is undetermined if they differ";
+
 /// Registry row, strength and caveat a block states, if any.
-fn observe(block: &Block) -> Option<(&'static str, KeyStrength, Option<&'static str>)> {
+fn observe(block: &Block) -> Option<Observation> {
     let attribute = |key: &str| block.attributes.get(key).map(String::as_str);
     match block.kind.as_str() {
         "aws_kms_key" => {
             let spec = attribute("key_spec").or_else(|| attribute("customer_master_key_spec"))?;
             let usage = attribute("key_usage");
+            if usage.is_none() && block.unresolved.contains("key_usage") {
+                // Written, but not as a literal: the default does not apply.
+                return None;
+            }
             let rsa = |size: u32| match usage {
-                Some("SIGN_VERIFY") => Some(("RSA-SIGNATURE", bits(size), None)),
-                Some("ENCRYPT_DECRYPT") => Some(("RSA-KEY-TRANSPORT", bits(size), None)),
-                // No literal usage: the provider default (ENCRYPT_DECRYPT) is
-                // not written in the file, so the row is not chosen.
+                Some("SIGN_VERIFY") => Some(Observation::plain("RSA-SIGNATURE", bits(size))),
+                Some("ENCRYPT_DECRYPT") => {
+                    Some(Observation::plain("RSA-KEY-TRANSPORT", bits(size)))
+                }
+                // Absent usage only: a literal value this table does not know
+                // (a variable, GENERATE_VERIFY_MAC) stays unreported.
+                None => Some(Observation {
+                    assumption: Some(KMS_DEFAULT_USAGE),
+                    caveat: Some(KMS_DEFAULT_CAVEAT),
+                    ..Observation::plain("RSA-KEY-TRANSPORT", bits(size))
+                }),
                 _ => None,
             };
+            // AWS KMS documents ECC key specs for signing or for deriving
+            // shared secrets, never for encryption: the provider default
+            // cannot apply, so the usage is simply undeclared.
             let ecc = |name: &str, size: u32| match usage {
-                Some("SIGN_VERIFY") => Some(("ECDSA", curve(name, size), None)),
-                Some("KEY_AGREEMENT") => Some(("ECDH", curve(name, size), None)),
+                Some("SIGN_VERIFY") => Some(Observation::plain("ECDSA", curve(name, size))),
+                Some("KEY_AGREEMENT") => Some(Observation::plain("ECDH", curve(name, size))),
+                None => Some(Observation {
+                    alternatives: &["ECDH"],
+                    caveat: Some(USAGE_UNDECLARED),
+                    ..Observation::plain("ECDSA", curve(name, size))
+                }),
                 _ => None,
             };
             match spec {
@@ -159,22 +213,27 @@ fn observe(block: &Block) -> Option<(&'static str, KeyStrength, Option<&'static 
                 "ECC_NIST_P384" => ecc("P-384", 384),
                 "ECC_NIST_P521" => ecc("P-521", 521),
                 "ECC_SECG_P256K1" => ecc("secp256k1", 256),
-                "ECC_NIST_EDWARDS25519" => Some(("ED25519", KeyStrength::Unknown, None)),
-                "ML_DSA_44" => Some(("ML-DSA-44", KeyStrength::Unknown, None)),
-                "ML_DSA_65" => Some(("ML-DSA-65", KeyStrength::Unknown, None)),
-                "ML_DSA_87" => Some(("ML-DSA-87", KeyStrength::Unknown, None)),
+                "ECC_NIST_EDWARDS25519" => {
+                    Some(Observation::plain("ED25519", KeyStrength::Unknown))
+                }
+                "ML_DSA_44" => Some(Observation::plain("ML-DSA-44", KeyStrength::Unknown)),
+                "ML_DSA_65" => Some(Observation::plain("ML-DSA-65", KeyStrength::Unknown)),
+                "ML_DSA_87" => Some(Observation::plain("ML-DSA-87", KeyStrength::Unknown)),
                 _ => None,
             }
         }
         "tls_private_key" => match attribute("algorithm")? {
-            "RSA" => Some((
-                "RSA-SIGNATURE",
-                attribute("rsa_bits")
-                    .and_then(|value| value.parse::<u32>().ok())
-                    .map_or(KeyStrength::Unknown, bits),
-                Some("tls_private_key does not state whether the key signs or transports keys"),
-            )),
-            "ECDSA" => Some((
+            "RSA" => Some(Observation {
+                alternatives: &["RSA-KEY-TRANSPORT"],
+                caveat: Some(USAGE_UNDECLARED),
+                ..Observation::plain(
+                    "RSA-SIGNATURE",
+                    attribute("rsa_bits")
+                        .and_then(|value| value.parse::<u32>().ok())
+                        .map_or(KeyStrength::Unknown, bits),
+                )
+            }),
+            "ECDSA" => Some(Observation::plain(
                 "ECDSA",
                 match attribute("ecdsa_curve") {
                     Some("P224") => curve("P-224", 224),
@@ -183,9 +242,8 @@ fn observe(block: &Block) -> Option<(&'static str, KeyStrength, Option<&'static 
                     Some("P521") => curve("P-521", 521),
                     _ => KeyStrength::Unknown,
                 },
-                None,
             )),
-            "ED25519" => Some(("ED25519", KeyStrength::Unknown, None)),
+            "ED25519" => Some(Observation::plain("ED25519", KeyStrength::Unknown)),
             _ => None,
         },
         _ => None,
@@ -241,9 +299,16 @@ impl CryptoDetector for TerraformDetector {
                 path.clone()
             };
             for block in blocks(&text) {
-                let Some((id, strength, caveat)) = observe(&block) else {
+                let Some(observed) = observe(&block) else {
                     continue;
                 };
+                let Observation {
+                    id,
+                    strength,
+                    alternatives,
+                    assumption,
+                    caveat,
+                } = observed;
                 let Some(algorithm) = self.registry.resolve(id) else {
                     continue;
                 };
@@ -257,6 +322,12 @@ impl CryptoDetector for TerraformDetector {
                         block.line + 1
                     )),
                     detector: DetectorKind::Configuration,
+                    alternatives: alternatives
+                        .iter()
+                        .filter_map(|other| self.registry.resolve(other))
+                        .map(|other| other.id.clone())
+                        .collect(),
+                    assumption: assumption.map(str::to_owned),
                     algorithm: algorithm.id.clone(),
                     strength,
                     location: Location {
@@ -294,6 +365,7 @@ impl CryptoDetector for TerraformDetector {
 }
 
 #[cfg(test)]
+#[allow(clippy::expect_used)]
 mod tests {
     use super::{blocks, observe};
     use pqc_core::finding::KeyStrength;
@@ -302,7 +374,7 @@ mod tests {
         blocks(text)
             .first()
             .and_then(observe)
-            .map(|(id, strength, _)| (id, strength))
+            .map(|found| (found.id, found.strength))
     }
 
     #[test]
@@ -315,12 +387,26 @@ mod tests {
     }
 
     #[test]
-    fn a_kms_rsa_key_without_a_literal_usage_is_not_guessed() {
+    fn a_kms_rsa_key_without_a_usage_takes_the_documented_default_as_an_assumption() {
+        let parsed = blocks("resource \"aws_kms_key\" \"k\" {\n  key_spec = \"RSA_2048\"\n}\n");
+        let found = parsed.first().and_then(observe).expect("observed");
+        assert_eq!(found.id, "RSA-KEY-TRANSPORT");
+        assert!(found
+            .assumption
+            .is_some_and(|text| text.contains("ENCRYPT_DECRYPT")));
+        let parsed =
+            blocks("resource \"aws_kms_key\" \"k\" {\n  key_spec = \"ECC_NIST_P256\"\n}\n");
+        let ecc = parsed.first().and_then(observe).expect("observed");
+        assert_eq!(ecc.alternatives, ["ECDH"]);
+        assert!(ecc.assumption.is_none());
+    }
+
+    #[test]
+    fn a_non_literal_usage_is_not_replaced_by_the_default() {
         assert_eq!(
-            first("resource \"aws_kms_key\" \"k\" {\n  key_spec = \"RSA_2048\"\n}\n"),
+            first("resource \"aws_kms_key\" \"k\" {\n  key_spec = \"RSA_2048\"\n  key_usage = var.usage\n}\n"),
             None
         );
-        assert_eq!(first("resource \"aws_kms_key\" \"k\" {\n  key_spec = \"RSA_2048\"\n  key_usage = var.usage\n}\n"), None);
     }
 
     #[test]
