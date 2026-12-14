@@ -314,6 +314,76 @@ static ANSSI_2026: &[Row] = &[
         "ANSSI-PG-083 v3.00 (2026-03-20), section 2.2 (Modes d hybridation conformes); section 2.2.1.2 (curves named conformant); section 2.2.2",
         "P-384 is named conformant, ML-KEM conforms hybridised; the combiner must be a well-chosen KDF",
     ),
+    Row::new(
+        "SSL-2.0",
+        Verdict::NonCompliant,
+        Basis::Literal,
+        "ANSSI-PA-035 (SDE-NT-35) v1.2 (2020-03-26), section 2.1, R3 et R4",
+        "R4: « les versions SSLv2, SSLv3, TLS 1.0 et TLS 1.1 sont à proscrire »",
+    ),
+    Row::new(
+        "SSL-3.0",
+        Verdict::NonCompliant,
+        Basis::Literal,
+        "ANSSI-PA-035 (SDE-NT-35) v1.2 (2020-03-26), section 2.1, R3 et R4",
+        "R4: « les versions SSLv2, SSLv3, TLS 1.0 et TLS 1.1 sont à proscrire »",
+    ),
+    Row::new(
+        "TLS-1.0",
+        Verdict::NonCompliant,
+        Basis::Literal,
+        "ANSSI-PA-035 (SDE-NT-35) v1.2 (2020-03-26), section 2.1, R3 et R4",
+        "R4: « les versions SSLv2, SSLv3, TLS 1.0 et TLS 1.1 sont à proscrire »",
+    ),
+    Row::new(
+        "TLS-1.1",
+        Verdict::NonCompliant,
+        Basis::Literal,
+        "ANSSI-PA-035 (SDE-NT-35) v1.2 (2020-03-26), section 2.1, R3 et R4",
+        "R4: « les versions SSLv2, SSLv3, TLS 1.0 et TLS 1.1 sont à proscrire »",
+    ),
+    Row::new(
+        "TLS-1.2",
+        Verdict::Undetermined,
+        Basis::Literal,
+        "ANSSI-PA-035 (SDE-NT-35) v1.2 (2020-03-26), section 2.1, R3 et R4",
+        "R3: « la version TLS 1.2 est également acceptée sous condition de suivre les recommandations de ce guide »; a version name does not show whether the other recommendations are followed",
+    ),
+    Row::new(
+        "TLS-1.3",
+        Verdict::Compliant,
+        Basis::Literal,
+        "ANSSI-PA-035 (SDE-NT-35) v1.2 (2020-03-26), section 2.1, R3 et R4",
+        "R3: « la version TLS 1.3 doit être prise en charge et privilégiée »; the version only, not the cipher suites or groups",
+    ),
+    Row::new(
+        "SSH-1",
+        Verdict::NotApplicable,
+        Basis::Literal,
+        "ANSSI-PA-035 v1.2 (2020-03-26) covers TLS only",
+        "the ANSSI text read for this profile covers TLS, not SSH; no verdict is drawn",
+    ),
+    Row::new(
+        "SSH-2",
+        Verdict::NotApplicable,
+        Basis::Literal,
+        "ANSSI-PA-035 v1.2 (2020-03-26) covers TLS only",
+        "the ANSSI text read for this profile covers TLS, not SSH; no verdict is drawn",
+    ),
+    Row::new(
+        "MLKEM768X25519-SHA256",
+        Verdict::Undetermined,
+        Basis::Interpretation,
+        "ANSSI-PG-083 v3.00 (2026-03-20), section 2.2 (Modes d hybridation conformes); section 2.2.1.2",
+        "same reading as the TLS group X25519MLKEM768: the hybrid conforms if its classical part does, X25519 is not named in section 2.2.1.2: expert judgement; the SSH combiner is not evaluated",
+    ),
+    Row::new(
+        "SNTRUP761X25519-SHA512",
+        Verdict::Undetermined,
+        Basis::Interpretation,
+        "ANSSI-PG-083 v3.00 (2026-03-20), section 2.2 (Modes d hybridation conformes); section 2.2.2",
+        "NTRU Prime is not named by the guide and X25519 is not named in section 2.2.1.2: whether the hybrid conforms is expert judgement",
+    ),
 ];
 
 /// NIST FIPS 203 to 205 and NIST IR 8547 (2026-10).
@@ -562,6 +632,76 @@ static NIST_FIPS_203: &[Row] = &[
         Basis::Literal,
         "NIST IR 8547 (2026-10), sections 3.2.1 and 4.1.2; RFC 10024 (2026-08)",
         "a hybrid is approved when at least one input comes from an approved scheme, here ML-KEM-1024",
+    ),
+    Row::new(
+        "SSL-2.0",
+        Verdict::NonCompliant,
+        Basis::Literal,
+        "NIST SP 800-52 Rev. 2 (2019-08), section 3.1",
+        "« shall not use TLS 1.0, SSL 3.0, or SSL 2.0 » (government-only) and « shall not allow the use of SSL 2.0 or SSL 3.0 » (citizen or business-facing)",
+    ),
+    Row::new(
+        "SSL-3.0",
+        Verdict::NonCompliant,
+        Basis::Literal,
+        "NIST SP 800-52 Rev. 2 (2019-08), section 3.1",
+        "« shall not use TLS 1.0, SSL 3.0, or SSL 2.0 » (government-only) and « shall not allow the use of SSL 2.0 or SSL 3.0 » (citizen or business-facing)",
+    ),
+    Row::new(
+        "TLS-1.0",
+        Verdict::Undetermined,
+        Basis::Literal,
+        "NIST SP 800-52 Rev. 2 (2019-08), section 3.1",
+        "government-only servers « shall not use TLS 1.0 »; citizen or business-facing servers « may » configure it « when necessary »: the finding does not say which category the server belongs to",
+    ),
+    Row::new(
+        "TLS-1.1",
+        Verdict::RecommendationNotMet,
+        Basis::Literal,
+        "NIST SP 800-52 Rev. 2 (2019-08), section 3.1",
+        "government-only servers « should not » be configured to use TLS 1.1; for the others the use is « generally discouraged » but may be configured when necessary",
+    ),
+    Row::new(
+        "TLS-1.2",
+        Verdict::Compliant,
+        Basis::Literal,
+        "NIST SP 800-52 Rev. 2 (2019-08), section 3.1",
+        "servers « shall be configured to use TLS 1.2 »; the version only, not the cipher suites",
+    ),
+    Row::new(
+        "TLS-1.3",
+        Verdict::Compliant,
+        Basis::Literal,
+        "NIST SP 800-52 Rev. 2 (2019-08), section 3.1",
+        "servers « should be configured to use TLS 1.3 » and shall support it from 2024-01-01; the version only",
+    ),
+    Row::new(
+        "SSH-1",
+        Verdict::NotApplicable,
+        Basis::Literal,
+        "NIST SP 800-52 Rev. 2 (2019-08), section 3.1 covers TLS only",
+        "the NIST text read for this profile covers TLS, not SSH; no verdict is drawn",
+    ),
+    Row::new(
+        "SSH-2",
+        Verdict::NotApplicable,
+        Basis::Literal,
+        "NIST SP 800-52 Rev. 2 (2019-08), section 3.1 covers TLS only",
+        "the NIST text read for this profile covers TLS, not SSH; no verdict is drawn",
+    ),
+    Row::new(
+        "MLKEM768X25519-SHA256",
+        Verdict::Compliant,
+        Basis::Interpretation,
+        "NIST IR 8547 (2026-10), sections 3.2.1 and 4.1.2; FIPS 203",
+        "same rule as the TLS groups: a hybrid is approved when at least one input comes from an approved scheme, here ML-KEM-768; how SSH derives the key from the two secrets is not examined",
+    ),
+    Row::new(
+        "SNTRUP761X25519-SHA512",
+        Verdict::Undetermined,
+        Basis::Interpretation,
+        "NIST IR 8547 (2026-10), sections 3.2.1 and 4.1.2",
+        "« ML-KEM is the only approved post-quantum key-establishment scheme »; whether the X25519 half alone satisfies the hybrid rule of section 3.2.1 is expert judgement",
     ),
 ];
 
@@ -813,6 +953,76 @@ static BSI_TR_02102: &[Row] = &[
         "BSI TR-02102-1 (2026-01), sections 2.2 and 2.4, tables 2.1 and B.3",
         "hybridisation recommended with the combiners of table 2.1 and the curves of table B.3; the TLS group states neither",
     ),
+    Row::new(
+        "SSL-2.0",
+        Verdict::RecommendationNotMet,
+        Basis::Literal,
+        "BSI TR-02102-2 (2026-01), section 3.2, table 2",
+        "absent from the table of recommended versions (TLS 1.3, TLS 1.2): a recommendation the configuration does not follow, not a prohibition (ADR-027)",
+    ),
+    Row::new(
+        "SSL-3.0",
+        Verdict::RecommendationNotMet,
+        Basis::Literal,
+        "BSI TR-02102-2 (2026-01), section 3.2, table 2",
+        "absent from the table of recommended versions (TLS 1.3, TLS 1.2): a recommendation the configuration does not follow, not a prohibition (ADR-027)",
+    ),
+    Row::new(
+        "TLS-1.0",
+        Verdict::RecommendationNotMet,
+        Basis::Literal,
+        "BSI TR-02102-2 (2026-01), section 3.2, table 2",
+        "« TLS 1.0 and TLS 1.1 are not recommended (see also RFC 8996) »",
+    ),
+    Row::new(
+        "TLS-1.1",
+        Verdict::RecommendationNotMet,
+        Basis::Literal,
+        "BSI TR-02102-2 (2026-01), section 3.2, table 2",
+        "« TLS 1.0 and TLS 1.1 are not recommended (see also RFC 8996) »",
+    ),
+    Row::new(
+        "TLS-1.2",
+        Verdict::Transitional,
+        Basis::Literal,
+        "BSI TR-02102-2 (2026-01), section 3.2, table 2",
+        "« TLS 1.2 is only recommended until the end of 2031 »; the version only, the cipher suites have their own tables",
+    ),
+    Row::new(
+        "TLS-1.3",
+        Verdict::Compliant,
+        Basis::Literal,
+        "BSI TR-02102-2 (2026-01), section 3.2, table 2",
+        "TLS 1.3 « should be used in preference », recommended up to 2032+; the version only",
+    ),
+    Row::new(
+        "SSH-1",
+        Verdict::RecommendationNotMet,
+        Basis::Literal,
+        "BSI TR-02102-4 (2026-01), section 3.2",
+        "« Using SSH-1 is not recommended, since this protocol version contains cryptographic vulnerabilities »",
+    ),
+    Row::new(
+        "SSH-2",
+        Verdict::Compliant,
+        Basis::Literal,
+        "BSI TR-02102-4 (2026-01), section 3.2",
+        "« The use of SSH-2 is recommended »; the version only, the algorithms have their own tables",
+    ),
+    Row::new(
+        "MLKEM768X25519-SHA256",
+        Verdict::Undetermined,
+        Basis::Literal,
+        "BSI TR-02102-4 (2026-01), section 3.3, table 2 and note; BSI TR-02102-1 (2026-01), section 2.2",
+        "table 2 lists classical methods only and announces mlkem768nistp256-sha256 and mlkem1024nistp384-sha384; this method is neither listed nor announced, so the recommendation cannot be read for it",
+    ),
+    Row::new(
+        "SNTRUP761X25519-SHA512",
+        Verdict::RecommendationNotMet,
+        Basis::Literal,
+        "BSI TR-02102-1 (2026-01), section 2.4.1, table 2.5; BSI TR-02102-4 (2026-01), section 3.3",
+        "NTRU Prime appears in neither the key-establishment tables of TR-02102-1 nor table 2 of TR-02102-4: absence from the tables is a recommendation not met (ADR-027)",
+    ),
 ];
 
 /// NSA CNSA 2.0, FAQ v2.2 (2026-10). CNSA 1.0 algorithms are transitional
@@ -1063,6 +1273,76 @@ static CNSA_2_0: &[Row] = &[
         "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Hybrids and composites »",
         "only a hybrid NSA identified is « CNSA 2.0 compliant »; the FAQ names the IKEv2 construction, no TLS group",
     ),
+    Row::new(
+        "SSL-2.0",
+        Verdict::NotApplicable,
+        Basis::Literal,
+        "NSA CNSA 2.0 FAQ v2.2 (2026-10), no mention of TLS or SSH",
+        "the FAQ names algorithms, not protocol versions; no verdict is drawn",
+    ),
+    Row::new(
+        "SSL-3.0",
+        Verdict::NotApplicable,
+        Basis::Literal,
+        "NSA CNSA 2.0 FAQ v2.2 (2026-10), no mention of TLS or SSH",
+        "the FAQ names algorithms, not protocol versions; no verdict is drawn",
+    ),
+    Row::new(
+        "TLS-1.0",
+        Verdict::NotApplicable,
+        Basis::Literal,
+        "NSA CNSA 2.0 FAQ v2.2 (2026-10), no mention of TLS or SSH",
+        "the FAQ names algorithms, not protocol versions; no verdict is drawn",
+    ),
+    Row::new(
+        "TLS-1.1",
+        Verdict::NotApplicable,
+        Basis::Literal,
+        "NSA CNSA 2.0 FAQ v2.2 (2026-10), no mention of TLS or SSH",
+        "the FAQ names algorithms, not protocol versions; no verdict is drawn",
+    ),
+    Row::new(
+        "TLS-1.2",
+        Verdict::NotApplicable,
+        Basis::Literal,
+        "NSA CNSA 2.0 FAQ v2.2 (2026-10), no mention of TLS or SSH",
+        "the FAQ names algorithms, not protocol versions; no verdict is drawn",
+    ),
+    Row::new(
+        "TLS-1.3",
+        Verdict::NotApplicable,
+        Basis::Literal,
+        "NSA CNSA 2.0 FAQ v2.2 (2026-10), no mention of TLS or SSH",
+        "the FAQ names algorithms, not protocol versions; no verdict is drawn",
+    ),
+    Row::new(
+        "SSH-1",
+        Verdict::NotApplicable,
+        Basis::Literal,
+        "NSA CNSA 2.0 FAQ v2.2 (2026-10), no mention of TLS or SSH",
+        "the FAQ names algorithms, not protocol versions; no verdict is drawn",
+    ),
+    Row::new(
+        "SSH-2",
+        Verdict::NotApplicable,
+        Basis::Literal,
+        "NSA CNSA 2.0 FAQ v2.2 (2026-10), no mention of TLS or SSH",
+        "the FAQ names algorithms, not protocol versions; no verdict is drawn",
+    ),
+    Row::new(
+        "MLKEM768X25519-SHA256",
+        Verdict::NonCompliant,
+        Basis::Literal,
+        "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Background », algorithm table; section « Hybrids and composites »",
+        "« ML-KEM-1024 for all classification levels »; the ML-KEM component is ML-KEM-768",
+    ),
+    Row::new(
+        "SNTRUP761X25519-SHA512",
+        Verdict::NonCompliant,
+        Basis::Literal,
+        "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « CNSA 2.0 »; section « Future cryptographic algorithms »",
+        "not a CNSA algorithm; use requires consulting NSA",
+    ),
 ];
 
 /// What a dated clause turns a verdict into once its deadline has passed.
@@ -1228,6 +1508,27 @@ const NIST_EDDSA: Graded = Graded {
     global: NIST_DISALLOWED_AFTER_2035,
 };
 
+const BSI_TLS_1_2_2031: Option<Expiry> = expiry(
+    (2031, 12, 31),
+    Verdict::NonCompliant,
+    Basis::Literal,
+    "TLS 1.2 is recommended only until the end of 2031 (TR-02102-2 section 3.2); a mechanism losing the recommendation loses conformity (TR-02102-1 remark 2.1)",
+);
+
+const BSI_TLS_1_2: Graded = Graded {
+    size: Size::None,
+    tiers: &[Tier {
+        min_bits: 0,
+        verdict: Verdict::Transitional,
+        basis: Basis::Literal,
+        rationale: "TLS 1.2 is only recommended until the end of 2031; the version only, the cipher suites have their own tables",
+        until: BSI_TLS_1_2_2031,
+    }],
+    curves: None,
+    off_list: None,
+    global: BSI_TLS_1_2_2031,
+};
+
 const BSI_KEY_AGREEMENT_2031: Option<Expiry> = expiry(
     (2031, 12, 31),
     Verdict::NonCompliant,
@@ -1382,6 +1683,7 @@ fn graded_of(profile: &ComplianceProfile, id: &str) -> Option<&'static Graded> {
         (P::Bsi2026, "RSA-KEY-TRANSPORT" | "DH") => &BSI_MODULUS_KEY_AGREEMENT,
         (P::Bsi2026, "RSA-SIGNATURE") => &BSI_MODULUS_SIGNATURE,
         (P::Bsi2026, "DSA") => &BSI_DSA,
+        (P::Bsi2026, "TLS-1.2") => &BSI_TLS_1_2,
         (P::Bsi2026, "ECDH") => &BSI_ECDH,
         (P::Bsi2026, "ECDSA") => &BSI_ECDSA,
         (P::Cnsa2, "RSA-KEY-TRANSPORT" | "RSA-SIGNATURE" | "DH") => &CNSA_MODULUS,
@@ -2116,6 +2418,70 @@ mod tests {
         }
         assert_eq!(verdict(p, "ML-KEM-1024"), Verdict::Compliant);
         assert_eq!(verdict(p, "LMS"), Verdict::Undetermined);
+    }
+
+    #[test]
+    fn protocol_versions_follow_the_text_that_names_them() {
+        // ADR-038. A verdict only where a primary text covers the version.
+        let anssi = &ComplianceProfile::Anssi2026;
+        let nist = &ComplianceProfile::NistFips203;
+        let bsi = &ComplianceProfile::Bsi2026;
+        let cnsa = &ComplianceProfile::Cnsa2;
+        for id in ["SSL-2.0", "SSL-3.0", "TLS-1.0", "TLS-1.1"] {
+            assert_eq!(verdict(anssi, id), Verdict::NonCompliant, "{id}");
+        }
+        assert_eq!(verdict(anssi, "TLS-1.3"), Verdict::Compliant);
+        // R3: TLS 1.2 is accepted under a condition a version name cannot show.
+        assert_eq!(verdict(anssi, "TLS-1.2"), Verdict::Undetermined);
+        // SP 800-52r2 section 3.1.
+        assert_eq!(verdict(nist, "SSL-3.0"), Verdict::NonCompliant);
+        assert_eq!(verdict(nist, "TLS-1.0"), Verdict::Undetermined);
+        assert_eq!(verdict(nist, "TLS-1.1"), Verdict::RecommendationNotMet);
+        assert_eq!(verdict(nist, "TLS-1.2"), Verdict::Compliant);
+        // BSI: absence from the table is not a prohibition (ADR-027).
+        assert_eq!(verdict(bsi, "TLS-1.0"), Verdict::RecommendationNotMet);
+        assert_eq!(verdict(bsi, "TLS-1.3"), Verdict::Compliant);
+        assert_eq!(verdict(bsi, "SSH-2"), Verdict::Compliant);
+        assert_eq!(verdict(bsi, "SSH-1"), Verdict::RecommendationNotMet);
+        let now = explain_at(bsi, "TLS-1.2", KeyStrength::Unknown, "2026-12-14");
+        assert_eq!(now.verdict, Verdict::Transitional);
+        assert_eq!(now.deadline, Some(date("2031-12-31")));
+        assert_eq!(
+            explain_at(bsi, "TLS-1.2", KeyStrength::Unknown, "2032-01-01").verdict,
+            Verdict::NonCompliant
+        );
+        // No text read for these: stated as such, never a verdict.
+        for id in ["TLS-1.2", "TLS-1.3", "SSL-3.0", "SSH-1", "SSH-2"] {
+            assert_eq!(verdict(cnsa, id), Verdict::NotApplicable, "{id}");
+        }
+        for id in ["SSH-1", "SSH-2"] {
+            assert_eq!(verdict(anssi, id), Verdict::NotApplicable, "{id}");
+            assert_eq!(verdict(nist, id), Verdict::NotApplicable, "{id}");
+        }
+    }
+
+    #[test]
+    fn ssh_hybrids_are_not_ml_kem_alone() {
+        let anssi = &ComplianceProfile::Anssi2026;
+        // ML-KEM-768 alone is non compliant under ANSSI; the hybrid is not
+        // declared so, and the tool does not invent it: the verdict is open.
+        assert_eq!(verdict(anssi, "ML-KEM-768"), Verdict::NonCompliant);
+        let hybrid = explain_at(
+            anssi,
+            "mlkem768x25519-sha256",
+            KeyStrength::Unknown,
+            "2026-12-14",
+        );
+        assert_eq!(hybrid.verdict, Verdict::Undetermined);
+        assert_eq!(hybrid.basis, Basis::Interpretation);
+        assert_eq!(
+            verdict(anssi, "sntrup761x25519-sha512@openssh.com"),
+            Verdict::Undetermined
+        );
+        assert_eq!(
+            verdict(&ComplianceProfile::Cnsa2, "mlkem768x25519-sha256"),
+            Verdict::NonCompliant
+        );
     }
 
     /// Golden table: every (profile, primitive) pair, its verdict at two

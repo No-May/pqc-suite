@@ -8,6 +8,13 @@ reste stable ; avant 1.0, une version mineure peut la changer.
 
 ### Ajoute
 
+- **Versions de protocole** (ADR-038) : categorie de registre `protocol`
+  (SSL 2.0 a TLS 1.3, SSH-1, SSH-2), verdicts par profil seulement quand un
+  texte primaire les couvre (ANSSI-SDE-NT-35 v1.2, NIST SP 800-52r2, BSI
+  TR-02102-2 et -4) ; sinon `not-applicable`, sans effet sur le code de sortie.
+  Lignes d'echange de cles hybride SSH `mlkem768x25519-sha256` et
+  `sntrup761x25519-sha512`. CBOM : `assetType: protocol`.
+
 - **Terraform** (ADR-037) : `aws_kms_key` (specification et usage de cle) et
   `tls_private_key` (algorithme, taille, courbe), valeurs litterales seulement.
   Usage de cle non declare : defaut documente du fournisseur applique en
