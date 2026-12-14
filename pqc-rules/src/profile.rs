@@ -1856,7 +1856,7 @@ impl StaticProfile {
             let mut evaluation =
                 self.explain_declared_one(&one, pq_targeted, origin, hybrid_with)?;
             evaluation.rationale = format!(
-                "usage not declared by the artefact; resolved as {id} from the kind of the                  declared counterpart {counterpart}: {}",
+                "usage not declared by the artefact; resolved as {id} from the kind of the declared counterpart {counterpart}: {}",
                 evaluation.rationale
             );
             evaluation
