@@ -1,0 +1,15 @@
+# Contexte de test : composant visant une securite post-quantique.
+version = 1
+
+[risk]
+crqc_horizon_years = 15
+crqc_horizon_source = "valeur de test, voir docs/CONTEXT.md"
+
+[[component]]
+name = "legacy"
+paths = ["**/legacy_crypto.py"]
+confidentiality_years = 10
+migration_years = 6
+pq_targeted = true
+exposure = "internet"
+sensitivity = "restricted"

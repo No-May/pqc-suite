@@ -40,8 +40,11 @@
 //! so an unknown key is a hard rejection while an absent one is not.
 
 use crate::json::Json;
+use crate::report::{declaration_only_count, priority_counts};
 use pqc_core::algorithm::AlgorithmId;
+use pqc_core::baseline::BaselineStatus;
 use pqc_core::compliance::{Evaluation, Verdict};
+use pqc_core::context::{MOSCA_FORMULA, PRIORITY_MATRIX};
 use pqc_core::error::CoreError;
 use pqc_core::finding::Finding;
 use pqc_core::report::{ReportFormat, ReportGenerator, ReportInput};
@@ -180,12 +183,71 @@ impl ReportGenerator for CbomReport {
         out.begin_object();
         // The profile and the reference date every dated verdict was computed
         // at, so a CBOM can be read back and reproduced (ADR-029).
-        if let Some(assessment) = input.assessment {
+        let diff = input.progress.and_then(|p| p.baseline.as_ref());
+        if input.assessment.is_some() || input.context.is_some() || diff.is_some() {
             out.key("properties");
             out.begin_array();
-            write_property(&mut out, "pqc-scan:profile", &input.profile.to_string());
-            if let Some(as_of) = assessment.as_of() {
-                write_property(&mut out, "pqc-scan:as-of", &as_of.to_string());
+            if let Some(assessment) = input.assessment {
+                write_property(&mut out, "pqc-scan:profile", &input.profile.to_string());
+                if let Some(as_of) = assessment.as_of() {
+                    write_property(&mut out, "pqc-scan:as-of", &as_of.to_string());
+                }
+            }
+            // The declared context behind any declared-context verdict and
+            // the z the Mosca results used (ADR-030).
+            if let Some(context) = input.context {
+                write_property(&mut out, "pqc-scan:context-file", &context.file);
+                if let Some(horizon) = &context.horizon {
+                    write_property(
+                        &mut out,
+                        "pqc-scan:crqc-horizon-years",
+                        &horizon.years.to_string(),
+                    );
+                    write_property(&mut out, "pqc-scan:crqc-horizon-source", &horizon.source);
+                }
+                for (name, count) in priority_counts(context, input.findings) {
+                    write_property(
+                        &mut out,
+                        &format!("pqc-scan:priority:{name}"),
+                        &count.to_string(),
+                    );
+                }
+                write_property(&mut out, "pqc-scan:mosca-formula", MOSCA_FORMULA);
+                write_property(&mut out, "pqc-scan:priority-matrix", PRIORITY_MATRIX);
+            }
+            // Baseline counts (ADR-033).
+            if let Some(diff) = diff {
+                write_property(&mut out, "pqc-scan:baseline-file", &diff.file);
+                write_property(
+                    &mut out,
+                    "pqc-scan:baseline-new",
+                    &diff.count(BaselineStatus::New).to_string(),
+                );
+                write_property(
+                    &mut out,
+                    "pqc-scan:baseline-unchanged",
+                    &diff.count(BaselineStatus::Unchanged).to_string(),
+                );
+                write_property(
+                    &mut out,
+                    "pqc-scan:baseline-fixed",
+                    &diff.fixed.len().to_string(),
+                );
+            }
+            if let Some(assessment) = input.assessment {
+                let declared = declaration_only_count(input, assessment);
+                if declared > 0 {
+                    write_property(
+                        &mut out,
+                        "pqc-scan:declaration-only-undetermined",
+                        &declared.to_string(),
+                    );
+                    write_property(
+                        &mut out,
+                        "pqc-scan:declaration-only-note",
+                        Evaluation::DECLARATION_MARKER,
+                    );
+                }
             }
             out.end_array();
         }

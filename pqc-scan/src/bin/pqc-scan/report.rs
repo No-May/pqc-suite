@@ -9,7 +9,11 @@
 
 use crate::json::Json;
 use pqc_core::algorithm::AlgorithmId;
-use pqc_core::compliance::{Assessment, Verdict};
+use pqc_core::baseline::{BaselineDiff, BaselineStatus};
+use pqc_core::compliance::{Assessment, Evaluation, Verdict};
+use pqc_core::context::{
+    ContextReport, Exposure, Priority, SensitivityLevel, MOSCA_FORMULA, PRIORITY_MATRIX,
+};
 use pqc_core::error::CoreError;
 use pqc_core::finding::{Finding, KeyStrength, Severity};
 use pqc_core::report::{ReportFormat, ReportGenerator, ReportInput};
@@ -43,7 +47,7 @@ impl ReportGenerator for JsonReport {
         json.key("findings");
         json.begin_array();
         for finding in input.findings {
-            write_finding(&mut json, finding, input.assessment);
+            write_finding(&mut json, finding, input);
         }
         json.end_array();
 
@@ -52,6 +56,48 @@ impl ReportGenerator for JsonReport {
 
         json.key("compliance");
         write_compliance(&mut json, input.assessment);
+        if let Some(assessment) = input.assessment {
+            let declared = declaration_only_count(input, assessment);
+            if declared > 0 {
+                json.key("declarationOnlyUndetermined");
+                json.begin_object();
+                json.key("count");
+                json.number(as_u64(declared));
+                json.key("failsRun");
+                json.boolean(input.strict_declarations);
+                json.key("note");
+                json.string(Evaluation::DECLARATION_MARKER);
+                json.end_object();
+            }
+        }
+
+        // Only when a context file was loaded: without one the document is
+        // byte for byte what it was before ADR-030.
+        if let Some(context) = input.context {
+            json.key("context");
+            write_context_summary(&mut json, context, input.findings);
+        }
+
+        if let Some(diff) = input.progress.and_then(|p| p.baseline.as_ref()) {
+            json.key("baseline");
+            write_baseline_summary(&mut json, diff);
+            json.key("progress");
+            json.begin_object();
+            json.key("history");
+            json.begin_array();
+            for entry in &diff.history {
+                json.begin_object();
+                json.key("asOf");
+                json.optional_string(entry.as_of.as_deref());
+                json.key("findings");
+                json.number(entry.findings);
+                json.key("nonCompliant");
+                json.number(entry.non_compliant);
+                json.end_object();
+            }
+            json.end_array();
+            json.end_object();
+        }
 
         json.key("components");
         crate::components::write_json(&mut json, input.components);
@@ -61,8 +107,20 @@ impl ReportGenerator for JsonReport {
     }
 }
 
-fn write_finding(json: &mut Json, finding: &Finding, assessment: Option<&Assessment>) {
+fn write_finding(json: &mut Json, finding: &Finding, input: &ReportInput<'_>) {
+    let assessment = input.assessment;
+    let context = input.context;
     json.begin_object();
+
+    // Line-move-robust identity (ADR-032), what --baseline compares.
+    if let Some(progress) = input.progress {
+        json.key("fingerprint");
+        json.optional_string(progress.fingerprints.get(&finding.id).map(String::as_str));
+        if let Some(diff) = &progress.baseline {
+            json.key("baselineStatus");
+            json.optional_string(diff.status.get(&finding.id).map(|s| s.as_str()));
+        }
+    }
 
     json.key("id");
     json.string(finding.id.as_str());
@@ -141,6 +199,10 @@ fn write_finding(json: &mut Json, finding: &Finding, assessment: Option<&Assessm
             .as_deref(),
     );
 
+    if let Some(context) = context {
+        write_finding_context(json, finding, context);
+    }
+
     json.key("evidence");
     json.optional_string(finding.evidence.as_deref());
 
@@ -172,6 +234,233 @@ fn write_finding(json: &mut Json, finding: &Finding, assessment: Option<&Assessm
     }
 
     json.end_object();
+}
+
+/// The `context`, `mosca` and `riskPriority` keys of one finding (ADR-030).
+///
+/// Each is `null` when it does not apply: no component matched, or x, y or
+/// z is not declared, or the primitive is not one Shor's algorithm breaks.
+pub(crate) fn write_finding_context(json: &mut Json, finding: &Finding, context: &ContextReport) {
+    json.key("context");
+    match context.component(&finding.id) {
+        None => json.null(),
+        Some(component) => {
+            json.begin_object();
+            json.key("component");
+            json.string(&component.name);
+            json.key("confidentialityYears");
+            optional_number(json, component.confidentiality_years);
+            json.key("migrationYears");
+            optional_number(json, component.migration_years);
+            json.key("pqTargeted");
+            match component.pq_targeted {
+                Some(value) => json.boolean(value),
+                None => json.null(),
+            }
+            json.key("exposure");
+            json.optional_string(component.exposure.map(Exposure::as_str));
+            json.key("sensitivity");
+            json.optional_string(component.sensitivity.as_deref());
+            json.key("sensitivityLevel");
+            json.optional_string(component.sensitivity_level.map(SensitivityLevel::as_str));
+            json.key("hybridWith");
+            json.optional_string(
+                context
+                    .hybrid_declared(&finding.id)
+                    .then_some(component.hybrid_with.as_deref())
+                    .flatten(),
+            );
+            json.end_object();
+        }
+    }
+    json.key("mosca");
+    match context.mosca(&finding.id) {
+        None => json.null(),
+        Some(mosca) => {
+            json.begin_object();
+            json.key("x");
+            json.number(u64::from(mosca.x));
+            json.key("y");
+            json.number(u64::from(mosca.y));
+            json.key("z");
+            json.number(u64::from(mosca.z));
+            json.key("exposed");
+            json.boolean(mosca.exposed());
+            json.key("marginYears");
+            json.signed(mosca.margin());
+            json.end_object();
+        }
+    }
+    json.key("riskPriority");
+    json.optional_string(context.priority(&finding.id).map(Priority::as_str));
+}
+
+/// Top-level description of the context file: where it came from, the z the
+/// user chose and its source, the formula, and the priority counts.
+pub(crate) fn write_context_summary(
+    json: &mut Json,
+    context: &ContextReport,
+    findings: &[Finding],
+) {
+    json.begin_object();
+    json.key("file");
+    json.string(&context.file);
+    json.key("crqcHorizonYears");
+    optional_number(json, context.horizon.as_ref().map(|h| h.years));
+    json.key("crqcHorizonSource");
+    json.optional_string(context.horizon.as_ref().map(|h| h.source.as_str()));
+    json.key("formula");
+    json.string(MOSCA_FORMULA);
+    json.key("priorityMatrix");
+    json.string(PRIORITY_MATRIX);
+    json.key("components");
+    json.number(as_u64(context.components.len()));
+    json.key("findingsInComponents");
+    json.number(as_u64(context.assigned_count()));
+    json.key("priorities");
+    json.begin_object();
+    for (name, count) in priority_counts(context, findings) {
+        json.key(name);
+        json.number(as_u64(count));
+    }
+    json.end_object();
+    json.end_object();
+}
+
+/// Findings per priority, P1 to P4, zeros included.
+pub(crate) fn priority_counts(
+    context: &ContextReport,
+    findings: &[Finding],
+) -> [(&'static str, usize); 4] {
+    let mut counts = [
+        (Priority::P1.as_str(), 0_usize),
+        (Priority::P2.as_str(), 0),
+        (Priority::P3.as_str(), 0),
+        (Priority::P4.as_str(), 0),
+    ];
+    for finding in findings {
+        if let Some(priority) = context.priority(&finding.id) {
+            for (name, count) in &mut counts {
+                if *name == priority.as_str() {
+                    *count = count.saturating_add(1);
+                }
+            }
+        }
+    }
+    counts
+}
+
+/// One text line per finding describing its declared context, or nothing.
+pub(crate) fn context_line(finding: &Finding, context: &ContextReport) -> Option<String> {
+    let component = context.component(&finding.id)?;
+    let mut line = format!("context: component {}", component.name);
+    if let Some(mosca) = context.mosca(&finding.id) {
+        let verdict = if mosca.exposed() {
+            "exposed"
+        } else {
+            "not exposed"
+        };
+        let _ = write!(
+            line,
+            "; Mosca x={} + y={} {} z={}: {verdict}",
+            mosca.x,
+            mosca.y,
+            if mosca.exposed() { ">" } else { "<=" },
+            mosca.z
+        );
+    }
+    if let Some(priority) = context.priority(&finding.id) {
+        let _ = write!(line, "; priority {priority}");
+    }
+    Some(line)
+}
+
+fn optional_number(json: &mut Json, value: Option<u32>) {
+    match value {
+        Some(number) => json.number(u64::from(number)),
+        None => json.null(),
+    }
+}
+
+/// Counts and the fixed findings of a baseline comparison (ADR-033).
+pub(crate) fn write_baseline_summary(json: &mut Json, diff: &BaselineDiff) {
+    json.begin_object();
+    json.key("file");
+    json.string(&diff.file);
+    json.key("new");
+    json.number(as_u64(diff.count(BaselineStatus::New)));
+    json.key("unchanged");
+    json.number(as_u64(diff.count(BaselineStatus::Unchanged)));
+    json.key("fixed");
+    json.number(as_u64(diff.fixed.len()));
+    json.key("fixedFindings");
+    json.begin_array();
+    for fixed in &diff.fixed {
+        json.begin_object();
+        json.key("fingerprint");
+        json.string(&fixed.fingerprint);
+        json.key("algorithm");
+        json.string(&fixed.algorithm);
+        json.key("path");
+        json.string(&fixed.path);
+        json.key("verdict");
+        json.optional_string(fixed.verdict.as_deref());
+        json.end_object();
+    }
+    json.end_array();
+    json.end_object();
+}
+
+/// One line of baseline counts, and one of the series.
+pub(crate) fn baseline_lines(diff: &BaselineDiff) -> [String; 2] {
+    let series: Vec<String> = diff
+        .history
+        .iter()
+        .map(|entry| {
+            format!(
+                "{} {} ({} non-compliant)",
+                entry.as_of.as_deref().unwrap_or("?"),
+                entry.findings,
+                entry.non_compliant
+            )
+        })
+        .collect();
+    [
+        format!(
+            "baseline {}: {} new, {} unchanged, {} fixed",
+            diff.file,
+            diff.count(BaselineStatus::New),
+            diff.count(BaselineStatus::Unchanged),
+            diff.fixed.len()
+        ),
+        format!("progress: {}", series.join(" -> ")),
+    ]
+}
+
+/// Findings whose verdict is undetermined only because of a declaration.
+pub(crate) fn declaration_only_count(input: &ReportInput<'_>, assessment: &Assessment) -> usize {
+    input
+        .findings
+        .iter()
+        .filter(|finding| {
+            assessment
+                .evaluation(&finding.id)
+                .is_some_and(|e| e.declaration_only)
+        })
+        .count()
+}
+
+/// Summary sentence for declaration-only verdicts.
+pub(crate) fn declaration_only_line(count: usize, strict: bool) -> String {
+    format!(
+        "undetermined relying on a declaration: {count} ({}; {})",
+        Evaluation::DECLARATION_MARKER,
+        if strict {
+            "fail the run: --strict-declarations"
+        } else {
+            "do not fail the run unless --strict-declarations"
+        }
+    )
 }
 
 fn write_summary(json: &mut Json, findings: &[Finding]) {
@@ -252,6 +541,19 @@ impl ReportGenerator for TextReport {
                     }
                 }
             }
+            if let Some(line) = input
+                .context
+                .and_then(|context| context_line(finding, context))
+            {
+                let _ = writeln!(out, "  {line}");
+            }
+            if let Some(status) = input
+                .progress
+                .and_then(|p| p.baseline.as_ref())
+                .and_then(|diff| diff.status.get(&finding.id))
+            {
+                let _ = writeln!(out, "  baseline: {}", status.as_str());
+            }
             if let Some(evidence) = &finding.evidence {
                 let _ = writeln!(out, "  {evidence}");
             }
@@ -271,9 +573,40 @@ impl ReportGenerator for TextReport {
         let _ = writeln!(out, "{}", summary_line(input.findings));
         if let Some(assessment) = input.assessment {
             let _ = writeln!(out, "{}", compliance_line(assessment));
+            let declared = declaration_only_count(input, assessment);
+            if declared > 0 {
+                let _ = writeln!(
+                    out,
+                    "{}",
+                    declaration_only_line(declared, input.strict_declarations)
+                );
+            }
         }
         if let Some(coverage) = input.coverage {
             let _ = writeln!(out, "{}", coverage_line(coverage));
+        }
+        if let Some(diff) = input.progress.and_then(|p| p.baseline.as_ref()) {
+            for line in baseline_lines(diff) {
+                let _ = writeln!(out, "{line}");
+            }
+        }
+        if let Some(context) = input.context {
+            let horizon = context.horizon.as_ref().map_or_else(
+                || "no CRQC horizon set (no Mosca result)".to_owned(),
+                |h| format!("CRQC horizon z={} years ({})", h.years, h.source),
+            );
+            let counts: Vec<String> = priority_counts(context, input.findings)
+                .iter()
+                .map(|(name, count)| format!("{count} {name}"))
+                .collect();
+            let _ = writeln!(
+                out,
+                "context: {}, {horizon}; priorities: {}",
+                context.file,
+                counts.join(", ")
+            );
+            let _ = writeln!(out, "{MOSCA_FORMULA}");
+            let _ = writeln!(out, "{PRIORITY_MATRIX}");
         }
         Ok(out)
     }
@@ -444,6 +777,9 @@ mod tests {
                 coverage: None,
                 components: &[],
                 scanned_root: "/srv/app",
+                context: None,
+                progress: None,
+                strict_declarations: false,
             })
             .expect("json rendering cannot fail")
     }
@@ -458,6 +794,9 @@ mod tests {
                 coverage: None,
                 components: &[],
                 scanned_root: "/srv/app",
+                context: None,
+                progress: None,
+                strict_declarations: false,
             })
             .expect("json rendering cannot fail")
     }
@@ -473,6 +812,9 @@ mod tests {
                 coverage: None,
                 components: &[],
                 scanned_root: "/srv/app",
+                context: None,
+                progress: None,
+                strict_declarations: false,
             })
             .expect("text rendering cannot fail")
     }
