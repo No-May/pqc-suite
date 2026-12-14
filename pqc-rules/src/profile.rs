@@ -344,10 +344,10 @@ static ANSSI_2026: &[Row] = &[
     ),
     Row::new(
         "TLS-1.2",
-        Verdict::Undetermined,
-        Basis::Literal,
-        "ANSSI-PA-035 (SDE-NT-35) v1.2 (2020-03-26), section 2.1, R3 et R4",
-        "R3: « la version TLS 1.2 est également acceptée sous condition de suivre les recommandations de ce guide »; a version name does not show whether the other recommendations are followed",
+        Verdict::Compliant,
+        Basis::Interpretation,
+        "ANSSI-PA-035 (SDE-NT-35) v1.2 (2020-03-26), section 2.1, R3",
+        "R3: « la version TLS 1.2 est également acceptée sous condition de suivre les recommandations de ce guide » (interpretation: accepted). Caveat: the conditions (cipher suites, groups, certificates) are evaluated by their own findings, not here. SDE-NT-35 v1.2 (2020) predates the post-quantum recommendations of ANSSI-PG-083",
     ),
     Row::new(
         "TLS-1.3",
@@ -2431,8 +2431,12 @@ mod tests {
             assert_eq!(verdict(anssi, id), Verdict::NonCompliant, "{id}");
         }
         assert_eq!(verdict(anssi, "TLS-1.3"), Verdict::Compliant);
-        // R3: TLS 1.2 is accepted under a condition a version name cannot show.
-        assert_eq!(verdict(anssi, "TLS-1.2"), Verdict::Undetermined);
+        // R3: TLS 1.2 is accepted under conditions evaluated by their own findings.
+        assert_eq!(verdict(anssi, "TLS-1.2"), Verdict::Compliant);
+        let tls12 = explain_at(anssi, "TLS-1.2", KeyStrength::Unknown, "2026-12-14");
+        assert_eq!(tls12.basis, Basis::Interpretation);
+        assert!(tls12.rationale.contains("Caveat"));
+        assert!(tls12.rationale.contains("predates"));
         // SP 800-52r2 section 3.1.
         assert_eq!(verdict(nist, "SSL-3.0"), Verdict::NonCompliant);
         assert_eq!(verdict(nist, "TLS-1.0"), Verdict::Undetermined);
