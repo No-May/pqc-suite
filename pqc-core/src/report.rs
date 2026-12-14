@@ -1,7 +1,9 @@
 //! Report rendering contract.
 
+use crate::baseline::Progress;
 use crate::compliance::{Assessment, ComplianceProfile};
 use crate::component::Component;
+use crate::context::ContextReport;
 use crate::coverage::Coverage;
 use crate::error::CoreError;
 use crate::finding::Finding;
@@ -86,6 +88,18 @@ pub struct ReportInput<'a> {
     /// The root is the one path an index cannot stand in for: there is only
     /// one of it, and it is the argument the user typed.
     pub scanned_root: &'a str,
+    /// Declarations read from `pqc.toml`, absent when none was loaded.
+    ///
+    /// Absent means every renderer produces exactly what it produced before
+    /// the context file existed (ADR-030).
+    pub context: Option<&'a ContextReport>,
+    /// Fingerprints and, with `--baseline`, the comparison (ADR-032, ADR-033).
+    ///
+    /// Absent in unit tests of a renderer; the binary always provides it.
+    pub progress: Option<&'a Progress>,
+    /// Whether `--strict-declarations` was given: declaration-only
+    /// undetermined verdicts then count as failing (ADR-034).
+    pub strict_declarations: bool,
 }
 
 /// Renders findings into one output format.

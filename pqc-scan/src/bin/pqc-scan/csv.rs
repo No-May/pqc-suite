@@ -32,6 +32,7 @@
 //! naive parser; the JSON output exists for that reader.
 
 use pqc_core::compliance::{Evaluation, Verdict};
+use pqc_core::context::ContextReport;
 use pqc_core::error::CoreError;
 use pqc_core::finding::Finding;
 use pqc_core::report::{ReportFormat, ReportGenerator, ReportInput};
@@ -96,6 +97,62 @@ const COLUMNS: [&str; 17] = [
     "verdict_reference",
 ];
 
+/// Columns appended when a context file was loaded (ADR-030).
+const CONTEXT_COLUMNS: [&str; 12] = [
+    "context_component",
+    "confidentiality_years",
+    "migration_years",
+    "pq_targeted",
+    "exposure",
+    "sensitivity",
+    "sensitivity_level",
+    "hybrid_with",
+    "declaration_only",
+    "crqc_horizon_years",
+    "mosca_exposed",
+    "risk_priority",
+];
+
+fn context_cells(finding: &Finding, context: &ContextReport) -> impl Iterator<Item = String> {
+    let component = context.component(&finding.id);
+    let mosca = context.mosca(&finding.id);
+    let text = |value: Option<String>| value.unwrap_or_default();
+    [
+        text(component.map(|c| c.name.clone())),
+        text(
+            component
+                .and_then(|c| c.confidentiality_years)
+                .map(|v| v.to_string()),
+        ),
+        text(
+            component
+                .and_then(|c| c.migration_years)
+                .map(|v| v.to_string()),
+        ),
+        text(component.and_then(|c| c.pq_targeted).map(|v| v.to_string())),
+        text(
+            component
+                .and_then(|c| c.exposure)
+                .map(|v| v.as_str().to_owned()),
+        ),
+        text(component.and_then(|c| c.sensitivity.clone())),
+        text(
+            component
+                .and_then(|c| c.sensitivity_level)
+                .map(|v| v.as_str().to_owned()),
+        ),
+        text(
+            component
+                .filter(|_| context.hybrid_declared(&finding.id))
+                .and_then(|c| c.hybrid_with.clone()),
+        ),
+        text(mosca.map(|m| m.z.to_string())),
+        text(mosca.map(|m| m.exposed().to_string())),
+        text(context.priority(&finding.id).map(|p| p.as_str().to_owned())),
+    ]
+    .into_iter()
+}
+
 /// Written in the `verdict` column when no profile was applied.
 ///
 /// An empty cell would be indistinguishable from a verdict the profile
@@ -112,7 +169,18 @@ impl ReportGenerator for CsvReport {
 
     fn render(&self, input: &ReportInput<'_>) -> Result<String, CoreError> {
         let mut out = String::from(BOM);
-        write_record(&mut out, COLUMNS.iter().copied().map(str::to_owned));
+        // Context columns only when a context file was loaded, appended last:
+        // without one the file is what it was before ADR-030.
+        let diff = input.progress.and_then(|p| p.baseline.as_ref());
+        let mut header: Vec<String> = COLUMNS.iter().copied().map(str::to_owned).collect();
+        if input.context.is_some() {
+            header.extend(CONTEXT_COLUMNS.iter().copied().map(str::to_owned));
+        }
+        // Baseline columns only with --baseline (ADR-033), after everything else.
+        if diff.is_some() {
+            header.extend(["fingerprint".to_owned(), "baseline_status".to_owned()]);
+        }
+        write_record(&mut out, header.into_iter());
 
         for finding in input.findings {
             let verdict = input
@@ -121,7 +189,32 @@ impl ReportGenerator for CsvReport {
             let evaluation = input
                 .assessment
                 .and_then(|assessment| assessment.evaluation(&finding.id));
-            write_record(&mut out, row(finding, verdict).chain(citation(evaluation)));
+            let mut cells: Vec<String> =
+                row(finding, verdict).chain(citation(evaluation)).collect();
+            if let Some(context) = input.context {
+                cells.extend(context_cells(finding, context));
+                cells.push(if evaluation.is_some_and(|e| e.declaration_only) {
+                    "true".to_owned()
+                } else {
+                    String::new()
+                });
+            }
+            if let Some(diff) = diff {
+                cells.push(
+                    input
+                        .progress
+                        .and_then(|p| p.fingerprints.get(&finding.id))
+                        .cloned()
+                        .unwrap_or_default(),
+                );
+                cells.push(
+                    diff.status
+                        .get(&finding.id)
+                        .map(|s| s.as_str().to_owned())
+                        .unwrap_or_default(),
+                );
+            }
+            write_record(&mut out, cells.into_iter());
         }
 
         Ok(out)
@@ -299,6 +392,9 @@ mod tests {
                 coverage: None,
                 components: &[],
                 scanned_root: "/srv/app",
+                context: None,
+                progress: None,
+                strict_declarations: false,
             })
             .expect("csv rendering cannot fail")
     }
@@ -413,6 +509,9 @@ mod tests {
                 coverage: None,
                 components: &[],
                 scanned_root: "/srv/app",
+                context: None,
+                progress: None,
+                strict_declarations: false,
             })
             .expect("csv rendering cannot fail");
         assert!(document.contains(NOT_EVALUATED));

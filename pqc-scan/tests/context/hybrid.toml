@@ -1,0 +1,16 @@
+version = 1
+
+[risk]
+crqc_horizon_years = 15
+crqc_horizon_source = "valeur de test"
+
+[[component]]
+name = "legacy"
+paths = ["**/legacy_crypto.py"]
+confidentiality_years = 10
+migration_years = 6
+pq_targeted = true
+exposure = "internet"
+sensitivity = "donnees clients"
+sensitivity_level = "public"
+hybrid_with = "ML-DSA-65"

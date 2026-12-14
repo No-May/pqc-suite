@@ -25,6 +25,9 @@
 //! identifier is published rather than recomputed by the consumer.
 
 use crate::json::Json;
+use crate::report::{
+    declaration_only_count, write_baseline_summary, write_context_summary, write_finding_context,
+};
 use pqc_core::compliance::{Assessment, Verdict};
 use pqc_core::error::CoreError;
 use pqc_core::finding::{Finding, KeyStrength, Severity};
@@ -74,6 +77,32 @@ impl ReportGenerator for SarifReport {
             write_result(&mut json, finding, input);
         }
         json.end_array();
+
+        // Run-level description of the context file (ADR-030), only when one
+        // was loaded.
+        let diff = input.progress.and_then(|p| p.baseline.as_ref());
+        let declared = input
+            .assessment
+            .map_or(0, |a| declaration_only_count(input, a));
+        if input.context.is_some() || diff.is_some() || declared > 0 {
+            json.key("properties");
+            json.begin_object();
+            if let Some(context) = input.context {
+                json.key("context");
+                write_context_summary(&mut json, context, input.findings);
+            }
+            if let Some(diff) = diff {
+                json.key("baseline");
+                write_baseline_summary(&mut json, diff);
+            }
+            if declared > 0 {
+                json.key("declarationOnlyUndetermined");
+                json.number(u64::try_from(declared).unwrap_or(u64::MAX));
+                json.key("declarationOnlyFailsRun");
+                json.boolean(input.strict_declarations);
+            }
+            json.end_object();
+        }
 
         json.end_object();
         json.end_array();
@@ -225,7 +254,21 @@ fn write_result(json: &mut Json, finding: &Finding, input: &ReportInput<'_>) {
     json.begin_object();
     json.key("pqcScanFindingId/v1");
     json.string(finding.id.as_str());
+    // Line-move-robust fingerprint (ADR-032).
+    if let Some(fingerprint) = input.progress.and_then(|p| p.fingerprints.get(&finding.id)) {
+        json.key("pqcScanFingerprint/v1");
+        json.string(fingerprint);
+    }
     json.end_object();
+    // SARIF 2.1.0 section 3.27.24: result.baselineState.
+    if let Some(status) = input
+        .progress
+        .and_then(|p| p.baseline.as_ref())
+        .and_then(|diff| diff.status.get(&finding.id))
+    {
+        json.key("baselineState");
+        json.string(status.as_str());
+    }
 
     json.key("properties");
     json.begin_object();
@@ -279,6 +322,9 @@ fn write_result(json: &mut Json, finding: &Finding, input: &ReportInput<'_>) {
     } else {
         "severity"
     });
+    if let Some(context) = input.context {
+        write_finding_context(json, finding, context);
+    }
     json.end_object();
 
     json.end_object();
@@ -472,6 +518,9 @@ mod tests {
                 coverage: None,
                 components: &[],
                 scanned_root: root,
+                context: None,
+                progress: None,
+                strict_declarations: false,
             })
             .expect("sarif rendering cannot fail");
         // Parsed by an independent implementation, not by the writer that
@@ -559,6 +608,9 @@ mod tests {
                 coverage: None,
                 components: &[],
                 scanned_root: "/srv/app",
+                context: None,
+                progress: None,
+                strict_declarations: false,
             })
             .expect("sarif rendering cannot fail");
         let document: Value = serde_json::from_str(&document).expect("valid JSON");
@@ -619,6 +671,9 @@ mod tests {
             coverage: None,
             components: &[],
             scanned_root: r"C:\srv\app",
+            context: None,
+            progress: None,
+            strict_declarations: false,
         };
         assert_eq!(
             uri_for(Path::new(r"C:\srv\app\src\a.py"), &input),

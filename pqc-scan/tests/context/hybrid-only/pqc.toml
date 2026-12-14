@@ -1,0 +1,7 @@
+version = 1
+
+[[component]]
+name = "sig"
+paths = ["*.rs"]
+pq_targeted = true
+hybrid_with = "ML-DSA-65"
