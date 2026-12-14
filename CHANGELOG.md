@@ -6,6 +6,12 @@ reste stable ; avant 1.0, une version mineure peut la changer.
 
 ## [Non publie]
 
+### Modifie
+
+- **Dependabot** : `exclude-paths: pqc-scan/tests/**` sur les trois entrees de
+  `dependabot.yml`, pour que les mises a jour de version ignorent les fixtures
+  de test volontairement obsoletes.
+
 ### Ajoute
 
 - **Inventaire des dependances** (ADR-035, ADR-036) : `Cargo.lock`,
