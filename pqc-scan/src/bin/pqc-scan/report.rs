@@ -53,6 +53,9 @@ impl ReportGenerator for JsonReport {
         json.key("compliance");
         write_compliance(&mut json, input.assessment);
 
+        json.key("components");
+        crate::components::write_json(&mut json, input.components);
+
         json.end_object();
         Ok(json.finish())
     }
@@ -264,6 +267,7 @@ impl ReportGenerator for TextReport {
             }
         }
 
+        crate::components::write_text(&mut out, input.components);
         let _ = writeln!(out, "{}", summary_line(input.findings));
         if let Some(assessment) = input.assessment {
             let _ = writeln!(out, "{}", compliance_line(assessment));
@@ -436,6 +440,7 @@ mod tests {
                 profile: &profile,
                 assessment: Some(&assessment),
                 coverage: None,
+                components: &[],
                 scanned_root: "/srv/app",
             })
             .expect("json rendering cannot fail")
@@ -449,6 +454,7 @@ mod tests {
                 profile: &profile,
                 assessment: None,
                 coverage: None,
+                components: &[],
                 scanned_root: "/srv/app",
             })
             .expect("json rendering cannot fail")
@@ -463,6 +469,7 @@ mod tests {
                 profile: &profile,
                 assessment: Some(&assessment),
                 coverage: None,
+                components: &[],
                 scanned_root: "/srv/app",
             })
             .expect("text rendering cannot fail")

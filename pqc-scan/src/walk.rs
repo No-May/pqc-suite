@@ -24,6 +24,18 @@ pub(crate) fn collect_files(
     request: &ScanRequest,
     extensions: &[&str],
 ) -> Result<Vec<PathBuf>, CoreError> {
+    collect_matching(request, |path| has_extension(path, extensions))
+}
+
+/// Same walk as [`collect_files`], for detectors that claim files by name.
+///
+/// # Errors
+///
+/// Same as [`collect_files`].
+pub(crate) fn collect_matching(
+    request: &ScanRequest,
+    claims: impl Fn(&Path) -> bool,
+) -> Result<Vec<PathBuf>, CoreError> {
     let root = request.root.as_path();
 
     if !root.exists() {
@@ -45,7 +57,7 @@ pub(crate) fn collect_files(
         .map(walkdir::DirEntry::into_path)
         .filter(|path| path.is_file())
         .filter(|path| !request.is_excluded(path))
-        .filter(|path| has_extension(path, extensions))
+        .filter(|path| claims(path))
         .collect();
 
     // Deterministic order: two runs on the same tree must produce the same
@@ -101,7 +113,11 @@ fn has_extension(path: &Path, extensions: &[&str]) -> bool {
 /// # Errors
 ///
 /// Same as [`collect_files`]: only an unreachable root is an error.
-pub(crate) fn inventory(request: &ScanRequest, claimed: &[&str]) -> Result<Coverage, CoreError> {
+pub(crate) fn inventory(
+    request: &ScanRequest,
+    claimed: &[&str],
+    claims_by_name: fn(&Path) -> bool,
+) -> Result<Coverage, CoreError> {
     let root = request.root.as_path();
 
     if !root.exists() {
@@ -132,7 +148,7 @@ pub(crate) fn inventory(request: &ScanRequest, claimed: &[&str]) -> Result<Cover
         if !path.is_file() || request.is_excluded(&path) {
             continue;
         }
-        if has_extension(&path, claimed) {
+        if has_extension(&path, claimed) || claims_by_name(&path) {
             // Same predicate the detectors apply, so the line that says what
             // was opened cannot disagree with what actually was.
             if crate::within_size_limit(&path) {
@@ -238,7 +254,7 @@ mod tests {
         let dir = tree_with_a_git_directory("counted");
         let request = request_for(dir.path());
 
-        let coverage = inventory(&request, &["py"]).expect("walk");
+        let coverage = inventory(&request, &["py"], |_| false).expect("walk");
 
         assert_eq!(coverage.claimed(), 1);
         assert_eq!(coverage.unclaimed(), 0, "{:?}", coverage.by_extension());

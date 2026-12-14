@@ -24,6 +24,7 @@
 //! assert!(entry.requires_migration());
 //! ```
 
+pub mod libraries;
 mod profile;
 mod registry;
 mod table;

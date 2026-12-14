@@ -14,6 +14,7 @@
 //!   post-quantum replacement, and the registry lookup trait.
 //! - [`detector`] - [`CryptoDetector`], the contract of a scanner.
 //! - [`finding`] - [`Finding`] and its supporting types.
+//! - [`component`] - libraries named by lockfiles and SBOMs (ADR-035).
 //! - [`compliance`] - profiles and the verdict they produce.
 //! - [`rule`] - scoring rules and [`RuleEngine`].
 //! - [`report`] - [`ReportGenerator`] and the output formats.
@@ -35,6 +36,7 @@
 
 pub mod algorithm;
 pub mod compliance;
+pub mod component;
 pub mod coverage;
 pub mod detector;
 pub mod error;

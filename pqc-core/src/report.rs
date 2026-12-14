@@ -1,6 +1,7 @@
 //! Report rendering contract.
 
 use crate::compliance::{Assessment, ComplianceProfile};
+use crate::component::Component;
 use crate::coverage::Coverage;
 use crate::error::CoreError;
 use crate::finding::Finding;
@@ -75,6 +76,11 @@ pub struct ReportInput<'a> {
     /// and an unmeasured one are different statements, and only the second one
     /// means the report cannot say what the scan missed.
     pub coverage: Option<&'a Coverage>,
+    /// Cryptographic libraries named by lockfiles, manifests and SBOMs.
+    ///
+    /// Kept apart from `findings`: a library is not a primitive and carries
+    /// no verdict (ADR-035).
+    pub components: &'a [Component],
     /// Root that was scanned, replaced by a placeholder under `--anonymize`.
     ///
     /// The root is the one path an index cannot stand in for: there is only

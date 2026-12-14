@@ -190,7 +190,22 @@ Alternatives : sans objet, c'est la crate de base de `x509-cert`.
 Licence      : Apache-2.0 OR MIT
 Reseau       : non
 
-### serde_json 1.0 (dependance de developpement)
+### serde_json 1.0.157 (lecture des lockfiles et SBOM)
+
+Utilisee par : `pqc-scan`, lecteur de dependances (ADR-035) et tests
+Raison       : lire `package-lock.json`, `Pipfile.lock`, CycloneDX JSON et SPDX
+               JSON. Un parseur JSON ecrit a la main sur une entree non fiable
+               serait une surface d'attaque nouvelle ; serde_json est deja dans
+               `Cargo.lock` et relu. Utilisee uniquement en lecture, via
+               `Value` : aucun derive serde, les rapports restent ecrits par
+               `json.rs` (ADR-004 inchange).
+Licence      : MIT OR Apache-2.0
+Reseau       : non
+Note         : 1.0.157 minimum (RUSTSEC-2026-0649, RUSTSEC-2026-0650 : la
+               seconde concerne justement l'entree non fiable). Le fichier
+               depasse `MAX_FILE_BYTES` n'est pas lu.
+
+### serde_json 1.0 (dependance de developpement, historique)
 
 Utilisee par : `pqc-scan`, tests d'integration uniquement
 Raison       : relire la sortie JSON produite a la main. Une comparaison de

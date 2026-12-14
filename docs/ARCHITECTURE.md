@@ -1901,3 +1901,66 @@ base, l'echeance, la citation et la justification. Tout changement de verdict
 devient un diff relu ; `PQC_BLESS=1 cargo test` regenere la table.
 
 **Detail par profil et cas soumis a jugement humain :** `docs/VERDICTS.md`.
+
+## ADR-035 - Une bibliotheque n'est pas un primitif : l'inventaire des dependances
+
+**Contexte.** En production, la cryptographie vit surtout dans les
+bibliotheques. Un lockfile nomme `rustls 0.23.27` ; il ne dit pas quel groupe
+une connexion negocie. Faire de cette ligne un `Finding` obligerait a lui
+donner un `AlgorithmId` que le fichier ne nomme pas, donc a l'inventer.
+
+**Decision.** Un type distinct, `pqc_core::component::Component`, porte ce que
+le fichier ecrit (ecosysteme, nom, version verbatim, format, chemin, ligne) et
+les faits de preparation post-quantique sources (ADR-036). Il voyage dans
+`ReportInput::components`, a cote des constats. Il ne porte aucun verdict et ne
+change pas le code de sortie : aucun referentiel ne juge une bibliotheque.
+
+- Seuls les paquets presents dans `pqc_rules::libraries::LIBRARIES` sont
+  rapportes. Un lockfile de 900 paquets n'en rapporte que les bibliotheques
+  cryptographiques.
+- La version n'est jamais resolue : une plage (`>=46`), une propriete Maven
+  (`${bc.version}`) ou une version de distribution (`3.0.13-0ubuntu3.5`) est
+  rapportee telle quelle et n'est pas comparee (`not-comparable`).
+- Les formats sont tous ecrits par une machine : un lecteur par format suffit.
+  Les formats JSON passent par `serde_json` (docs/DEPENDENCIES.md), les autres
+  par un lecteur de lignes propre au format. Aucune expression reguliere.
+- Les fichiers sont reclames par nom exact (`Cargo.lock`, pas `*.lock`) ou par
+  suffixe SBOM (`.cdx.json`, `.spdx.json`, `bom.json`) ; la couverture compte
+  ce que le lecteur ouvre, avec le meme predicat.
+- `go.mod` : la directive `go` est une version minimale du langage ; elle est
+  rapportee comme composant `go` parce qu'elle fixe la bibliotheque standard
+  `crypto/tls` minimale, avec cette condition ecrite dans chaque fait.
+- CBOM : un composant `library` par paquet et par fichier, `purl` ecrit
+  seulement quand la version est un numero simple, les faits dans
+  `properties` (`pqc-scan:readiness-N...`).
+
+**Limites.** SARIF et CSV ne portent pas encore l'inventaire (une ligne CSV
+suppose un algorithme, un resultat SARIF un probleme) : a trancher dans une PR
+dediee. Les dependances transitives ne sont rapportees que si le lockfile les
+nomme ; un `pom.xml` sans lockfile ne nomme que les dependances directes.
+
+## ADR-036 - La table de preparation des bibliotheques : un fait source ou rien
+
+**Decision.** `pqc_rules::libraries::READINESS` ne contient que des faits
+lus dans la note de version ou le changelog officiel du projet, avec l'URL, la
+date de publication quand la source la donne, et la date de lecture. La table
+porte une edition (`TABLE_VERSION`) imprimee dans chaque rapport.
+
+- Une bibliotheque absente de la table n'est pas « non prete » : elle n'est
+  pas verifiee, et le rapport ne dit rien.
+- La phrase emise est toujours « la bibliotheque prend en charge X depuis la
+  version N », suivie de la comparaison avec la version nommee. Jamais
+  « l'application utilise du post-quantique ».
+- Les conditions de la source sont recopiees (fournisseur aws-lc-rs pour
+  rustls 0.23.22, backend AWS-LC/BoringSSL pour cryptography 47.0.0, GODEBUG
+  pour Go).
+- Une crate de liaison (`openssl-sys`, `aws-lc-sys`, `pyopenssl`) n'a pas de
+  ligne : sa version n'est pas celle de la bibliotheque liee. Un test le fige.
+- Entrees non retenues faute de source primaire lisible a la date de
+  redaction : Bouncy Castle (premiere version ML-KEM non retrouvee dans les
+  notes de version consultees), BoringSSL (pas de versions publiees),
+  golang.org/x/crypto (pas de notes de version).
+
+**Sources lues le 2026-12-14.** OpenSSL 3.5 release notes ; Go 1.24 et Go 1.26
+release notes ; rustls 0.23.22 et 0.23.27 (GitHub releases) ; aws-lc-rs
+v1.12.0 (GitHub releases) ; pyca/cryptography changelog (47.0.0, 48.0.0).

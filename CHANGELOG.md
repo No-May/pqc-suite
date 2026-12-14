@@ -8,6 +8,16 @@ reste stable ; avant 1.0, une version mineure peut la changer.
 
 ### Ajoute
 
+- **Inventaire des dependances** (ADR-035, ADR-036) : `Cargo.lock`,
+  `package-lock.json`, `yarn.lock`, `pnpm-lock.yaml`, `go.mod`/`go.sum`,
+  `requirements.txt`, `poetry.lock`, `Pipfile.lock`, `pom.xml`,
+  `gradle.lockfile`, CycloneDX JSON et SPDX JSON. Les bibliotheques
+  cryptographiques nommees sont rapportees avec la version telle qu'ecrite,
+  et une table compilee de faits sources (« la bibliotheque prend en charge X
+  depuis la version N », notes de version officielles, date de lecture)
+  compare la version nommee. Rendu en texte, JSON, HTML et CBOM (composants
+  `library`). Aucun verdict, aucun effet sur le code de sortie.
+
 - **Java** : sixieme langage du detecteur statique. Les cinq fabriques de la JCA
   (`MessageDigest`, `Signature`, `Cipher`, `KeyPairGenerator`/`KeyFactory`,
   `KeyAgreement`) sont reconnues, avec ou sans le prefixe de package. Une

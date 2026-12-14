@@ -44,11 +44,15 @@
 //!   resolves to nothing. `createHash(config.digest)` is invisible here, and a
 //!   report that claimed otherwise would be inventing the value.
 //!
+//! [`DependencyReader`] reads lockfiles, manifests and SBOMs, and reports the
+//! cryptographic libraries they name, version verbatim (ADR-035).
+//!
 //! Configuration files are out of scope. TLS suites and key sizes written in a
 //! configuration format need a parser for that format, not a pattern applied to
 //! text.
 
 mod certificate;
+mod dependency;
 mod lang;
 mod rating;
 mod source;
@@ -61,12 +65,11 @@ use lexopt as _;
 use pqc_core::coverage::Coverage;
 use pqc_core::detector::ScanRequest;
 use pqc_core::error::CoreError;
-#[cfg(test)]
-use serde_json as _;
 use tree_sitter_go as _;
 use tree_sitter_rust as _;
 
 pub use certificate::CertificateDetector;
+pub use dependency::DependencyReader;
 pub use source::SourceDetector;
 
 /// Largest file a detector will read into memory.
@@ -110,7 +113,7 @@ pub fn within_size_limit(path: &std::path::Path) -> bool {
 /// [`CoreError::PermissionDenied`] when it cannot be read. Individual entries
 /// that cannot be read are counted, not raised.
 pub fn measure_coverage(request: &ScanRequest) -> Result<Coverage, CoreError> {
-    walk::inventory(request, &claimed_extensions())
+    walk::inventory(request, &claimed_extensions(), dependency::claims)
 }
 
 /// Every extension this build claims, from the detectors' own declarations.

@@ -470,6 +470,7 @@ mod tests {
                 profile: &profile,
                 assessment: Some(&assessment),
                 coverage: None,
+                components: &[],
                 scanned_root: root,
             })
             .expect("sarif rendering cannot fail");
@@ -556,6 +557,7 @@ mod tests {
                 profile: &profile,
                 assessment: None,
                 coverage: None,
+                components: &[],
                 scanned_root: "/srv/app",
             })
             .expect("sarif rendering cannot fail");
@@ -615,6 +617,7 @@ mod tests {
             profile: &profile,
             assessment: Some(&assessment),
             coverage: None,
+            components: &[],
             scanned_root: r"C:\srv\app",
         };
         assert_eq!(

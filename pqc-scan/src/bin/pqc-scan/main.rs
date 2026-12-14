@@ -15,6 +15,7 @@
 
 mod cbom;
 mod cli;
+mod components;
 mod csv;
 mod html;
 mod json;
@@ -31,7 +32,7 @@ use pqc_core::error::CoreError;
 use pqc_core::finding::Severity;
 use pqc_core::report::{ReportGenerator, ReportInput};
 use pqc_rules::StaticProfile;
-use pqc_scan::{measure_coverage, CertificateDetector, SourceDetector};
+use pqc_scan::{measure_coverage, CertificateDetector, DependencyReader, SourceDetector};
 use report::{JsonReport, TextReport};
 use sarif::SarifReport;
 use std::io::Write as _;
@@ -94,6 +95,9 @@ fn run(options: &Options, excluded: Vec<PathBuf>) -> Result<ExitCode, CoreError>
         findings.extend(detector.scan(&request)?);
     }
     findings.extend(CertificateDetector::new().scan(&request)?);
+    // Libraries are inventoried apart from findings: they carry no verdict and
+    // never change the exit status (ADR-035).
+    let components = DependencyReader::new().scan(&request)?;
 
     findings.retain(|finding| at_or_above(finding.severity, options.min_severity));
 
@@ -127,6 +131,7 @@ fn run(options: &Options, excluded: Vec<PathBuf>) -> Result<ExitCode, CoreError>
         profile: &options.profile,
         assessment: assessment.as_ref(),
         coverage: Some(&coverage),
+        components: &components,
         scanned_root: &scanned_root,
     };
 

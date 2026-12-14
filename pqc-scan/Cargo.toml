@@ -28,11 +28,10 @@ x509-cert = "0.3"
 der = "0.8"
 lexopt = "0.3"
 tree-sitter-java = "0.23.5"
+# Lecture des lockfiles et SBOM JSON (ADR-035). Voir docs/DEPENDENCIES.md.
+serde_json = "1.0.157"
 
 [dev-dependencies]
-# Utilisee uniquement pour valider la sortie JSON ecrite a la main, jamais
-# livree dans le binaire. Voir docs/DEPENDENCIES.md.
-serde_json = "1.0"
 
 [features]
 default = []

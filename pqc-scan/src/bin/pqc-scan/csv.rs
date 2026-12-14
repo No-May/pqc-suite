@@ -297,6 +297,7 @@ mod tests {
                 profile: &profile,
                 assessment: Some(&assessment),
                 coverage: None,
+                components: &[],
                 scanned_root: "/srv/app",
             })
             .expect("csv rendering cannot fail")
@@ -410,6 +411,7 @@ mod tests {
                 profile: &profile,
                 assessment: None,
                 coverage: None,
+                components: &[],
                 scanned_root: "/srv/app",
             })
             .expect("csv rendering cannot fail");
