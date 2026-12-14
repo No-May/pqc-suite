@@ -1981,6 +1981,13 @@ bloquer sur la dette.
 - `--fail-on new` : code 1 seulement pour un constat nouveau vulnerable a Shor,
   `non-compliant` ou `undetermined`. Les verdicts en echec deja presents ne
   font plus echouer le run dans ce mode, choix explicite de l'utilisateur.
+- **Convention de l'outil, pas exigence d'un referentiel** : un constat
+  nouveau casse par Shor bloque le cliquet meme si son verdict est
+  `transitional` (ou `compliant` a la date `--as-of`). Aucun referentiel
+  n'interdit d'introduire aujourd'hui un algorithme qu'il tolere jusqu'a une
+  echeance ; l'outil choisit de ne pas laisser grossir la dette a migrer. Le
+  run l'ecrit sur la sortie d'erreur (`ratchet: ... tool convention
+  (ADR-033), not a requirement of <profil>`), et `--help` le dit.
 - Serie `progress.history` reprise de la baseline et prolongee (100 points),
   affichee en texte et HTML : les comptes dans le temps sans stockage externe.
 - Exemple GitHub Actions avec televersement SARIF : `docs/BASELINE.md`.

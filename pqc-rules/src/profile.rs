@@ -617,21 +617,21 @@ static NIST_FIPS_203: &[Row] = &[
         Verdict::Compliant,
         Basis::Literal,
         "NIST IR 8547 (2026-10), sections 3.2.1 and 4.1.2; RFC 10024 (2026-08)",
-        "a hybrid is approved when at least one input comes from an approved scheme, here ML-KEM-768",
+        "a hybrid is approved when at least one input comes from an approved scheme, here ML-KEM-768, provided an SP 800-56C key-derivation method is applied to the concatenated secret Z' (IR 8547 section 3.2.1); in TLS 1.3 the secret enters the HKDF key schedule, an SP 800-56C two-step (extract-then-expand) derivation",
     ),
     Row::new(
         "SECP256R1MLKEM768",
         Verdict::Compliant,
         Basis::Literal,
         "NIST IR 8547 (2026-10), sections 3.2.1 and 4.1.2; RFC 10024 (2026-08)",
-        "a hybrid is approved when at least one input comes from an approved scheme, here ML-KEM-768",
+        "a hybrid is approved when at least one input comes from an approved scheme, here ML-KEM-768, provided an SP 800-56C key-derivation method is applied to the concatenated secret Z' (IR 8547 section 3.2.1); in TLS 1.3 the secret enters the HKDF key schedule, an SP 800-56C two-step (extract-then-expand) derivation",
     ),
     Row::new(
         "SECP384R1MLKEM1024",
         Verdict::Compliant,
         Basis::Literal,
         "NIST IR 8547 (2026-10), sections 3.2.1 and 4.1.2; RFC 10024 (2026-08)",
-        "a hybrid is approved when at least one input comes from an approved scheme, here ML-KEM-1024",
+        "a hybrid is approved when at least one input comes from an approved scheme, here ML-KEM-1024, provided an SP 800-56C key-derivation method is applied to the concatenated secret Z' (IR 8547 section 3.2.1); in TLS 1.3 the secret enters the HKDF key schedule, an SP 800-56C two-step (extract-then-expand) derivation",
     ),
     Row::new(
         "SSL-2.0",
@@ -691,17 +691,17 @@ static NIST_FIPS_203: &[Row] = &[
     ),
     Row::new(
         "MLKEM768X25519-SHA256",
-        Verdict::Compliant,
+        Verdict::Undetermined,
         Basis::Interpretation,
-        "NIST IR 8547 (2026-10), sections 3.2.1 and 4.1.2; FIPS 203",
-        "same rule as the TLS groups: a hybrid is approved when at least one input comes from an approved scheme, here ML-KEM-768; how SSH derives the key from the two secrets is not examined",
+        "NIST IR 8547 (2026-10), section 3.2.1; SP 800-56C Rev. 2 (2020-08), sections 2 and 4.1; SP 800-227 (2025-09), section 4.6.2; SP 800-135 Rev. 1 (2011-12), section 5.2; FIPS 203",
+        "ML-KEM-768 is approved (FIPS 203). IR 8547 section 3.2.1 allows the hybrid secret Z' = Z || T only when an SP 800-56C key-derivation method is applied to Z' (SP 800-227 section 4.6.2: approved combiners are SP 800-56C or SP 800-133 methods). mlkem768x25519-sha256 hashes the concatenation with SHA-256, without the counter and FixedInfo of the SP 800-56C one-step KDF, then feeds that hash as K to the SSH KDF of SP 800-135 Rev. 1 section 5.2, written for K from an SP 800-56A primitive: the chain is not literally covered, and no NIST or CMVP position on it was found",
     ),
     Row::new(
         "SNTRUP761X25519-SHA512",
         Verdict::Undetermined,
         Basis::Interpretation,
-        "NIST IR 8547 (2026-10), sections 3.2.1 and 4.1.2",
-        "« ML-KEM is the only approved post-quantum key-establishment scheme »; whether the X25519 half alone satisfies the hybrid rule of section 3.2.1 is expert judgement",
+        "NIST IR 8547 (2026-10), sections 3.2.1 and 4.1.2; SP 800-56A Rev. 3 (2018-04), appendix D, table 24; SP 800-227 (2025-09), section 4.6.2",
+        "neither half is approved: X25519 is not an SP 800-56A Rev. 3 scheme (table 24 lists only P-, K- and B- curves) and Streamlined NTRU Prime is not a FIPS KEM, so the condition of IR 8547 section 3.2.1 and SP 800-227 section 4.6.2 (at least one shared secret from SP 800-56A/56B or an approved KEM) is not met; no text read states the combination disallowed for key establishment, hence no literal non-compliant verdict",
     ),
 ];
 
@@ -2746,6 +2746,17 @@ mod tests {
             verdict(&ComplianceProfile::Cnsa2, "mlkem768x25519-sha256"),
             Verdict::NonCompliant
         );
+        // NIST: the SSH combiner (SHA-256 of the concatenation, then the
+        // SP 800-135 SSH KDF) is not literally an SP 800-56C derivation on Z'.
+        let nist = explain_at(
+            &ComplianceProfile::NistFips203,
+            "mlkem768x25519-sha256",
+            KeyStrength::Unknown,
+            "2026-12-14",
+        );
+        assert_eq!(nist.verdict, Verdict::Undetermined);
+        assert_eq!(nist.basis, Basis::Interpretation);
+        assert!(nist.rationale.contains("SP 800-56C"));
     }
 
     /// Golden table: every (profile, primitive) pair, its verdict at two
