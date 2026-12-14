@@ -246,6 +246,9 @@ impl ReportGenerator for CbomReport {
         for asset in &assets {
             write_component(&mut out, asset);
         }
+        for component in input.components {
+            write_library(&mut out, component);
+        }
         out.end_array();
 
         out.end_object();
@@ -386,6 +389,57 @@ fn write_component(out: &mut Json, asset: &Asset) {
         }
         out.end_array();
     }
+    out.end_object();
+}
+
+/// A library named by a dependency file, as a CycloneDX `library` component.
+///
+/// `version` is the string the file names, verbatim; `purl` is written only
+/// when that string is a plain version. Readiness facts travel in
+/// `properties`, each with its source, like the verdicts (ADR-035).
+fn write_library(out: &mut Json, component: &pqc_core::component::Component) {
+    out.begin_object();
+    out.key("type");
+    out.string("library");
+    out.key("bom-ref");
+    out.string(&format!("pkg/{}", component.id));
+    out.key("name");
+    out.string(&component.name);
+    if let Some(version) = &component.version {
+        out.key("version");
+        out.string(version);
+    }
+    if let Some(purl) = crate::components::purl(component) {
+        out.key("purl");
+        out.string(&purl);
+    }
+    out.key("description");
+    out.string(&format!(
+        "{} named by {}",
+        component.category, component.source_format
+    ));
+    out.key("properties");
+    out.begin_array();
+    write_property(out, "pqc-scan:ecosystem", &component.ecosystem);
+    write_property(out, "pqc-scan:source-file", &component.location.to_string());
+    write_property(
+        out,
+        "pqc-scan:library-table",
+        pqc_rules::libraries::TABLE_VERSION,
+    );
+    for (index, fact) in component.readiness.iter().enumerate() {
+        let prefix = format!("pqc-scan:readiness-{}", index + 1);
+        if let Some(sentence) = crate::components::sentence(component, index) {
+            write_property(out, &prefix, &sentence);
+        }
+        write_property(out, &format!("{prefix}:status"), fact.status.as_str());
+        if let Some(condition) = &fact.condition {
+            write_property(out, &format!("{prefix}:condition"), condition);
+        }
+        write_property(out, &format!("{prefix}:source"), &fact.source);
+        write_property(out, &format!("{prefix}:retrieved"), &fact.retrieved);
+    }
+    out.end_array();
     out.end_object();
 }
 

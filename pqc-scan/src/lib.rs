@@ -44,19 +44,25 @@
 //!   resolves to nothing. `createHash(config.digest)` is invisible here, and a
 //!   report that claimed otherwise would be inventing the value.
 //!
+//! [`DependencyReader`] reads lockfiles, manifests and SBOMs, and reports the
+//! cryptographic libraries they name, version verbatim (ADR-035).
+//!
 //! Configuration files are out of scope. TLS suites and key sizes written in a
 //! configuration format need a parser for that format, not a pattern applied to
 //! text.
 
 mod certificate;
+mod dependency;
 mod lang;
 mod rating;
 mod source;
 mod walk;
 
-// `lexopt` is used by the `pqc-scan` binary, `serde_json` by the tests that
-// validate its JSON output. `unused_crate_dependencies` is evaluated per
-// target and does not see either use from the library, so both are named here.
+// `lexopt`, `sha2`, `fips204`, `fips205`, `rand_core` (and `pqc-sign-hybrid`
+// with its feature) are used by the `pqc-scan` binary only.
+// `unused_crate_dependencies` is evaluated per target and does not see those
+// uses from the library, so they are named here. `serde_json` is a normal
+// dependency of the library itself (ADR-035) and needs no entry.
 use fips204 as _;
 use fips205 as _;
 use lexopt as _;
@@ -66,13 +72,12 @@ use pqc_core::error::CoreError;
 #[cfg(feature = "hybrid-signing")]
 use pqc_sign_hybrid as _;
 use rand_core as _;
-#[cfg(test)]
-use serde_json as _;
 use sha2 as _;
 use tree_sitter_go as _;
 use tree_sitter_rust as _;
 
 pub use certificate::CertificateDetector;
+pub use dependency::DependencyReader;
 pub use source::SourceDetector;
 
 /// Largest file a detector will read into memory.
@@ -116,7 +121,7 @@ pub fn within_size_limit(path: &std::path::Path) -> bool {
 /// [`CoreError::PermissionDenied`] when it cannot be read. Individual entries
 /// that cannot be read are counted, not raised.
 pub fn measure_coverage(request: &ScanRequest) -> Result<Coverage, CoreError> {
-    walk::inventory(request, &claimed_extensions())
+    walk::inventory(request, &claimed_extensions(), dependency::claims)
 }
 
 /// Every extension this build claims, from the detectors' own declarations.

@@ -168,6 +168,7 @@ impl ReportGenerator for HtmlReport {
         let summary = Summary::of(input.findings, input.assessment);
         write_headline(&mut out, &summary, input.findings.len());
         write_coverage(&mut out, input.coverage);
+        write_components(&mut out, input.components);
         write_severity_counts(&mut out, input.findings);
         write_compliance_counts(
             &mut out,
@@ -614,6 +615,59 @@ fn write_findings(out: &mut String, input: &ReportInput<'_>) {
 /// apostrophe is included even though the attributes here are double-quoted:
 /// an escape function whose correctness depends on how its callers quote is a
 /// function that breaks the day a caller changes.
+/// Libraries named by dependency files, with their sourced facts (ADR-035).
+///
+/// Absent when no dependency file named a known library, so a report on a
+/// tree without lockfiles does not grow an empty table.
+fn write_components(out: &mut String, components: &[pqc_core::component::Component]) {
+    if components.is_empty() {
+        return;
+    }
+    let _ = writeln!(
+        out,
+        "<h2>Cryptographic libraries</h2>
+<p>Named by dependency files (library table {}). A fact says what the library supports, not what this application negotiates.</p>
+<table>
+<thead><tr><th>File</th><th>Library</th><th>Ecosystem</th><th>Category</th><th>Sourced facts</th></tr></thead>
+<tbody>",
+        escape(pqc_rules::libraries::TABLE_VERSION)
+    );
+    for component in components {
+        let mut facts = String::new();
+        for (index, fact) in component.readiness.iter().enumerate() {
+            let line = crate::components::sentence(component, index).unwrap_or_default();
+            let condition = fact
+                .condition
+                .as_deref()
+                .map(|text| format!(" ({})", escape(text)))
+                .unwrap_or_default();
+            let _ = write!(
+                facts,
+                "<div>{}{condition} <a href=\"{}\">source</a>, retrieved {}</div>",
+                escape(&line),
+                escape(&fact.source),
+                escape(&fact.retrieved)
+            );
+        }
+        if facts.is_empty() {
+            facts.push_str("no sourced entry in the library table");
+        }
+        let _ = writeln!(
+            out,
+            "<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{facts}</td></tr>",
+            escape(&component.location.to_string()),
+            escape(&component.label()),
+            escape(&component.ecosystem),
+            escape(&component.category)
+        );
+    }
+    let _ = writeln!(
+        out,
+        "</tbody>
+</table>"
+    );
+}
+
 fn escape(raw: &str) -> String {
     let mut escaped = String::with_capacity(raw.len());
     for character in raw.chars() {
@@ -685,6 +739,7 @@ mod tests {
                 profile: &profile,
                 assessment: Some(&assessment),
                 coverage: None,
+                components: &[],
                 scanned_root: "/srv/app",
                 context: None,
                 progress: None,
@@ -784,6 +839,7 @@ mod tests {
                 profile: &profile,
                 assessment: None,
                 coverage: None,
+                components: &[],
                 scanned_root: "/srv/app",
                 context: None,
                 progress: None,
@@ -828,6 +884,7 @@ mod tests {
                 profile: &profile,
                 assessment: None,
                 coverage: None,
+                components: &[],
                 scanned_root: "/srv/app",
                 context: None,
                 progress: None,
@@ -897,6 +954,7 @@ mod tests {
                 profile: &profile,
                 assessment: None,
                 coverage: Some(&coverage),
+                components: &[],
                 scanned_root: "/srv/app",
                 context: None,
                 progress: None,
@@ -929,6 +987,7 @@ mod tests {
                 profile: &profile,
                 assessment: None,
                 coverage: Some(&coverage),
+                components: &[],
                 scanned_root: "/srv/app",
                 context: None,
                 progress: None,

@@ -18,6 +18,7 @@ mod baseline;
 mod cbom;
 mod cli;
 mod commands;
+mod components;
 mod context;
 mod csv;
 mod evidence;
@@ -44,7 +45,7 @@ use pqc_core::finding::Severity;
 use pqc_core::fingerprint::fingerprints;
 use pqc_core::report::{ReportGenerator, ReportInput};
 use pqc_rules::{StaticProfile, StaticRegistry};
-use pqc_scan::{measure_coverage, CertificateDetector, SourceDetector};
+use pqc_scan::{measure_coverage, CertificateDetector, DependencyReader, SourceDetector};
 use report::{JsonReport, TextReport};
 use sarif::SarifReport;
 use std::io::Write as _;
@@ -126,6 +127,8 @@ pub(crate) struct Scanned {
     pub(crate) as_of: ReferenceDate,
     pub(crate) declared: Option<ContextReport>,
     pub(crate) progress: Progress,
+    /// Cryptographic libraries named by lockfiles and SBOMs (ADR-035).
+    pub(crate) components: Vec<pqc_core::component::Component>,
 }
 
 impl Scanned {
@@ -138,6 +141,7 @@ impl Scanned {
             scanned_root: &self.scanned_root,
             context: self.declared.as_ref(),
             progress: Some(&self.progress),
+            components: &self.components,
             strict_declarations: options.strict_declarations,
         }
     }
@@ -164,6 +168,9 @@ pub(crate) fn scan(options: &Options, excluded: Vec<PathBuf>) -> Result<Scanned,
         findings.extend(detector.scan(&request)?);
     }
     findings.extend(CertificateDetector::new().scan(&request)?);
+    // Libraries are inventoried apart from findings: they carry no verdict and
+    // never change the exit status (ADR-035).
+    let components = DependencyReader::new().scan(&request)?;
 
     findings.retain(|finding| at_or_above(finding.severity, options.min_severity));
 
@@ -211,6 +218,7 @@ pub(crate) fn scan(options: &Options, excluded: Vec<PathBuf>) -> Result<Scanned,
         as_of,
         declared,
         progress,
+        components,
     })
 }
 
