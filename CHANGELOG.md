@@ -8,6 +8,9 @@ reste stable ; avant 1.0, une version mineure peut la changer.
 
 ### Ajoute
 
+- **Terraform** (ADR-037) : `aws_kms_key` (specification et usage de cle) et
+  `tls_private_key` (algorithme, taille, courbe), valeurs litterales seulement.
+
 - **Inventaire des dependances** (ADR-035, ADR-036) : `Cargo.lock`,
   `package-lock.json`, `yarn.lock`, `pnpm-lock.yaml`, `go.mod`/`go.sum`,
   `requirements.txt`, `poetry.lock`, `Pipfile.lock`, `pom.xml`,

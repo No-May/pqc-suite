@@ -1964,3 +1964,36 @@ porte une edition (`TABLE_VERSION`) imprimee dans chaque rapport.
 **Sources lues le 2026-12-14.** OpenSSL 3.5 release notes ; Go 1.24 et Go 1.26
 release notes ; rustls 0.23.22 et 0.23.27 (GitHub releases) ; aws-lc-rs
 v1.12.0 (GitHub releases) ; pyca/cryptography changelog (47.0.0, 48.0.0).
+
+## ADR-037 - Terraform : la specification de cle ecrite, et rien d'autre
+
+**Contexte.** Les cles des services geres (AWS KMS) et les cles generees par
+Terraform (`tls_private_key`) sont declarees dans le code d'infrastructure,
+avec leur taille. C'est souvent la seule trace ecrite de ces cles.
+
+**Decision.** Un detecteur `TerraformDetector` (nouveau `DetectorKind::Configuration`)
+lit les fichiers `.tf` et ne rapporte que les valeurs litterales des blocs
+`resource` de premier niveau. Valeurs verifiees le 2026-12-14 dans la
+documentation des fournisseurs :
+
+- `aws_kms_key` (registry.terraform.io, hashicorp/aws) : `customer_master_key_spec`
+  ou `key_spec` (`RSA_2048/3072/4096`, `ECC_NIST_P256/P384/P521`,
+  `ECC_SECG_P256K1`, `ML_DSA_44/65/87`, `ECC_NIST_EDWARDS25519`) et
+  `key_usage` (`SIGN_VERIFY`, `ENCRYPT_DECRYPT`, `KEY_AGREEMENT`).
+  RSA + `SIGN_VERIFY` donne `RSA-SIGNATURE`, RSA + `ENCRYPT_DECRYPT` donne
+  `RSA-KEY-TRANSPORT`, ECC + `SIGN_VERIFY` donne `ECDSA`, ECC + `KEY_AGREEMENT`
+  donne `ECDH`, avec la taille ou la courbe.
+- `tls_private_key` (hashicorp/tls) : `algorithm` (`RSA`, `ECDSA`, `ED25519`),
+  `rsa_bits`, `ecdsa_curve` (`P224` a `P521`). Une cle RSA y est classee
+  `RSA-SIGNATURE` avec une reserve ecrite dans la remediation : le fichier ne
+  dit pas si elle signe ou transporte.
+
+**Ce qui n'est pas rapporte.** Une valeur issue d'une variable ou d'une
+interpolation ; un attribut absent, meme quand le fournisseur documente un
+defaut (`key_usage` vaut `ENCRYPT_DECRYPT` par defaut, `rsa_bits` 2048) : le
+defaut n'est pas ecrit dans le fichier. `SYMMETRIC_DEFAULT`, `HMAC_*` et `SM2`
+n'ont pas de ligne dans le registre. Les blocs imbriques et les modules ne
+sont pas suivis.
+
+**Limites.** `aws_acm_certificate`, `google_kms_crypto_key` et
+`azurerm_key_vault_key` ne sont pas encore couverts.

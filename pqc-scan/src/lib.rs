@@ -56,6 +56,7 @@ mod dependency;
 mod lang;
 mod rating;
 mod source;
+mod terraform;
 mod walk;
 
 // `lexopt` is used by the `pqc-scan` binary, `serde_json` by the tests that
@@ -71,6 +72,7 @@ use tree_sitter_rust as _;
 pub use certificate::CertificateDetector;
 pub use dependency::DependencyReader;
 pub use source::SourceDetector;
+pub use terraform::TerraformDetector;
 
 /// Largest file a detector will read into memory.
 ///
@@ -126,6 +128,7 @@ fn claimed_extensions() -> Vec<&'static str> {
         .iter()
         .flat_map(|spec| spec.extensions.iter().copied())
         .chain(certificate::EXTENSIONS.iter().copied())
+        .chain(terraform::EXTENSIONS.iter().copied())
         .collect();
     extensions.sort_unstable();
     extensions.dedup();
