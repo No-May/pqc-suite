@@ -40,6 +40,24 @@ reste stable ; avant 1.0, une version mineure peut la changer.
   compare la version nommee. Rendu en texte, JSON, HTML et CBOM (composants
   `library`). Aucun verdict, aucun effet sur le code de sortie.
 
+- **Publications signees deux fois** : ML-DSA-87 (secret `PQC_SCAN_SIGNING_KEY`) et
+  SLH-DSA-SHA2-192s (secret `PQC_SCAN_SIGNING_KEY_SLHDSA`), fichiers `.mldsa87.sig` et
+  `.slhdsa192s.sig`, verifiables par un build Rust 1.85 (ADR-045).
+- **SLH-DSA (FIPS 205)** : `keygen --algorithm slh-dsa-sha2-{128s,192s,256s}`,
+  signature post-quantique conforme ANSSI seule, crate `fips205`, 12 vecteurs NIST
+  ACVP keyGen (ADR-043).
+- **Hybride ML-DSA + ECDSA P-384** derriere la feature `hybrid-signing`
+  (Rust 1.87+), format v2, composition ET (ADR-044). Le build par defaut reste
+  en Rust 1.85.
+- **Signature ML-DSA (FIPS 204)** : `pqc-scan keygen`, `sign`, `verify` (ML-DSA-65,
+  ML-DSA-87 pour CNSA 2.0), crate `fips204`, vecteurs NIST ACVP keyGen (ADR-041).
+  Publications signees si le secret `PQC_SCAN_SIGNING_KEY` existe (ADR-042,
+  `docs/SIGNING.md`).
+- **`pqc-scan evidence`** : dossier de preuve reproductible (rapports JSON, SARIF,
+  HTML, CBOM et `manifest.json` : SHA-256 du binaire, empreinte des regles,
+  profil, `--as-of`, SHA-256 des fichiers scannes, correspondance
+  reglementaire « relevant to » ANSSI/NIST/BSI/CNSA et NIS 2/DORA verifiee sur
+  EUR-Lex). Manifeste identique a l'octet a entrees egales (ADR-040).
 - Cliquet : un nouveau site hybride declare ne bloque pas `--fail-on new` par
   defaut, seulement avec `--strict-declarations` (ADR-034).
 - **`--fail-on new-including-grover`** : option du cliquet qui fait aussi

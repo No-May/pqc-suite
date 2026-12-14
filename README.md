@@ -194,6 +194,16 @@ la visee post-quantique, les durees de Mosca et l'exposition : voir
 `--baseline rapport.json --fail-on new` ne fait echouer que les constats
 nouveaux : voir [docs/BASELINE.md](docs/BASELINE.md) (exemple GitHub Actions).
 
+### Dossier de preuve pour un audit
+
+```bash
+pqc-scan evidence --out preuve/ --as-of 2026-12-14 --profile anssi-2026 ./src
+```
+
+Produit les rapports et un `manifest.json` rejouable (binaire, regles, date,
+SHA-256 de chaque fichier). La section reglementaire dit « relevant to », jamais
+« conforme » : voir ADR-040 dans `docs/ARCHITECTURE.md`.
+
 ## Controles locaux
 
 ```bash

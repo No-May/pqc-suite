@@ -2309,3 +2309,197 @@ tous les formats ; les versions de protocole sortent en CBOM avec
 (ADR-035) dans la `properties` du run (`pqc-scan:components`), format du JSON ;
 le CSV reste un tableau de constats, sans ligne de bibliotheque, pour ne pas
 changer ses colonnes.
+
+## ADR-040 - Dossier de preuve reproductible (`pqc-scan evidence`)
+
+**Contexte.** Un auditeur ne lit pas un rapport, il le rejoue. Il lui faut
+savoir quel binaire, quelles regles, quelle date d'evaluation et quels
+fichiers ont produit chaque constat.
+
+**Decision.** `pqc-scan evidence --out <DIR> [--as-of D] <PATH>` ecrit
+`report.json`, `report.sarif`, `report.html`, `cbom.cdx.json` et
+`manifest.json` (schema `pqc-scan-evidence/1`). Le manifeste porte : version,
+SHA-256 du binaire en cours d'execution (`null` s'il est illisible, jamais
+devine), `rulesSha256` (SHA-256 des sources `registry.rs`, `table.rs`,
+`profile.rs` embarquees par `pqc_rules::rule_sources`), profil, `asOf` et
+son origine, racine, exclusions, SHA-256 et taille de chaque fichier regulier
+sous la racine (tries, separateur `/`, liens non suivis, le dossier de sortie
+exclu), SHA-256 de chaque rapport, et une section `regulatoryMapping`.
+
+**Determinisme.** Meme binaire + meme arbre + meme `--as-of` = manifeste
+identique a l'octet (test `pqc-scan/tests/evidence.rs`). Sans `--as-of`, la
+date du jour est utilisee et le manifeste le dit (`asOfSource`).
+
+**Correspondance reglementaire : « relevant to », jamais « compliance ».**
+Pour chaque constat, le verdict des quatre profils integres (ANSSI PG-083,
+NIST IR 8547, BSI TR-02102-1, CNSA 2.0) avec sa citation, sa base et son
+echeance, issus des tables d'ADR-029. S'y ajoutent sept clauses europeennes,
+verifiees le 2026-12-14 sur le texte officiel EUR-Lex, qui demandent une
+politique cryptographique, un choix d'algorithmes, une gestion de cles ou de
+l'agilite cryptographique : NIS 2 (directive (UE) 2022/2555) art. 21(2)(h) ;
+reglement d'execution (UE) 2024/2690, annexe, points 9.1 et 9.2 a) a c) ;
+DORA (reglement (UE) 2022/2554) art. 9(2) ; RTS (reglement delegue (UE)
+2024/1774) art. 6(2), 6(4), 7(1) et 7(4). Ces textes ne fixent aucune liste
+d'algorithmes : un inventaire est une *entree* de ces obligations, pas la
+preuve qu'elles sont tenues.
+
+**Confidentialite.** `--anonymize` omet la liste des fichiers (seul le
+compte reste) et les exclusions ; `--file-hashes none` omet la liste sans
+anonymiser les rapports.
+
+**Limite.** Le SHA-256 du binaire n'a de valeur que si le binaire est lui-meme
+verifie (signature de publication, ADR-042).
+
+**Contexte declare et code de sortie (integration avec ADR-030 a ADR-034).**
+`evidence` effectue le meme scan qu'un run simple : `pqc.toml` (ou
+`--context`), `--baseline` et `--strict-declarations` s'appliquent aux
+rapports du dossier, et le code de sortie vient de la meme fonction
+(`fails_gate`) : un indetermine qui repose seulement sur une declaration ne
+fait echouer ni par son verdict ni par sa severite, sauf
+`--strict-declarations`. Le manifeste porte `context` (fichier et SHA-256,
+ou `none`) et `strictDeclarations`, pour qu'un rejeu prouve qu'il a utilise
+les memes declarations.
+
+**Schema.** L'identifiant reste `pqc-scan-evidence/1` : le format n'a jamais
+ete publie, et les champs `context` et `strictDeclarations` sont additifs (un
+lecteur de la version precedente les ignore). Un changement incompatible
+changerait le numero.
+
+
+## ADR-041 - Signature ML-DSA : crate `fips204`, pas d'hybride pour l'instant
+
+**Contexte.** Un dossier de preuve (ADR-040) et un binaire publie n'ont de
+valeur que s'ils sont authentifies. Un outil post-quantique doit signer en
+post-quantique : ML-DSA (FIPS 204).
+
+**Choix de l'implementation.**
+- RustCrypto `ml-dsa` : 0.1.3 et 0.1.2 corrigent des defauts de temps
+  constant (0.1.2 « Fixed constant time issues », 0.1.3 multiplications
+  dependantes des operandes sur Cortex-M3) mais declarent `rust-version`
+  1.87. La seule version compatible avec la MSRV 1.85 (0.1.1) n'a pas ces
+  correctifs : ecartee.
+- `fips204` 0.5.1 (integritychain) : `rust-version` 1.85, sans `unsafe`,
+  `no_std`, trois dependances (`sha3` 0.10, `rand_core` 0.6, `zeroize`),
+  revendique le temps constant par tentative (revue de source et mesures
+  dudect), et execute les vecteurs NIST ACVP, Wycheproof et CCTV. **Retenue.**
+  Aucun audit independant publie n'est connu, pas plus que pour `ml-dsa`.
+- `libcrux-ml-dsa` (verifie formellement en partie) : 0.0.x, MSRV 1.88 sur
+  la derniere version. `aws-lc-rs` : C et chaine de compilation. Ecartees.
+
+Les vecteurs NIST ACVP keyGen (10 cas, ML-DSA-65 et -87) sont rejoues dans les
+tests de `pqc-scan` pour verifier l'implementation effectivement liee.
+
+**Pas d'hybride, et pourquoi c'est dit.** La table ANSSI de ce projet classe
+ML-DSA seul `non-compliant` (PG-083, RegleSecuAsym : hybrider avec une
+signature classique) et le BSI le recommande hybride. Le partenaire classique
+pertinent est ECDSA P-384 (nomme par l'ANSSI, recommande par le BSI). Or la
+pile RustCrypto P-384 compatible 1.85 (`p384` 0.13) tire `crypto-bigint`
+0.5.5, vise par RUSTSEC-2026-0387 (correctif en 0.7.6, MSRV 1.87). Ed25519 ne
+resoudrait rien : non nomme par l'ANSSI, non recommande par le BSI (meme
+table). Decision : ML-DSA seul, format versionne (`v1`) pour ajouter une
+composante ECDSA P-384 quand la MSRV atteindra 1.87. Consequence assumee : une
+signature `pqc-scan` n'est pas une signature conforme PG-083 ; elle l'est
+au sens CNSA 2.0 avec `ml-dsa-87`. ML-DSA-65 par defaut (categorie 3).
+
+**Parametres.** ML-DSA pur, hedged, contexte `pqc-scan/v1`, graine de 32
+octets stockee (RFC 9881), auto-verification avant ecriture de chaque
+signature. Formats : `docs/SIGNING.md`.
+
+## ADR-042 - Les publications sont signees en ML-DSA, si la cle existe
+
+**Decision.** Un job `sign` de `release.yml`, apres `build` et `sbom` :
+compile `pqc-scan` depuis le tag (`--locked`), signe les cinq archives et le
+SBOM avec la cle du secret `PQC_SCAN_SIGNING_KEY` (ecrite en 0600 dans
+`RUNNER_TEMP`, effacee par `trap`), verifie contre `docs/release-signing.pub` (noms remplaces par ADR-045)
+et depose les `.sig` et la cle publique. Les sommes SHA-256 restent.
+
+**Secret absent : avertissement et succes.** Le depot ne peut pas creer le
+secret lui-meme ; bloquer toute publication en attendant serait pire. Les
+notes de publication disent comment reconnaitre une publication non signee.
+**Secret present mais cle publique non commitee : echec**, car une signature
+verifiee contre une cle que personne ne peut connaitre ne prouve rien.
+
+
+## ADR-043 - SLH-DSA (FIPS 205) : une signature post-quantique conforme ANSSI seule
+
+**Contexte.** ADR-041 a laisse ML-DSA seul, que la table ANSSI du projet classe
+`non-compliant` (RegleSecuAsym : hybrider). La meme table classe SLH-DSA
+`compliant` : « ANSSI-PG-083 v3.00 (2026-03-20), section 2.2.3 », « named
+conformant to RegleSecuAsym and ReglePQSecuAsym, usable as is after 2030 ».
+PG-083 section 2.2 precise, pour les mecanismes de signature « basés sur une ou
+plusieurs primitives symétriques, par exemple une fonction de hachage », qu'ils
+sont « conformes aux règles RègleSécuAsym et RèglePQSécuAsym. Pour ces
+mécanismes, le recours à l'hybridation demeure conforme, mais optionnel. »
+
+**Decision.** `keygen --algorithm slh-dsa-sha2-{128s,192s,256s}`, crate
+`fips205` 0.5.0 (meme auteur que `fips204`, `rust-version` 1.85, vecteurs ACVP
+dans son depot). 12 vecteurs NIST ACVP keyGen rejoues dans les tests. Format v1
+conserve : le champ `algorithm` distingue les jeux. CNSA 2.0 exclut SLH-DSA
+(« not part of CNSA and is not approved for any use in NSS ») : ML-DSA-87 reste
+le choix CNSA. Jeux SHA2 « s » seulement ; 192s conseille (categorie 3, plage
+BSI 192/256). Le defaut de `keygen` reste ML-DSA-65, pour ne pas changer le
+comportement existant.
+
+## ADR-044 - Hybride ML-DSA + ECDSA P-384 derriere une feature Rust 1.87
+
+**Decision de l'utilisateur :** prendre en charge les deux MSRV. Le build par
+defaut reste en 1.85 (scanner, ML-DSA, SLH-DSA). La feature `hybrid-signing`
+de `pqc-scan` lie la crate `pqc-sign-hybrid` (ECDSA P-384, `p384` 0.14 avec
+`crypto-bigint` 0.7.12, hors RUSTSEC-2026-0387), qui declare
+`rust-version = 1.87`.
+
+**Hors workspace.** `pqc-sign-hybrid` est exclue du workspace
+(`exclude`) : sinon `cargo check --workspace` en 1.85 la compilerait. Le job
+`msrv` ne passe plus `--all-features` ; un job `hybrid-signing` compile et
+teste la feature sur 1.87. Les binaires de publication sont compiles avec
+`--features hybrid-signing`.
+
+**Combineur.** Concatenation des deux signatures, valide si et seulement si
+les deux le sont (PG-083 v3.00, section 2.2, « Modes d'hybridation
+conformes », signatures). Chaque moitie signe un message lie aux deux cles
+publiques et a l'identifiant du combineur, pour empecher le retrait d'une
+moitie. Format v2. ECDSA P-384 est nomme par l'ANSSI (section 2.2.1.2) et
+recommande par le BSI.
+
+**Limite.** Un binaire compile en 1.85 ne peut pas verifier les signatures
+hybrides ; il les refuse explicitement.
+
+**Licence.** `subtle` (BSD-3-Clause) est tiree par la pile P-384. Au
+2026-12-14, `cargo deny check` reste vert sans l'ajouter a la liste, la crate
+n'etant pas dans le graphe du workspace.
+
+## ADR-045 - Publications signees deux fois : ML-DSA-87 et SLH-DSA-SHA2-192s
+
+*Numerotation : la plage 040-044 reservee au flux preuve/signature est
+pleine (ADR-040 a ADR-044 attribues) ; ce numero est conserve hors plage
+plutot que de renumeroter des ADR deja cites.*
+
+**Decision de l'utilisateur.** Chaque archive et le SBOM recoivent deux
+signatures detachees : ML-DSA-87 (CNSA 2.0), depuis le secret
+`PQC_SCAN_SIGNING_KEY`, et SLH-DSA-SHA2-192s (conforme ANSSI seul, dans la
+plage recommandee par le BSI), depuis `PQC_SCAN_SIGNING_KEY_SLHDSA`. Les deux
+sont verifiables par un build Rust 1.85. Fichiers publies :
+`<fichier>.mldsa87.sig` et `<fichier>.slhdsa192s.sig`, plus les cles
+publiques `release-signing-mldsa87.pub` et `release-signing-slhdsa192s.pub`.
+Cles publiques du depot : `docs/release-signing-mldsa87.pub` et
+`docs/release-signing-slhdsa192s.pub`.
+
+**Independance.** Chaque secret absent donne un avertissement et saute
+seulement sa signature. Secret present sans cle publique commitee, ou cle d'un
+autre algorithme : echec.
+
+**Implementation.** `scripts/release-sign.sh`, appele une fois par
+algorithme. `pqc-scan sign` ecrit `<fichier>.sig` ; le script verifie puis
+renomme en `<fichier>.<suffixe>.sig`. Pour verifier, l'utilisateur copie la
+signature voulue en `<fichier>.sig`. Le signataire est compile sans
+`hybrid-signing`.
+
+**Hybride non produit** pour les publications : il exigerait la feature
+Rust 1.87 pour etre verifie, et SLH-DSA couvre deja l'exigence ANSSI
+d'hybridation. Ecarte pour rester simple.
+
+## ADR-043 - complement
+
+Variantes SHAKE de SLH-DSA : non proposees pour l'instant. Travail futur
+possible si un utilisateur en a besoin ; le format v1 les accueillerait par
+le champ `algorithm`.

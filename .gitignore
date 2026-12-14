@@ -57,3 +57,6 @@ cargo-audit-report.json
 *.swp
 .DS_Store
 Thumbs.db
+
+# Crate exclue du workspace (ADR-044) : sa cible de compilation lui est propre.
+/pqc-sign-hybrid/target/

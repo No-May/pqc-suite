@@ -19,6 +19,24 @@ updates:
         update-types:
           - patch
 
+  # Crate hors workspace (ADR-044), avec son propre Cargo.lock.
+  - package-ecosystem: cargo
+    directory: "/pqc-sign-hybrid"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Paris
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(deps)"
+    labels:
+      - dependencies
+    groups:
+      patch-updates:
+        update-types:
+          - patch
+
   - package-ecosystem: github-actions
     directory: "/"
     schedule:

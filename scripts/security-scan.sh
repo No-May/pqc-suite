@@ -77,10 +77,11 @@ fi
 
 if available cargo-audit "cargo install cargo-audit --locked"; then
     run "cargo audit" cargo audit --deny warnings
+    run "cargo audit (pqc-sign-hybrid)" cargo audit --deny warnings --file pqc-sign-hybrid/Cargo.lock
 fi
 
 if available cargo-deny "cargo install cargo-deny --locked"; then
-    run "cargo deny" cargo deny check
+    run "cargo deny" cargo deny --all-features check
 fi
 
 if available semgrep "pipx install semgrep"; then

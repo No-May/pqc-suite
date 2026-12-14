@@ -60,13 +60,21 @@ mod source;
 mod terraform;
 mod walk;
 
-// `lexopt` is used by the `pqc-scan` binary, `serde_json` by the tests that
-// validate its JSON output. `unused_crate_dependencies` is evaluated per
-// target and does not see either use from the library, so both are named here.
+// `lexopt`, `sha2`, `fips204`, `fips205`, `rand_core` (and `pqc-sign-hybrid`
+// with its feature) are used by the `pqc-scan` binary only.
+// `unused_crate_dependencies` is evaluated per target and does not see those
+// uses from the library, so they are named here. `serde_json` is a normal
+// dependency of the library itself (ADR-035) and needs no entry.
+use fips204 as _;
+use fips205 as _;
 use lexopt as _;
 use pqc_core::coverage::Coverage;
 use pqc_core::detector::ScanRequest;
 use pqc_core::error::CoreError;
+#[cfg(feature = "hybrid-signing")]
+use pqc_sign_hybrid as _;
+use rand_core as _;
+use sha2 as _;
 use tree_sitter_go as _;
 use tree_sitter_rust as _;
 

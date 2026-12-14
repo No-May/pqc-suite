@@ -66,3 +66,8 @@ rules:
           - pattern: $X.append(true)
       - pattern-not-inside: |
           mod tests { ... }
+      # Seule exception : les fichiers que l'utilisateur designe lui-meme
+      # (`evidence --out`, signatures `.sig`, ADR-040/041). Une seule fonction,
+      # nommee, dans commands.rs : un journal ecrit ailleurs reste refuse.
+      - pattern-not-inside: |
+          fn write_requested_output(...) -> $R { ... }

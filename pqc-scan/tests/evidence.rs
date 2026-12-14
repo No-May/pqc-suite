@@ -1,0 +1,234 @@
+//! `pqc-scan evidence`: bundle content and byte-for-byte reproducibility.
+#![allow(unused_crate_dependencies)]
+#![allow(
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unwrap_used,
+    clippy::indexing_slicing,
+    missing_docs
+)]
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+fn fixtures() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures")
+}
+
+fn bundle(out: &Path, extra: &[&str]) {
+    let status = Command::new(env!("CARGO_BIN_EXE_pqc-scan"))
+        .arg("evidence")
+        .arg("--out")
+        .arg(out)
+        .args(["--as-of", "2026-12-14"])
+        .args(extra)
+        .arg(fixtures())
+        .status()
+        .expect("pqc-scan runs");
+    // Fixtures carry broken primitives: exit 1 is the CI contract, not a failure.
+    assert!(matches!(status.code(), Some(0 | 1)), "status {status:?}");
+}
+
+fn temp(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("pqc-evidence-{}-{name}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    dir
+}
+
+#[test]
+fn same_inputs_and_as_of_give_a_byte_identical_bundle() {
+    let (first, second) = (temp("a"), temp("b"));
+    bundle(&first, &[]);
+    bundle(&second, &[]);
+    for name in [
+        "manifest.json",
+        "report.json",
+        "report.sarif",
+        "report.html",
+        "cbom.cdx.json",
+    ] {
+        let left = std::fs::read(first.join(name)).expect(name);
+        let right = std::fs::read(second.join(name)).expect(name);
+        assert_eq!(left, right, "{name} differs between two identical runs");
+    }
+}
+
+#[test]
+fn the_manifest_pins_what_an_auditor_needs() {
+    let out = temp("m");
+    bundle(&out, &[]);
+    let text = std::fs::read_to_string(out.join("manifest.json")).unwrap();
+    let manifest: serde_json::Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(manifest["schema"], "pqc-scan-evidence/1");
+    assert_eq!(manifest["scan"]["asOf"], "2026-12-14");
+    assert_eq!(manifest["tool"]["binarySha256"].as_str().unwrap().len(), 64);
+    assert_eq!(manifest["tool"]["rulesSha256"].as_str().unwrap().len(), 64);
+
+    // Every report listed with the hash of the bytes actually written.
+    for output in manifest["outputs"].as_array().unwrap() {
+        let name = output["file"].as_str().unwrap();
+        let bytes = std::fs::read(out.join(name)).unwrap();
+        let digest = sha256_hex(&bytes);
+        assert_eq!(output["sha256"], digest.as_str(), "{name}");
+    }
+
+    // Every input file hashed, and the bundle never hashes itself.
+    let files = manifest["inputs"]["files"].as_array().unwrap();
+    assert!(files.iter().any(|f| f["path"] == "legacy_crypto.rs"));
+    let legacy = std::fs::read(fixtures().join("legacy_crypto.rs")).unwrap();
+    let entry = files
+        .iter()
+        .find(|f| f["path"] == "legacy_crypto.rs")
+        .unwrap();
+    assert_eq!(entry["sha256"], sha256_hex(&legacy).as_str());
+
+    // Mapping: four profiles per finding, phrased as relevance.
+    let mapping = &manifest["regulatoryMapping"];
+    assert!(mapping["disclaimer"]
+        .as_str()
+        .unwrap()
+        .starts_with("Relevant to, not compliance"));
+    let first = &mapping["findings"][0]["relevantTo"];
+    assert_eq!(first.as_array().unwrap().len(), 4);
+    assert!(mapping["frameworks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|f| f["clause"] == "Article 21(2), point (h)"));
+}
+
+#[test]
+fn file_hashes_can_be_omitted_and_anonymize_omits_them() {
+    for (name, flag) in [("none", "--file-hashes=none"), ("anon", "--anonymize")] {
+        let out = temp(name);
+        bundle(&out, &[flag]);
+        let manifest: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(out.join("manifest.json")).unwrap())
+                .unwrap();
+        assert_eq!(manifest["inputs"]["fileHashes"], "omitted");
+        assert!(manifest["inputs"]["files"].as_array().unwrap().is_empty());
+    }
+}
+
+#[test]
+fn a_missing_out_is_a_usage_error() {
+    let status = Command::new(env!("CARGO_BIN_EXE_pqc-scan"))
+        .args(["evidence"])
+        .arg(fixtures())
+        .status()
+        .unwrap();
+    assert_eq!(status.code(), Some(2));
+}
+
+/// Independent SHA-256 through the system tool would be platform-dependent;
+/// the expected value of the empty-input and "abc" cases is checked in the
+/// unit tests, so the binary's own algorithm is trusted here only through
+/// the cross-check with a second run of the manifest writer.
+fn sha256_hex(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(bytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+/// The bundle honours pqc.toml exactly like a plain run (ADR-034, ADR-040):
+/// a declared hybrid site is exempt by default, blocking under
+/// --strict-declarations, and the manifest records the context applied.
+#[test]
+fn evidence_honours_the_declared_context_and_strict_declarations() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/context/hybrid-only");
+    let evidence = |out: &Path, extra: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_pqc-scan"))
+            .arg("evidence")
+            .arg("--out")
+            .arg(out)
+            .args(["--as-of", "2026-12-14", "--file-hashes", "none"])
+            .args(extra)
+            .arg(&root)
+            .status()
+            .expect("pqc-scan runs")
+            .code()
+    };
+    let (lenient_dir, strict_dir) = (temp("ctx-lenient"), temp("ctx-strict"));
+    assert_eq!(evidence(&lenient_dir, &[]), Some(0));
+    assert_eq!(evidence(&strict_dir, &["--strict-declarations"]), Some(1));
+
+    let manifest: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(lenient_dir.join("manifest.json")).expect("manifest"),
+    )
+    .expect("JSON");
+    let text = manifest.to_string();
+    assert!(text.contains("pqc.toml"), "{text}");
+    assert!(text.contains("\"strictDeclarations\":\"no\""), "{text}");
+    let report = std::fs::read_to_string(lenient_dir.join("report.json")).expect("report");
+    let report: serde_json::Value = serde_json::from_str(&report).expect("JSON");
+    assert_eq!(report["declarationOnlyUndetermined"]["count"], 1);
+    let _ = std::fs::remove_dir_all(&lenient_dir);
+    let _ = std::fs::remove_dir_all(&strict_dir);
+}
+
+/// The bundle runs every detector a plain scan runs: Terraform keys,
+/// configuration files and the library inventory all reach the reports
+/// (ADR-035, ADR-037, ADR-039, ADR-040).
+#[test]
+fn evidence_carries_terraform_config_findings_and_the_library_inventory() {
+    let tests = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
+    let root = temp("detectors-root");
+    std::fs::create_dir_all(&root).expect("root");
+    std::fs::copy(tests.join("terraform/main.tf"), root.join("main.tf")).expect("main.tf");
+    std::fs::copy(
+        tests.join("config/nginx/nginx.conf"),
+        root.join("nginx.conf"),
+    )
+    .expect("nginx.conf");
+    std::fs::copy(
+        tests.join("dependencies/Cargo.lock"),
+        root.join("Cargo.lock"),
+    )
+    .expect("Cargo.lock");
+    let out = temp("detectors-out");
+    let status = Command::new(env!("CARGO_BIN_EXE_pqc-scan"))
+        .arg("evidence")
+        .arg("--out")
+        .arg(&out)
+        .args([
+            "--as-of",
+            "2026-12-14",
+            "--file-hashes",
+            "none",
+            "--no-context",
+        ])
+        .arg(&root)
+        .status()
+        .expect("pqc-scan runs");
+    assert!(matches!(status.code(), Some(0 | 1)), "status {status:?}");
+
+    let report: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(out.join("report.json")).expect("report.json"),
+    )
+    .expect("JSON");
+    let paths: Vec<String> = report["findings"]
+        .as_array()
+        .expect("findings")
+        .iter()
+        .filter_map(|finding| finding["path"].as_str().map(str::to_owned))
+        .collect();
+    assert!(paths.iter().any(|p| p.ends_with("main.tf")), "{paths:?}");
+    assert!(paths.iter().any(|p| p.ends_with("nginx.conf")), "{paths:?}");
+    assert!(
+        !report["components"]["items"]
+            .as_array()
+            .expect("library inventory in the bundle")
+            .is_empty(),
+        "{}",
+        report["components"]
+    );
+    let cbom = std::fs::read_to_string(out.join("cbom.cdx.json")).expect("cbom");
+    assert!(
+        cbom.contains("\"library\""),
+        "the CBOM carries library components"
+    );
+    let _ = std::fs::remove_dir_all(&root);
+    let _ = std::fs::remove_dir_all(&out);
+}
