@@ -35,12 +35,15 @@
 //! `docs/SECURITY.md` checkable from the type signatures.
 
 pub mod algorithm;
+pub mod baseline;
 pub mod compliance;
 pub mod component;
+pub mod context;
 pub mod coverage;
 pub mod detector;
 pub mod error;
 pub mod finding;
+pub mod fingerprint;
 pub mod report;
 pub mod rule;
 pub mod summary;

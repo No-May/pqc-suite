@@ -183,6 +183,17 @@ doit pas se declarer satisfait.
 
 `pqc-scan --help` liste les options.
 
+### Contexte declare
+
+Un `pqc.toml` a la racine (ou `--context FICHIER`) declare, par composant,
+la visee post-quantique, les durees de Mosca et l'exposition : voir
+[docs/CONTEXT.md](docs/CONTEXT.md).
+
+### Progression et cliquet en CI
+
+`--baseline rapport.json --fail-on new` ne fait echouer que les constats
+nouveaux : voir [docs/BASELINE.md](docs/BASELINE.md) (exemple GitHub Actions).
+
 ## Controles locaux
 
 ```bash

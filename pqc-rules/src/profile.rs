@@ -617,21 +617,21 @@ static NIST_FIPS_203: &[Row] = &[
         Verdict::Compliant,
         Basis::Literal,
         "NIST IR 8547 (2026-10), sections 3.2.1 and 4.1.2; RFC 10024 (2026-08)",
-        "a hybrid is approved when at least one input comes from an approved scheme, here ML-KEM-768",
+        "a hybrid is approved when at least one input comes from an approved scheme, here ML-KEM-768, provided an SP 800-56C key-derivation method is applied to the concatenated secret Z' (IR 8547 section 3.2.1); in TLS 1.3 the secret enters the HKDF key schedule, an SP 800-56C two-step (extract-then-expand) derivation",
     ),
     Row::new(
         "SECP256R1MLKEM768",
         Verdict::Compliant,
         Basis::Literal,
         "NIST IR 8547 (2026-10), sections 3.2.1 and 4.1.2; RFC 10024 (2026-08)",
-        "a hybrid is approved when at least one input comes from an approved scheme, here ML-KEM-768",
+        "a hybrid is approved when at least one input comes from an approved scheme, here ML-KEM-768, provided an SP 800-56C key-derivation method is applied to the concatenated secret Z' (IR 8547 section 3.2.1); in TLS 1.3 the secret enters the HKDF key schedule, an SP 800-56C two-step (extract-then-expand) derivation",
     ),
     Row::new(
         "SECP384R1MLKEM1024",
         Verdict::Compliant,
         Basis::Literal,
         "NIST IR 8547 (2026-10), sections 3.2.1 and 4.1.2; RFC 10024 (2026-08)",
-        "a hybrid is approved when at least one input comes from an approved scheme, here ML-KEM-1024",
+        "a hybrid is approved when at least one input comes from an approved scheme, here ML-KEM-1024, provided an SP 800-56C key-derivation method is applied to the concatenated secret Z' (IR 8547 section 3.2.1); in TLS 1.3 the secret enters the HKDF key schedule, an SP 800-56C two-step (extract-then-expand) derivation",
     ),
     Row::new(
         "SSL-2.0",
@@ -691,17 +691,17 @@ static NIST_FIPS_203: &[Row] = &[
     ),
     Row::new(
         "MLKEM768X25519-SHA256",
-        Verdict::Compliant,
+        Verdict::Undetermined,
         Basis::Interpretation,
-        "NIST IR 8547 (2026-10), sections 3.2.1 and 4.1.2; FIPS 203",
-        "same rule as the TLS groups: a hybrid is approved when at least one input comes from an approved scheme, here ML-KEM-768; how SSH derives the key from the two secrets is not examined",
+        "NIST IR 8547 (2026-10), section 3.2.1; SP 800-56C Rev. 2 (2020-08), sections 2 and 4.1; SP 800-227 (2025-09), section 4.6.2; SP 800-135 Rev. 1 (2011-12), section 5.2; FIPS 203",
+        "ML-KEM-768 is approved (FIPS 203). IR 8547 section 3.2.1 allows the hybrid secret Z' = Z || T only when an SP 800-56C key-derivation method is applied to Z' (SP 800-227 section 4.6.2: approved combiners are SP 800-56C or SP 800-133 methods). mlkem768x25519-sha256 hashes the concatenation with SHA-256, without the counter and FixedInfo of the SP 800-56C one-step KDF, then feeds that hash as K to the SSH KDF of SP 800-135 Rev. 1 section 5.2, written for K from an SP 800-56A primitive: the chain is not literally covered, and no NIST or CMVP position on it was found",
     ),
     Row::new(
         "SNTRUP761X25519-SHA512",
         Verdict::Undetermined,
         Basis::Interpretation,
-        "NIST IR 8547 (2026-10), sections 3.2.1 and 4.1.2",
-        "« ML-KEM is the only approved post-quantum key-establishment scheme »; whether the X25519 half alone satisfies the hybrid rule of section 3.2.1 is expert judgement",
+        "NIST IR 8547 (2026-10), sections 3.2.1 and 4.1.2; SP 800-56A Rev. 3 (2018-04), appendix D, table 24; SP 800-227 (2025-09), section 4.6.2",
+        "neither half is approved: X25519 is not an SP 800-56A Rev. 3 scheme (table 24 lists only P-, K- and B- curves) and Streamlined NTRU Prime is not a FIPS KEM, so the condition of IR 8547 section 3.2.1 and SP 800-227 section 4.6.2 (at least one shared secret from SP 800-56A/56B or an approved KEM) is not met; no text read states the combination disallowed for key establishment, hence no literal non-compliant verdict",
     ),
 ];
 
@@ -1692,6 +1692,44 @@ fn graded_of(profile: &ComplianceProfile, id: &str) -> Option<&'static Graded> {
     })
 }
 
+/// ANSSI rows whose security rests only on factoring or discrete log
+/// (ANSSI-PG-083 section 2.2, « Mécanismes non conformes » to RèglePQSécuAsym).
+const ANSSI_CLASSICAL_ASYMMETRIC: &[&str] = &[
+    "RSA-KEY-TRANSPORT",
+    "RSA-SIGNATURE",
+    "ECDSA",
+    "ECDH",
+    "ED25519",
+    "ED448",
+    "DH",
+    "DSA",
+];
+
+/// ANSSI rows whose only miss is a RecoPQ recommendation (RecoPQHachage,
+/// RecoPQTailleCléSym), conditioned on a targeted post-quantum security.
+const ANSSI_PQ_RECOMMENDATION_ONLY: &[&str] = &["SHA-256", "SHA3-256", "AES-128-GCM"];
+
+/// Citation for a verdict resolved from `pq_targeted = true`.
+const ANSSI_PQ_REFERENCE: &str =
+    "ANSSI-PG-083 v3.00 (2026-03-20), section 2.2 (ReglePQSecuAsym, Mecanismes non conformes)";
+
+/// Classical signature rows among [`ANSSI_CLASSICAL_ASYMMETRIC`].
+const ANSSI_CLASSICAL_SIGNATURES: &[&str] = &["RSA-SIGNATURE", "ECDSA", "ED25519", "ED448", "DSA"];
+
+/// Post-quantum signature counterparts a declaration may name.
+const PQ_SIGNATURE_COUNTERPARTS: &[&str] = &[
+    "ML-DSA-44",
+    "ML-DSA-65",
+    "ML-DSA-87",
+    "SLH-DSA",
+    "LMS",
+    "XMSS",
+];
+
+/// Citation for a site declared hybrid.
+const ANSSI_HYBRID_REFERENCE: &str =
+    "ANSSI-PG-083 v3.00 (2026-03-20), section 2.2 (ReglePQSecuAsym, Modes d hybridation conformes)";
+
 /// A built-in profile, evaluating findings against one publication.
 pub struct StaticProfile {
     profile: ComplianceProfile,
@@ -1743,6 +1781,200 @@ impl StaticProfile {
         self.as_of
     }
 
+    /// Evaluate one finding, then resolve what a declared `pq_targeted` settles
+    /// literally (ADR-030).
+    ///
+    /// Only ANSSI-PG-083 conditions a clause on « lorsqu'une sécurité
+    /// post-quantique est visée », so only that profile changes:
+    ///
+    /// - `true`: RèglePQSécuAsym applies, and section 2.2 states that a
+    ///   mechanism resting only on factoring or discrete log does not meet it.
+    ///   A classical asymmetric site becomes non-compliant, unless the table
+    ///   already holds a literal non-compliant verdict for it.
+    /// - `false`: RecoPQHachage and RecoPQTailleCléSym do not apply. A
+    ///   primitive whose only miss was one of them becomes compliant.
+    ///
+    /// `origin` names the declaration (file and component) in the rationale.
+    /// Every resolved verdict carries [`Basis::DeclaredContext`].
+    ///
+    /// # Errors
+    ///
+    /// As [`ComplianceRuleSet::explain`].
+    pub fn explain_declared(
+        &self,
+        finding: &Finding,
+        pq_targeted: Option<bool>,
+        origin: &str,
+    ) -> Result<Evaluation, CoreError> {
+        self.explain_declared_hybrid(finding, pq_targeted, origin, None)
+    }
+
+    /// As [`StaticProfile::explain_declared`], with a declared hybridisation.
+    ///
+    /// `hybrid_with` is the post-quantum counterpart the team declares this
+    /// site is hybridised with. Under `pq_targeted = true`, a classical
+    /// asymmetric site declared hybrid is not turned into non-compliant:
+    /// section 2.2 (« Modes d'hybridation conformes ») says a classical
+    /// mechanism hybridised with a post-quantum one can meet RèglePQSécuAsym.
+    /// The scanner cannot see the combination, so:
+    ///
+    /// - the classical verdict is kept when it is already failing
+    ///   (non-compliant, undetermined) or when the counterpart is of another
+    ///   kind (a signature counterpart for a key exchange);
+    /// - otherwise the verdict is `undetermined` with basis
+    ///   `declared-context`: never compliant, since compliance of the hybrid
+    ///   depends on a construction the scan does not observe.
+    ///
+    /// # Errors
+    ///
+    /// As [`ComplianceRuleSet::explain`].
+    pub fn explain_declared_hybrid(
+        &self,
+        finding: &Finding,
+        pq_targeted: Option<bool>,
+        origin: &str,
+        hybrid_with: Option<&str>,
+    ) -> Result<Evaluation, CoreError> {
+        // ADR-037 applies under a declaration too: each candidate usage is
+        // evaluated with the declaration, a verdict is stated only when they
+        // agree, and a documented default forces basis = interpretation.
+        let evaluation = if finding.alternatives.is_empty() {
+            self.explain_declared_one(finding, pq_targeted, origin, hybrid_with)?
+        } else {
+            let mut candidates = Vec::with_capacity(1 + finding.alternatives.len());
+            for id in std::iter::once(&finding.algorithm).chain(finding.alternatives.iter()) {
+                let mut one = finding.clone();
+                one.algorithm = id.clone();
+                one.alternatives = Vec::new();
+                candidates.push((
+                    id.clone(),
+                    self.explain_declared_one(&one, pq_targeted, origin, hybrid_with)?,
+                ));
+            }
+            combine_candidates(candidates)
+        };
+        Ok(with_assumption(finding, evaluation))
+    }
+
+    /// [`Self::explain_declared_hybrid`] for one usage, without ADR-037.
+    fn explain_declared_one(
+        &self,
+        finding: &Finding,
+        pq_targeted: Option<bool>,
+        origin: &str,
+        hybrid_with: Option<&str>,
+    ) -> Result<Evaluation, CoreError> {
+        let base = self.explain_one(finding)?;
+        if self.profile != ComplianceProfile::Anssi2026 {
+            return Ok(base);
+        }
+        let (Some(targeted), Some(row)) = (pq_targeted, self.row(&finding.algorithm)) else {
+            return Ok(base);
+        };
+        if targeted && ANSSI_CLASSICAL_ASYMMETRIC.contains(&row.id) {
+            if base.verdict == Verdict::NonCompliant && base.basis == Basis::Literal {
+                return Ok(base);
+            }
+            if let Some(counterpart) = hybrid_with {
+                return Ok(self.declared_hybrid(row.id, base, counterpart, origin));
+            }
+            return Ok(Evaluation {
+                verdict: Verdict::NonCompliant,
+                reference: ANSSI_PQ_REFERENCE.to_owned(),
+                rationale: format!(
+                    "pq_targeted = true declared in {origin}: ReglePQSecuAsym applies, and \
+                     section 2.2 states that mechanisms whose security rests only on \
+                     factoring or discrete log do not meet it. This site is read as a \
+                     classical-only mechanism; the classical half of a conformant hybrid \
+                     (section 2.2, Modes d'hybridation conformes) is outside this verdict"
+                ),
+                basis: Basis::DeclaredContext,
+                deadline: None,
+                declaration_only: false,
+            });
+        }
+        if !targeted
+            && ANSSI_PQ_RECOMMENDATION_ONLY.contains(&row.id)
+            && base.verdict == Verdict::RecommendationNotMet
+        {
+            return Ok(Evaluation {
+                verdict: Verdict::Compliant,
+                reference: base.reference,
+                rationale: format!(
+                    "pq_targeted = false declared in {origin}: the only recommendation \
+                     this primitive misses applies « lorsqu'une securite post-quantique \
+                     est visee », and the classical rules are met"
+                ),
+                basis: Basis::DeclaredContext,
+                deadline: None,
+                declaration_only: false,
+            });
+        }
+        Ok(base)
+    }
+
+    fn declared_hybrid(
+        &self,
+        id: &str,
+        base: Evaluation,
+        counterpart: &str,
+        origin: &str,
+    ) -> Evaluation {
+        let signature = ANSSI_CLASSICAL_SIGNATURES.contains(&id);
+        let counterpart_signature = PQ_SIGNATURE_COUNTERPARTS.contains(&counterpart);
+        let kind = if signature {
+            "signature"
+        } else {
+            "key exchange"
+        };
+        if signature != counterpart_signature {
+            return Evaluation {
+                verdict: Verdict::NonCompliant,
+                reference: ANSSI_PQ_REFERENCE.to_owned(),
+                rationale: format!(
+                    "pq_targeted = true declared in {origin}: ReglePQSecuAsym applies. The \
+                     declared hybridisation with {counterpart} does not cover this {kind} \
+                     site, because {counterpart} is not a post-quantum {kind} mechanism; \
+                     the site is read as a classical-only mechanism"
+                ),
+                basis: Basis::DeclaredContext,
+                deadline: None,
+                declaration_only: false,
+            };
+        }
+        if base.verdict == Verdict::NonCompliant {
+            return Evaluation {
+                rationale: format!(
+                    "{}; hybridisation with {counterpart} declared in {origin}, which \
+                     does not lift a classical non-compliance",
+                    base.rationale
+                ),
+                ..base
+            };
+        }
+        let classical = if base.verdict == Verdict::Undetermined {
+            "not established by the scan".to_owned()
+        } else {
+            format!("{} ({})", base.verdict, base.rationale)
+        };
+        Evaluation {
+            verdict: Verdict::Undetermined,
+            reference: ANSSI_HYBRID_REFERENCE.to_owned(),
+            rationale: format!(
+                "hybridisation with {counterpart} declared in {origin}: section 2.2 \
+                 (Modes d hybridation conformes) accepts a classical {kind} hybridised \
+                 with a post-quantum one. The scan sees only the classical half and \
+                 cannot check the combination, so the verdict is undetermined and \
+                 relies on the declaration ({}). Classical verdict of this site: {}",
+                Evaluation::DECLARATION_MARKER,
+                classical
+            ),
+            basis: Basis::DeclaredContext,
+            deadline: None,
+            declaration_only: true,
+        }
+    }
+
     fn row(&self, id: &AlgorithmId) -> Option<&'static Row> {
         let canonical = self.registry.resolve(id.as_str()).map_or_else(
             || normalise(id.as_str()),
@@ -1758,6 +1990,7 @@ impl StaticProfile {
             rationale: format!("{} (deadline {} passed)", expiry.rationale, expiry.date()),
             basis: expiry.basis,
             deadline: Some(expiry.date()),
+            declaration_only: false,
         }
     }
 
@@ -1773,6 +2006,7 @@ impl StaticProfile {
             rationale: row.rationale.to_owned(),
             basis: row.basis,
             deadline: graded.global.as_ref().map(Expiry::date),
+            declaration_only: false,
         };
         let strength = &finding.strength;
         let bits = match graded.size {
@@ -1792,6 +2026,7 @@ impl StaticProfile {
                                 rationale: format!("{name}: {why}"),
                                 basis: Basis::Literal,
                                 deadline: unknown.deadline,
+                                declaration_only: false,
                             };
                         }
                     }
@@ -1811,6 +2046,7 @@ impl StaticProfile {
                 ),
                 basis: Basis::Literal,
                 deadline: None,
+                declaration_only: false,
             };
         };
         if let Some(until) = &tier.until {
@@ -1824,6 +2060,7 @@ impl StaticProfile {
             rationale: tier.rationale.to_owned(),
             basis: tier.basis,
             deadline: tier.until.as_ref().map(Expiry::date),
+            declaration_only: false,
         }
     }
 }
@@ -1838,14 +2075,8 @@ impl ComplianceRuleSet for StaticProfile {
     }
 
     fn explain(&self, finding: &Finding) -> Result<Evaluation, CoreError> {
-        let mut evaluation = self.explain_candidates(finding)?;
-        if let Some(assumption) = &finding.assumption {
-            // A documented default is not something the artefact wrote: the
-            // verdict leans on the tool's reading, whatever the clause says.
-            evaluation.basis = Basis::Interpretation;
-            evaluation.rationale = format!("{} [assumption: {assumption}]", evaluation.rationale);
-        }
-        Ok(evaluation)
+        let evaluation = self.explain_candidates(finding)?;
+        Ok(with_assumption(finding, evaluation))
     }
 
     fn requirements(&self) -> &[Requirement] {
@@ -1872,49 +2103,7 @@ impl StaticProfile {
             other.alternatives = Vec::new();
             candidates.push((alternative.clone(), self.explain_one(&other)?));
         }
-        let verdict = candidates.first().map(|(_, e)| e.verdict);
-        let agree = candidates.iter().all(|(_, e)| Some(e.verdict) == verdict);
-        let listed: Vec<String> = candidates
-            .iter()
-            .map(|(id, e)| format!("{id}: {} ({})", e.verdict, e.rationale))
-            .collect();
-        let mut references: Vec<&str> = Vec::new();
-        for (_, evaluation) in &candidates {
-            if !references.contains(&evaluation.reference.as_str()) {
-                references.push(evaluation.reference.as_str());
-            }
-        }
-        let reference = references.join(" ; ");
-        let deadline = candidates.iter().filter_map(|(_, e)| e.deadline).min();
-        if agree {
-            let interpreted = candidates
-                .iter()
-                .any(|(_, e)| e.basis == Basis::Interpretation);
-            return Ok(Evaluation {
-                verdict: verdict.unwrap_or(Verdict::Undetermined),
-                reference,
-                rationale: format!(
-                    "usage not declared; every candidate usage gives the same verdict - {}",
-                    listed.join("; ")
-                ),
-                basis: if interpreted {
-                    Basis::Interpretation
-                } else {
-                    Basis::Literal
-                },
-                deadline,
-            });
-        }
-        Ok(Evaluation {
-            verdict: Verdict::Undetermined,
-            reference,
-            rationale: format!(
-                "usage not declared and the candidate usages differ - {}",
-                listed.join("; ")
-            ),
-            basis: Basis::Literal,
-            deadline,
-        })
+        Ok(combine_candidates(candidates))
     }
 
     fn explain_one(&self, finding: &Finding) -> Result<Evaluation, CoreError> {
@@ -1928,6 +2117,7 @@ impl StaticProfile {
                 rationale: "the profile is silent".to_owned(),
                 basis: Basis::Literal,
                 deadline: None,
+                declaration_only: false,
             });
         };
         if let Some(graded) = graded_of(&self.profile, row.id) {
@@ -1939,6 +2129,7 @@ impl StaticProfile {
             rationale: row.rationale.to_owned(),
             basis: row.basis,
             deadline: None,
+            declaration_only: false,
         })
     }
 
@@ -1954,6 +2145,75 @@ impl StaticProfile {
                 .collect()
         })
     }
+}
+
+/// Combine the evaluations of every candidate usage of one finding (ADR-037).
+///
+/// A verdict is stated only when every candidate gives it; otherwise the
+/// result is `undetermined` and lists each candidate with its reason.
+fn combine_candidates(candidates: Vec<(AlgorithmId, Evaluation)>) -> Evaluation {
+    let verdict = candidates.first().map(|(_, e)| e.verdict);
+    let agree = candidates.iter().all(|(_, e)| Some(e.verdict) == verdict);
+    let listed: Vec<String> = candidates
+        .iter()
+        .map(|(id, e)| format!("{id}: {} ({})", e.verdict, e.rationale))
+        .collect();
+    let mut references: Vec<&str> = Vec::new();
+    for (_, evaluation) in &candidates {
+        if !references.contains(&evaluation.reference.as_str()) {
+            references.push(evaluation.reference.as_str());
+        }
+    }
+    let reference = references.join(" ; ");
+    let deadline = candidates.iter().filter_map(|(_, e)| e.deadline).min();
+    if agree {
+        let interpreted = candidates
+            .iter()
+            .any(|(_, e)| e.basis == Basis::Interpretation);
+        let declared = candidates
+            .iter()
+            .any(|(_, e)| e.basis == Basis::DeclaredContext);
+        let declaration_only = candidates.iter().all(|(_, e)| e.declaration_only);
+        return Evaluation {
+            verdict: verdict.unwrap_or(Verdict::Undetermined),
+            reference,
+            rationale: format!(
+                "usage not declared; every candidate usage gives the same verdict - {}",
+                listed.join("; ")
+            ),
+            basis: if interpreted {
+                Basis::Interpretation
+            } else if declared {
+                Basis::DeclaredContext
+            } else {
+                Basis::Literal
+            },
+            deadline,
+            declaration_only,
+        };
+    }
+    Evaluation {
+        verdict: Verdict::Undetermined,
+        reference,
+        rationale: format!(
+            "usage not declared and the candidate usages differ - {}",
+            listed.join("; ")
+        ),
+        basis: Basis::Literal,
+        deadline,
+        // Ambiguous usage is not a declaration-only result: it blocks.
+        declaration_only: false,
+    }
+}
+
+/// Apply a documented default (ADR-037): the verdict then leans on the tool's
+/// reading, whatever the clause says, so the basis becomes `interpretation`.
+fn with_assumption(finding: &Finding, mut evaluation: Evaluation) -> Evaluation {
+    if let Some(assumption) = &finding.assumption {
+        evaluation.basis = Basis::Interpretation;
+        evaluation.rationale = format!("{} [assumption: {assumption}]", evaluation.rationale);
+    }
+    evaluation
 }
 
 #[cfg(test)]
@@ -2486,6 +2746,17 @@ mod tests {
             verdict(&ComplianceProfile::Cnsa2, "mlkem768x25519-sha256"),
             Verdict::NonCompliant
         );
+        // NIST: the SSH combiner (SHA-256 of the concatenation, then the
+        // SP 800-135 SSH KDF) is not literally an SP 800-56C derivation on Z'.
+        let nist = explain_at(
+            &ComplianceProfile::NistFips203,
+            "mlkem768x25519-sha256",
+            KeyStrength::Unknown,
+            "2026-12-14",
+        );
+        assert_eq!(nist.verdict, Verdict::Undetermined);
+        assert_eq!(nist.basis, Basis::Interpretation);
+        assert!(nist.rationale.contains("SP 800-56C"));
     }
 
     /// Golden table: every (profile, primitive) pair, its verdict at two
@@ -2524,5 +2795,142 @@ mod tests {
             assert_eq!(want, got, "golden table line {}", line + 1);
         }
         assert_eq!(golden.lines().count(), rendered.lines().count());
+    }
+    /// Golden table for declared-context resolution (ADR-030): every ANSSI row
+    /// under `pq_targeted = true` and `false`, at 2026-12-13, for a finding
+    /// that states no size. Regenerate with `PQC_BLESS=1 cargo test`.
+    #[test]
+    fn declared_context_verdicts_match_the_reviewed_golden_table() {
+        let mut rendered = String::from(
+            "# profile\tprimitive\tpq_targeted\tverdict\tbasis\treference\trationale\n",
+        );
+        let profile = ComplianceProfile::Anssi2026;
+        let rules = StaticProfile::for_profile(&profile)
+            .expect("built-in")
+            .with_as_of(date("2026-12-13"));
+        for row in rules.rows {
+            for targeted in [true, false] {
+                let got = rules
+                    .explain_declared(
+                        &finding(row.id),
+                        Some(targeted),
+                        "pqc.toml (component golden)",
+                    )
+                    .expect("a built-in table never conflicts");
+                rendered.push_str(&format!(
+                    "{profile}\t{}\t{targeted}\t{}\t{}\t{}\t{}\n",
+                    row.id, got.verdict, got.basis, got.reference, got.rationale
+                ));
+            }
+            // Declared hybridisation (ADR-030): same kind, and the other kind.
+            for counterpart in ["ML-KEM-768", "ML-DSA-65"] {
+                let got = rules
+                    .explain_declared_hybrid(
+                        &finding(row.id),
+                        Some(true),
+                        "pqc.toml (component golden)",
+                        Some(counterpart),
+                    )
+                    .expect("a built-in table never conflicts");
+                rendered.push_str(&format!(
+                    "{profile}\t{}\ttrue, hybrid_with {counterpart}\t{}\t{}\t{}\t{}\n",
+                    row.id, got.verdict, got.basis, got.reference, got.rationale
+                ));
+            }
+        }
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/golden/verdicts-context.tsv");
+        if std::env::var_os("PQC_BLESS").is_some() {
+            std::fs::write(&path, &rendered).expect("golden table written");
+            return;
+        }
+        let golden = std::fs::read_to_string(&path).expect("golden table present");
+        for (line, (want, got)) in golden.lines().zip(rendered.lines()).enumerate() {
+            assert_eq!(want, got, "context golden table line {}", line + 1);
+        }
+        assert_eq!(golden.lines().count(), rendered.lines().count());
+    }
+
+    #[test]
+    fn declared_hybrid_applies_adr_037_alternatives_and_assumption() {
+        let rules = StaticProfile::for_profile(&ComplianceProfile::Anssi2026)
+            .expect("built-in")
+            .with_as_of(date("2026-12-13"));
+        // Usage unknown (RSA signature or key transport), with a documented
+        // default: the declared-hybrid path must keep both ADR-037 effects.
+        let mut ambiguous = finding("RSA-SIGNATURE");
+        ambiguous.alternatives = vec![AlgorithmId::new("RSA-KEY-TRANSPORT")];
+        ambiguous.assumption = Some("documented provider default".to_owned());
+        let got = rules
+            .explain_declared_hybrid(
+                &ambiguous,
+                Some(true),
+                "pqc.toml (component t)",
+                Some("ML-KEM-768"),
+            )
+            .expect("a built-in table never conflicts");
+        assert_eq!(got.basis, Basis::Interpretation, "{got:?}");
+        assert!(
+            got.rationale
+                .contains("[assumption: documented provider default]"),
+            "{got:?}"
+        );
+        assert!(got.rationale.contains("RSA-KEY-TRANSPORT"), "{got:?}");
+        // A key-exchange counterpart fits one candidate usage and not the
+        // other: the verdict must not be stated from the primary usage alone.
+        assert_eq!(got.verdict, Verdict::Undetermined, "{got:?}");
+        assert!(!got.declaration_only, "{got:?}");
+
+        // Unambiguous usage, no assumption: unchanged behaviour.
+        let plain = rules
+            .explain_declared_hybrid(
+                &finding("RSA-KEY-TRANSPORT"),
+                Some(true),
+                "pqc.toml (component t)",
+                Some("ML-KEM-768"),
+            )
+            .expect("a built-in table never conflicts");
+        assert_eq!(plain.basis, Basis::DeclaredContext, "{plain:?}");
+        assert!(plain.declaration_only, "{plain:?}");
+    }
+
+    #[test]
+    fn undeclared_context_changes_nothing() {
+        for profile in [
+            ComplianceProfile::Anssi2026,
+            ComplianceProfile::NistFips203,
+            ComplianceProfile::Bsi2026,
+            ComplianceProfile::Cnsa2,
+        ] {
+            let rules = StaticProfile::for_profile(&profile).expect("built-in");
+            for row in rules.rows {
+                let sample = finding(row.id);
+                assert_eq!(
+                    rules
+                        .explain_declared(&sample, None, "x")
+                        .expect("no conflict"),
+                    rules.explain(&sample).expect("no conflict")
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn pq_targeted_only_moves_anssi() {
+        let rules = StaticProfile::for_profile(&ComplianceProfile::Bsi2026).expect("built-in");
+        let sample = finding("ECDSA");
+        assert_eq!(
+            rules
+                .explain_declared(&sample, Some(true), "x")
+                .expect("no conflict"),
+            rules.explain(&sample).expect("no conflict")
+        );
+        let anssi = StaticProfile::for_profile(&ComplianceProfile::Anssi2026).expect("built-in");
+        let resolved = anssi
+            .explain_declared(&sample, Some(true), "x")
+            .expect("no conflict");
+        assert_eq!(resolved.verdict, Verdict::NonCompliant);
+        assert_eq!(resolved.basis, Basis::DeclaredContext);
+        assert!(resolved.reference.contains("section 2.2"));
     }
 }

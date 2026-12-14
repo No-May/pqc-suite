@@ -40,6 +40,32 @@ reste stable ; avant 1.0, une version mineure peut la changer.
   compare la version nommee. Rendu en texte, JSON, HTML et CBOM (composants
   `library`). Aucun verdict, aucun effet sur le code de sortie.
 
+- Cliquet : un nouveau site hybride declare ne bloque pas `--fail-on new` par
+  defaut, seulement avec `--strict-declarations` (ADR-034).
+- **`--fail-on new-including-grover`** : option du cliquet qui fait aussi
+  echouer sur les nouveaux constats affaiblis par Grover (ADR-033). Exemple
+  GitHub Actions epingle par SHA de commit.
+- **Progression et cliquet** : empreinte `fingerprint` stable aux deplacements de
+  lignes, `--baseline <rapport.json>` (nouveau / inchange / corrige, serie
+  dans le temps) et `--fail-on new` pour la CI ; exemple GitHub Actions avec
+  SARIF (ADR-032, ADR-033, docs/BASELINE.md).
+- Les sites indetermines seulement a cause d'une declaration sont aussi
+  exemptes de la regle de severite `--fail-on` par defaut ;
+  `--strict-declarations` retablit les deux blocages (ADR-034).
+- **`--strict-declarations`** : un verdict `undetermined` qui repose seulement
+  sur une declaration (site hybride declare) ne fait plus echouer le run par
+  defaut ; cette option le rend bloquant. Mention « relies on declaration - not
+  verified by the scanner » et comptage dans tous les formats (ADR-034).
+- **Sites hybrides declares** (`hybrid_with`, `hybrid_paths`) : la moitie classique
+  d'un hybride declare n'est pas marquee non conforme sous `pq_targeted = true`
+  (undetermined, base declared-context, section 2.2). **Matrice de priorite**
+  exposition x `sensitivity_level` (ADR-034).
+- **Contexte declare `pqc.toml`** (`--context`, `--no-context`) : par
+  composant, duree de confidentialite, duree de migration, `pq_targeted`,
+  exposition, sensibilite. Resolution litterale des clauses ANSSI conditionnees
+  a la visee post-quantique (base `declared-context`), risque de Mosca
+  x + y > z avec horizon z obligatoire et cite, priorite P1-P4, dans tous les
+  formats (ADR-030, ADR-031, docs/CONTEXT.md).
 - **Java** : sixieme langage du detecteur statique. Les cinq fabriques de la JCA
   (`MessageDigest`, `Signature`, `Cipher`, `KeyPairGenerator`/`KeyFactory`,
   `KeyAgreement`) sont reconnues, avec ou sans le prefixe de package. Une

@@ -91,3 +91,19 @@ Every verdict carries its dated citation, a one-line rationale, its basis
 (`literal` or `interpretation`) and its deadline. Only non-compliant and
 undetermined fail a run. The reviewed golden table
 `pqc-rules/tests/golden/verdicts.tsv` pins every (profile, primitive) pair.
+
+## Base `declared-context` (ADR-030)
+
+Avec un `pqc.toml`, un verdict ANSSI conditionne a « lorsqu'une sécurité
+post-quantique est visée » est resolu a partir de la declaration
+`pq_targeted` du composant. La base `declared-context` signale que la clause
+citee etablit le verdict *si* la declaration est vraie. Detail et table de
+reference : `docs/CONTEXT.md`, `pqc-rules/tests/golden/verdicts-context.tsv`.
+
+## Indetermine fonde seulement sur une declaration (ADR-034)
+
+Un site hybride declare (`hybrid_with`) est `undetermined`, base
+`declared-context`, avec la mention « relies on declaration - not verified by
+the scanner ». Ce verdict ne fait pas echouer le run, sauf avec
+`--strict-declarations`. Detail : `docs/CONTEXT.md`.
+

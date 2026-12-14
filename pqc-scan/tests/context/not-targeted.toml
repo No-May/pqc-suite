@@ -1,0 +1,6 @@
+version = 1
+
+[[component]]
+name = "legacy"
+paths = ["legacy_crypto.py"]
+pq_targeted = false

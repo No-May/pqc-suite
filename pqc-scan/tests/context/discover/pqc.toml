@@ -1,0 +1,6 @@
+version = 1
+
+[[component]]
+name = "app"
+paths = ["*.py"]
+pq_targeted = true
