@@ -1,0 +1,34 @@
+[package]
+name = "pqc-sign-hybrid"
+description = "Hybrid ML-DSA + ECDSA P-384 signatures for pqc-scan (Rust 1.87+)"
+version = "0.2.0"
+edition = "2021"
+rust-version = "1.87"
+license = "AGPL-3.0-only"
+repository = "https://github.com/No-May/pqc-suite"
+authors = ["PQC-Suite contributors"]
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+unused_crate_dependencies = "warn"
+
+[lints.clippy]
+# `unwrap`/`expect`/`panic` sont interdits dans le code de production. Les tests
+# les autorisent via #[allow] local.
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+indexing_slicing = "deny"
+todo = "deny"
+unimplemented = "deny"
+# Le parsing de certificats manipule beaucoup de conversions d'entiers : on veut
+# une erreur explicite plutot qu'une troncature silencieuse.
+cast_possible_truncation = "deny"
+cast_sign_loss = "deny"
+
+[dependencies]
+getrandom = { version = "0.4", features = ["sys_rng"] }
+p384 = { version = "0.14", default-features = false, features = ["ecdsa", "sha384"] }
+sha2 = "0.11"
+

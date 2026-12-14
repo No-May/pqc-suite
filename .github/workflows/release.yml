@@ -58,9 +58,19 @@ jobs:
           sha256sum --check pqc-scan-<version>-<cible>.tar.gz.sha256
           ```
 
-          Les sommes protegent contre une alteration en transit. Elles ne
-          protegent pas contre un compromis du depot : le projet ne porte pas
-          encore de cle de signature, ce que docs/SECURITY.md enonce.
+          Les sommes protegent contre une alteration en transit. Quand un
+          fichier `.mldsa87.sig` ou `.slhdsa192s.sig` accompagne une
+          archive, elle porte cette signature ; verifier avec les cles
+          publiques de docs/SIGNING.md, apres avoir copie la signature en
+          `<archive>.sig` :
+
+          ```
+          cp pqc-scan-<version>-<cible>.tar.gz.mldsa87.sig pqc-scan-<version>-<cible>.tar.gz.sig
+          pqc-scan verify --pub release-signing-mldsa87.pub pqc-scan-<version>-<cible>.tar.gz
+          ```
+
+          Sans aucun de ces fichiers, la publication n'a pas ete signee
+          (secrets absents) : voir docs/SIGNING.md.
           NOTES
 
   build:
@@ -118,7 +128,7 @@ jobs:
       - name: Compiler
         # --locked : le binaire publie est compile contre le Cargo.lock du
         # depot, pas contre ce que crates.io propose le jour de la publication.
-        run: cargo build --release --locked --target ${{ matrix.target }} --bin pqc-scan
+        run: cargo build --release --locked --features hybrid-signing --target ${{ matrix.target }} --bin pqc-scan
 
       - name: Empaqueter, sommer et deposer
         shell: bash
@@ -188,9 +198,83 @@ jobs:
           gh release upload "$GITHUB_REF_NAME" \
             pqc-suite.spdx.json pqc-suite.spdx.json.sha256 --clobber
 
+  # Signatures des archives et du SBOM (ADR-042, ADR-045) : deux signatures
+  # detachees, toutes deux verifiables par un binaire compile en Rust 1.85.
+  #   ML-DSA-87 (CNSA 2.0)          secret PQC_SCAN_SIGNING_KEY
+  #   SLH-DSA-SHA2-192s (ANSSI, BSI) secret PQC_SCAN_SIGNING_KEY_SLHDSA
+  # Chaque signature est independante : secret absent, avertissement et on
+  # passe a la suivante. Les sommes SHA-256 restent.
+  sign:
+    name: sign
+    needs: [build, sbom]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Detecter les cles de signature
+        id: key
+        env:
+          MLDSA_KEY: ${{ secrets.PQC_SCAN_SIGNING_KEY }}
+          SLHDSA_KEY: ${{ secrets.PQC_SCAN_SIGNING_KEY_SLHDSA }}
+        run: |
+          if [ -z "$MLDSA_KEY" ]; then
+            echo "::warning::secret PQC_SCAN_SIGNING_KEY absent : pas de signature ML-DSA-87 (voir docs/SIGNING.md)"
+            echo "mldsa=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "mldsa=true" >> "$GITHUB_OUTPUT"
+          fi
+          if [ -z "$SLHDSA_KEY" ]; then
+            echo "::warning::secret PQC_SCAN_SIGNING_KEY_SLHDSA absent : pas de signature SLH-DSA-SHA2-192s (voir docs/SIGNING.md)"
+            echo "slhdsa=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "slhdsa=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.key.outputs.mldsa == 'true' || steps.key.outputs.slhdsa == 'true'
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@02cb101ec7c40f2c49e1d9714d64511d8e1b74de # v1
+        if: steps.key.outputs.mldsa == 'true' || steps.key.outputs.slhdsa == 'true'
+        with:
+          toolchain: stable
+      - name: Compiler le signataire
+        if: steps.key.outputs.mldsa == 'true' || steps.key.outputs.slhdsa == 'true'
+        # Sans hybrid-signing : ML-DSA et SLH-DSA n'en ont pas besoin, et le
+        # signataire est alors exactement celui qu'un build Rust 1.85 produit.
+        run: cargo build --release --locked --bin pqc-scan
+      - name: Recuperer les fichiers a signer
+        if: steps.key.outputs.mldsa == 'true' || steps.key.outputs.slhdsa == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/assets"
+          cd "$RUNNER_TEMP/assets"
+          gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+            --pattern '*.tar.gz' --pattern 'pqc-suite.spdx.json' --clobber
+          shopt -s nullglob
+          files=(*.tar.gz pqc-suite.spdx.json)
+          # Cinq archives et le SBOM, comme le compte de finalise.
+          if [ ${#files[@]} -ne 6 ]; then
+            echo "attendu 6 fichiers a signer, trouve ${#files[@]}" >&2
+            exit 1
+          fi
+      - name: Signer en ML-DSA-87
+        if: steps.key.outputs.mldsa == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SIGNING_KEY: ${{ secrets.PQC_SCAN_SIGNING_KEY }}
+        run: bash scripts/release-sign.sh mldsa87 ml-dsa-87 docs/release-signing-mldsa87.pub
+      - name: Signer en SLH-DSA-SHA2-192s
+        if: steps.key.outputs.slhdsa == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SIGNING_KEY: ${{ secrets.PQC_SCAN_SIGNING_KEY_SLHDSA }}
+        run: bash scripts/release-sign.sh slhdsa192s slh-dsa-sha2-192s docs/release-signing-slhdsa192s.pub
+
   finalise:
     name: finalise
-    needs: [build, sbom]
+    needs: [build, sbom, sign]
     runs-on: ubuntu-latest
     permissions:
       contents: write

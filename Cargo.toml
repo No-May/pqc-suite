@@ -2,6 +2,10 @@
 resolver = "2"
 members = ["pqc-core", "pqc-rules", "pqc-scan"]
 
+# pqc-sign-hybrid exige Rust 1.87 et n est lie qu avec la feature
+# hybrid-signing de pqc-scan (ADR-044).
+exclude = ["pqc-sign-hybrid"]
+
 # Les crates restantes (pqc-migrate, pqc-compliance) sont ajoutees au
 # fur et a mesure. Un membre declare mais absent fait echouer toute commande
 # cargo, hooks pre-commit compris : on ne declare que ce qui existe.
@@ -13,8 +17,6 @@ rust-version = "1.85"
 license = "AGPL-3.0-only"
 repository = "https://github.com/No-May/pqc-suite"
 authors = ["PQC-Suite contributors"]
-
-[workspace.dependencies]
 # Toute dependance ajoutee ici doit etre justifiee dans docs/DEPENDENCIES.md
 # avant d'etre utilisee par une crate. Voir deny.toml pour la whitelist.
 #
