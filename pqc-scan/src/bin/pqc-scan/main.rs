@@ -1,8 +1,9 @@
 //! `pqc-scan`: cryptographic inventory of a source tree.
 //!
 //! Runs every detector over one path and renders the findings. It reads
-//! the filesystem and writes to standard output; it opens no socket and creates
-//! no file. `--anonymize` is what makes a report shareable with a third party.
+//! the filesystem and writes to standard output; it opens no socket. The only
+//! files it creates are the ones a subcommand is told to write (`evidence --out`,
+//! `keygen`, `sign`). `--anonymize` is what makes a report shareable with a third party.
 //!
 //! Exit status is the contract with a CI pipeline, so it is deliberately not
 //! "0 when nothing went wrong": a scan that completes and finds a broken
@@ -16,13 +17,18 @@
 mod baseline;
 mod cbom;
 mod cli;
+mod commands;
 mod components;
 mod context;
 mod csv;
+mod evidence;
 mod html;
+#[cfg(feature = "hybrid-signing")]
+mod hybrid;
 mod json;
 mod report;
 mod sarif;
+mod sign;
 
 use cbom::CbomReport;
 use cli::{Format, Options, Outcome};
@@ -47,14 +53,18 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 /// Findings were produced at or above `--fail-on`.
-const EXIT_FINDINGS: u8 = 1;
+pub(crate) const EXIT_FINDINGS: u8 = 1;
 /// The invocation could not be understood.
-const EXIT_USAGE: u8 = 2;
+pub(crate) const EXIT_USAGE: u8 = 2;
 /// The scan could not run.
-const EXIT_SCAN_ERROR: u8 = 3;
+pub(crate) const EXIT_SCAN_ERROR: u8 = 3;
 
 fn main() -> ExitCode {
-    let options = match cli::parse(std::env::args_os().skip(1)) {
+    let arguments: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
+    if let Some(status) = commands::dispatch(&arguments) {
+        return status;
+    }
+    let options = match cli::parse(arguments) {
         Ok(Outcome::Run(options)) => *options,
         Ok(Outcome::Help) => {
             emit(&cli::usage());
@@ -89,21 +99,63 @@ fn main() -> ExitCode {
     }
 }
 
-fn run(options: &Options, excluded: Vec<PathBuf>) -> Result<ExitCode, CoreError> {
-    let previous = match options.baseline.as_deref().map(baseline::load).transpose() {
-        Ok(previous) => previous,
-        Err(message) => {
-            report_error(&format!("usage: {message}"));
-            return Ok(ExitCode::from(EXIT_USAGE));
+/// Why [`scan`] stopped before producing a result.
+pub(crate) enum ScanFailure {
+    /// The invocation designates something unusable (baseline, context file):
+    /// exit code 2.
+    Usage(String),
+    /// The scan itself failed: exit code 3.
+    Core(CoreError),
+}
+
+impl From<CoreError> for ScanFailure {
+    fn from(error: CoreError) -> Self {
+        Self::Core(error)
+    }
+}
+
+/// One completed scan, before rendering.
+///
+/// Holds everything a report or a gate needs, including the declared context
+/// (`pqc.toml`) and the progress data, so that `pqc-scan evidence` renders and
+/// gates exactly like a plain run (ADR-034, ADR-040).
+pub(crate) struct Scanned {
+    pub(crate) findings: Vec<pqc_core::finding::Finding>,
+    pub(crate) assessment: Option<Assessment>,
+    pub(crate) coverage: pqc_core::coverage::Coverage,
+    pub(crate) scanned_root: String,
+    pub(crate) as_of: ReferenceDate,
+    pub(crate) declared: Option<ContextReport>,
+    pub(crate) progress: Progress,
+    /// Cryptographic libraries named by lockfiles and SBOMs (ADR-035).
+    pub(crate) components: Vec<pqc_core::component::Component>,
+}
+
+impl Scanned {
+    pub(crate) fn input<'a>(&'a self, options: &'a Options) -> ReportInput<'a> {
+        ReportInput {
+            findings: &self.findings,
+            profile: &options.profile,
+            assessment: self.assessment.as_ref(),
+            coverage: Some(&self.coverage),
+            scanned_root: &self.scanned_root,
+            context: self.declared.as_ref(),
+            progress: Some(&self.progress),
+            components: &self.components,
+            strict_declarations: options.strict_declarations,
         }
-    };
-    let mut declared = match load_context(options) {
-        Ok(declared) => declared,
-        Err(message) => {
-            report_error(&format!("usage: {message}"));
-            return Ok(ExitCode::from(EXIT_USAGE));
-        }
-    };
+    }
+}
+
+/// Run every detector and evaluate the findings, without rendering.
+pub(crate) fn scan(options: &Options, excluded: Vec<PathBuf>) -> Result<Scanned, ScanFailure> {
+    let previous = options
+        .baseline
+        .as_deref()
+        .map(baseline::load)
+        .transpose()
+        .map_err(ScanFailure::Usage)?;
+    let mut declared = load_context(options).map_err(ScanFailure::Usage)?;
     let request = ScanRequest {
         root: options.root.clone(),
         profile: options.profile.clone(),
@@ -158,17 +210,28 @@ fn run(options: &Options, excluded: Vec<PathBuf>) -> Result<ExitCode, CoreError>
         baseline: comparison,
     };
 
-    let input = ReportInput {
-        findings: &findings,
-        profile: &options.profile,
-        assessment: assessment.as_ref(),
-        coverage: Some(&coverage),
-        components: &components,
-        scanned_root: &scanned_root,
-        context: declared.as_ref(),
-        progress: Some(&progress),
-        strict_declarations: options.strict_declarations,
+    Ok(Scanned {
+        findings,
+        assessment,
+        coverage,
+        scanned_root,
+        as_of,
+        declared,
+        progress,
+        components,
+    })
+}
+
+fn run(options: &Options, excluded: Vec<PathBuf>) -> Result<ExitCode, CoreError> {
+    let scanned = match scan(options, excluded) {
+        Ok(scanned) => scanned,
+        Err(ScanFailure::Usage(message)) => {
+            report_error(&format!("usage: {message}"));
+            return Ok(ExitCode::from(EXIT_USAGE));
+        }
+        Err(ScanFailure::Core(error)) => return Err(error),
     };
+    let input = scanned.input(options);
 
     let rendered = match options.format {
         Format::Text => TextReport.render(&input)?,
@@ -192,6 +255,22 @@ fn run(options: &Options, excluded: Vec<PathBuf>) -> Result<ExitCode, CoreError>
     };
     emit(&rendered);
 
+    Ok(if fails_gate(options, &scanned) {
+        ExitCode::from(EXIT_FINDINGS)
+    } else {
+        ExitCode::SUCCESS
+    })
+}
+
+/// Whether a completed scan fails the run (exit code 1).
+///
+/// Shared by the plain run and `pqc-scan evidence`, so both apply the same
+/// rules: `--fail-on`, the ratchet (ADR-033) and the declaration exemption
+/// (ADR-034, `--strict-declarations`).
+pub(crate) fn fails_gate(options: &Options, scanned: &Scanned) -> bool {
+    let findings = &scanned.findings;
+    let assessment = scanned.assessment.as_ref();
+    let progress = &scanned.progress;
     if options.fail_on_new {
         // Ratchet (ADR-033): only what this change introduced fails the run.
         let registry = StaticRegistry::new();
@@ -221,11 +300,7 @@ fn run(options: &Options, excluded: Vec<PathBuf>) -> Result<ExitCode, CoreError>
                 || grover
                 || matches!(verdict, Some(Verdict::NonCompliant | Verdict::Undetermined)))
         });
-        return Ok(if offending {
-            ExitCode::from(EXIT_FINDINGS)
-        } else {
-            ExitCode::SUCCESS
-        });
+        return offending;
     }
 
     let strict = options.strict_declarations;
@@ -250,11 +325,7 @@ fn run(options: &Options, excluded: Vec<PathBuf>) -> Result<ExitCode, CoreError>
                 .is_some_and(|e| e.fails_gated_run(strict))
         })
     });
-    Ok(if reached || unresolved {
-        ExitCode::from(EXIT_FINDINGS)
-    } else {
-        ExitCode::SUCCESS
-    })
+    reached || unresolved
 }
 
 /// Verdicts for `findings`, or `None` when no built-in profile matches.
@@ -323,7 +394,7 @@ fn load_context(options: &Options) -> Result<Option<ContextReport>, String> {
 /// most urgent to the least. "More urgent" is therefore "less than", and this
 /// function exists so that reading order is never mistaken for it at a call
 /// site.
-fn at_or_above(severity: Severity, threshold: Severity) -> bool {
+pub(crate) fn at_or_above(severity: Severity, threshold: Severity) -> bool {
     severity <= threshold
 }
 
@@ -342,7 +413,7 @@ fn at_or_above(severity: Severity, threshold: Severity) -> bool {
 ///
 /// Same rule the rest of the project applies to its own guards: a control that
 /// cannot fail protects nothing.
-fn resolve_exclusions(options: &Options) -> Result<Vec<PathBuf>, String> {
+pub(crate) fn resolve_exclusions(options: &Options) -> Result<Vec<PathBuf>, String> {
     let mut resolved = Vec::with_capacity(options.excluded.len());
 
     for excluded in &options.excluded {
@@ -372,11 +443,11 @@ fn resolve_exclusions(options: &Options) -> Result<Vec<PathBuf>, String> {
 ///
 /// `pqc-scan . | head` closes the pipe early. The `println!` macro panics on
 /// that, which would turn a normal shell idiom into a crash report.
-fn emit(text: &str) {
+pub(crate) fn emit(text: &str) {
     let _ = std::io::stdout().write_all(text.as_bytes());
 }
 
-fn report_error(message: &str) {
+pub(crate) fn report_error(message: &str) {
     let _ = writeln!(std::io::stderr(), "{message}");
 }
 

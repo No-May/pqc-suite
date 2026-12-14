@@ -30,6 +30,12 @@ allow = [
     # build de tree-sitter et de dev de pqc-scan, jamais liee dans le binaire
     # livre. Licence permissive, voir docs/DEPENDENCIES.md.
     "Zlib",
+    # subtle 2.6.1 (comparaisons en temps constant), tiree par p384/elliptic-curve
+    # dans pqc-sign-hybrid, liee dans le binaire publie (--features
+    # hybrid-signing, ADR-044). BSD-3-Clause est permissive et compatible
+    # AGPL-3.0 ; la CI verifie desormais avec --all-features pour que la
+    # configuration livree soit celle qui est controlee.
+    "BSD-3-Clause",
 ]
 confidence-threshold = 0.93
 

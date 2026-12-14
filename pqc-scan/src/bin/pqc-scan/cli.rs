@@ -83,10 +83,11 @@ EXIT STATUS:
 /// bucket or a format is added, and the two would then disagree about what the
 /// tool accepts.
 pub(crate) fn usage() -> String {
+    let subcommands = crate::commands::USAGE;
     let buckets: Vec<&str> = Severity::ALL.into_iter().map(Severity::as_str).collect();
     let body = USAGE_BODY.replace("{formats}", &Format::names().join("|"));
     format!(
-        "{body}\nSEVERITY BUCKETS:\n    {}\n\n{USAGE_TAIL}",
+        "{body}\nSEVERITY BUCKETS:\n    {}\n\n{subcommands}\n{USAGE_TAIL}",
         buckets.join(", ")
     )
 }

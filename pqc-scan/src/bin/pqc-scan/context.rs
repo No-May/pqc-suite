@@ -78,7 +78,7 @@ pub(crate) fn parse(text: &str, label: &str) -> Result<ContextReport, String> {
     for (index, raw) in text.lines().enumerate() {
         let number = index.saturating_add(1);
         let error = |message: String| format!("{label}:{number}: {message}");
-        let line = strip_comment(raw).map_err(&error)?;
+        let line = strip_comment(raw).map_err(error)?;
         let line = line.trim();
         if line.is_empty() {
             continue;
@@ -116,7 +116,7 @@ pub(crate) fn parse(text: &str, label: &str) -> Result<ContextReport, String> {
             return Err(error(format!("duplicate key {key}")));
         }
         seen.push(key.to_owned());
-        let value = parse_value(value.trim()).map_err(&error)?;
+        let value = parse_value(value.trim()).map_err(error)?;
 
         match section {
             Section::Top => match (key, value) {
@@ -152,7 +152,7 @@ pub(crate) fn parse(text: &str, label: &str) -> Result<ContextReport, String> {
                 let Some((component, _)) = components.last_mut() else {
                     return Err(error("key outside a table".to_owned()));
                 };
-                set_component(component, key, value).map_err(&error)?;
+                set_component(component, key, value).map_err(error)?;
             }
         }
     }
