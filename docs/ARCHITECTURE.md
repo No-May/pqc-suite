@@ -2043,8 +2043,12 @@ vient des lignes de chaque profil.
   SSLv2, SSLv3, TLS 1.0 et TLS 1.1 sont a proscrire » : `non-compliant`. R3 :
   « La version TLS 1.3 doit etre prise en charge et privilegiee » : `compliant`
   (la version seulement). « La version TLS 1.2 est egalement acceptee sous
-  condition de suivre les recommandations de ce guide » : `undetermined`, car
-  un nom de version ne montre pas si les autres recommandations sont suivies.
+  condition de suivre les recommandations de ce guide » : `compliant`, base
+  `interpretation` (decision du 2026-12-14). La rationale porte une reserve
+  explicite : les conditions (suites de chiffrement, groupes, certificats) sont
+  evaluees par leurs propres constats, pas par celui de la version. Elle indique
+  aussi que SDE-NT-35 v1.2 (2020) est anterieur aux recommandations
+  post-quantiques d'ANSSI-PG-083.
   Ce guide n'est **pas** ANSSI-PG-083 (mecanismes cryptographiques) : c'est une
   publication distincte, de 2020, anterieure aux recommandations
   post-quantiques. Rien n'est lu pour SSH : `not-applicable`.
@@ -2078,7 +2082,7 @@ confondues avec ML-KEM seul. ANSSI : `undetermined` en interpretation (meme
 lecture que pour `X25519MLKEM768` : X25519 n'est pas nomme en 2.2.1.2). NIST :
 `mlkem768x25519` `compliant` en interpretation (une construction hybride est
 approuvee si une entree l'est ; la derivation SSH n'est pas examinee),
-`sntrup761x25519` `undetermined`. BSI : TR-02102-4 ne liste que des methodes
+`sntrup761x25519` `undetermined`. **En attente de revue** : l'analyse de la derivation de cle SSH des hybrides face a SP 800-56C (et a SP 800-227) n'est pas faite ; ces deux verdicts NIST sont conserves tels quels jusqu'a cette revue. BSI : TR-02102-4 ne liste que des methodes
 classiques et annonce `mlkem768nistp256-sha256` et `mlkem1024nistp384-sha384` ;
 `mlkem768x25519` `undetermined`, `sntrup761x25519` `recommendation-not-met`
 (absent des tableaux). CNSA : `non-compliant` (ML-KEM-1024 exige ; NTRU Prime
