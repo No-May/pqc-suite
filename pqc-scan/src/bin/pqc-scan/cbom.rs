@@ -42,6 +42,7 @@
 use crate::json::Json;
 use crate::report::{declaration_only_count, priority_counts};
 use pqc_core::algorithm::AlgorithmId;
+use pqc_core::baseline::BaselineStatus;
 use pqc_core::compliance::{Evaluation, Verdict};
 use pqc_core::context::{MOSCA_FORMULA, PRIORITY_MATRIX};
 use pqc_core::error::CoreError;
@@ -156,7 +157,8 @@ impl ReportGenerator for CbomReport {
         out.begin_object();
         // The profile and the reference date every dated verdict was computed
         // at, so a CBOM can be read back and reproduced (ADR-029).
-        if input.assessment.is_some() || input.context.is_some() {
+        let diff = input.progress.and_then(|p| p.baseline.as_ref());
+        if input.assessment.is_some() || input.context.is_some() || diff.is_some() {
             out.key("properties");
             out.begin_array();
             if let Some(assessment) = input.assessment {
@@ -186,6 +188,25 @@ impl ReportGenerator for CbomReport {
                 }
                 write_property(&mut out, "pqc-scan:mosca-formula", MOSCA_FORMULA);
                 write_property(&mut out, "pqc-scan:priority-matrix", PRIORITY_MATRIX);
+            }
+            // Baseline counts (ADR-033).
+            if let Some(diff) = diff {
+                write_property(&mut out, "pqc-scan:baseline-file", &diff.file);
+                write_property(
+                    &mut out,
+                    "pqc-scan:baseline-new",
+                    &diff.count(BaselineStatus::New).to_string(),
+                );
+                write_property(
+                    &mut out,
+                    "pqc-scan:baseline-unchanged",
+                    &diff.count(BaselineStatus::Unchanged).to_string(),
+                );
+                write_property(
+                    &mut out,
+                    "pqc-scan:baseline-fixed",
+                    &diff.fixed.len().to_string(),
+                );
             }
             if let Some(assessment) = input.assessment {
                 let declared = declaration_only_count(input, assessment);

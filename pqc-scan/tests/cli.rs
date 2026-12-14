@@ -816,6 +816,146 @@ fn a_bad_context_file_is_a_usage_error() {
     );
 }
 
+// ---- Mode progression / cliquet (--baseline, ADR-032, ADR-033) ----
+
+fn temp_json(name: &str, document: &Value) -> String {
+    let path =
+        std::env::temp_dir().join(format!("pqc-scan-test-{}-{name}.json", std::process::id()));
+    std::fs::write(&path, document.to_string()).expect("temp file written");
+    path.to_str().expect("UTF-8").to_owned()
+}
+
+fn discover_json(extra: &[&str]) -> (Value, Output) {
+    let root = context_file("discover");
+    let mut arguments = vec!["--format", "json", "--no-context", &root];
+    arguments.extend_from_slice(extra);
+    let output = run(&arguments);
+    let document = serde_json::from_str(&stdout(&output)).expect("JSON");
+    (document, output)
+}
+
+#[test]
+fn every_json_finding_carries_a_fingerprint() {
+    let document = scan_json(&[]);
+    for finding in document["findings"].as_array().expect("findings") {
+        let fingerprint = finding["fingerprint"].as_str().expect("fingerprint");
+        assert!(fingerprint.starts_with("fp1:"), "{fingerprint}");
+    }
+    assert!(document.get("baseline").is_none());
+}
+
+#[test]
+fn an_unchanged_tree_is_all_unchanged_and_passes_the_ratchet() {
+    let (first, _) = discover_json(&["--as-of", "2026-11-01"]);
+    let baseline = temp_json("same", &first);
+    let (second, output) = discover_json(&[
+        "--baseline",
+        &baseline,
+        "--fail-on",
+        "new",
+        "--as-of",
+        "2026-12-14",
+    ]);
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(second["baseline"]["new"], 0);
+    assert_eq!(second["baseline"]["fixed"], 0);
+    assert!(second["baseline"]["unchanged"].as_u64().expect("count") >= 1);
+    assert_eq!(second["findings"][0]["baselineStatus"], "unchanged");
+    let history = second["progress"]["history"].as_array().expect("history");
+    assert_eq!(history.len(), 2);
+    assert_eq!(history[0]["asOf"], "2026-11-01");
+    assert_eq!(history[1]["asOf"], "2026-12-14");
+
+    // The series carries over: a third run sees three points.
+    let chained = temp_json("chained", &second);
+    let (third, _) = discover_json(&["--baseline", &chained]);
+    assert_eq!(
+        third["progress"]["history"]
+            .as_array()
+            .expect("history")
+            .len(),
+        3
+    );
+}
+
+#[test]
+fn a_new_quantum_vulnerable_finding_fails_the_ratchet() {
+    let (mut first, _) = discover_json(&[]);
+    first["findings"] = serde_json::json!([{
+        "fingerprint": "fp1:00000000deadbeef:1",
+        "algorithm": "MD5",
+        "path": "gone.py",
+        "verdict": "non-compliant"
+    }]);
+    let baseline = temp_json("new", &first);
+    let (second, output) = discover_json(&["--baseline", &baseline, "--fail-on", "new"]);
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(second["baseline"]["unchanged"], 0);
+    assert_eq!(second["baseline"]["fixed"], 1);
+    assert_eq!(second["baseline"]["fixedFindings"][0]["algorithm"], "MD5");
+    assert_eq!(second["findings"][0]["baselineStatus"], "new");
+
+    let root = context_file("discover");
+    let text = stdout(&run(&["--no-context", "--baseline", &baseline, &root]));
+    assert!(text.contains("baseline: new"), "{text}");
+    assert!(text.contains("0 unchanged, 1 fixed"), "{text}");
+    assert!(text.contains("progress: "), "{text}");
+
+    let sarif: Value = serde_json::from_str(&stdout(&run(&[
+        "--format",
+        "sarif",
+        "--no-context",
+        "--baseline",
+        &baseline,
+        &root,
+    ])))
+    .expect("JSON");
+    assert_eq!(sarif["runs"][0]["results"][0]["baselineState"], "new");
+    assert_eq!(sarif["runs"][0]["properties"]["baseline"]["fixed"], 1);
+
+    let csv = stdout(&run(&[
+        "--format",
+        "csv",
+        "--no-context",
+        "--baseline",
+        &baseline,
+        &root,
+    ]));
+    assert!(csv
+        .lines()
+        .next()
+        .expect("header")
+        .ends_with("fingerprint,baseline_status"));
+
+    let html = stdout(&run(&[
+        "--format",
+        "html",
+        "--no-context",
+        "--baseline",
+        &baseline,
+        &root,
+    ]));
+    assert!(html.contains("<h2>Progress</h2>"));
+}
+
+#[test]
+fn ratchet_usage_errors_exit_2() {
+    let root = context_file("discover");
+    assert_eq!(run(&["--fail-on", "new", &root]).status.code(), Some(2));
+    let old = temp_json(
+        "old",
+        &serde_json::json!({"tool": "pqc-scan", "findings": [{"algorithm": "MD5"}]}),
+    );
+    let output = run(&["--baseline", &old, &root]);
+    assert_eq!(output.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("no fingerprint"));
+    let broken =
+        std::env::temp_dir().join(format!("pqc-scan-test-{}-broken.json", std::process::id()));
+    std::fs::write(&broken, "{").expect("written");
+    let broken = broken.to_str().expect("UTF-8");
+    assert_eq!(run(&["--baseline", broken, &root]).status.code(), Some(2));
+}
+
 #[test]
 fn a_declared_hybrid_is_not_marked_non_compliant() {
     let file = context_file("hybrid.toml");
@@ -878,6 +1018,39 @@ fn hybrid_declarations_are_validated() {
 }
 
 #[test]
+fn new_grover_weakened_findings_block_only_when_opted_in() {
+    let dir = std::env::temp_dir().join(format!("pqc-grover-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("dir");
+    std::fs::write(
+        dir.join("a.rs"),
+        "fn f() {\n    let c = Aes128Gcm::new(&key);\n}\n",
+    )
+    .expect("written");
+    let dir = dir.to_str().expect("UTF-8");
+    let current: Value =
+        serde_json::from_str(&stdout(&run(&["--format", "json", dir]))).expect("JSON");
+    let aes = &current["findings"][0];
+    assert_eq!(aes["algorithm"], "AES-128-GCM");
+    assert_ne!(aes["verdict"], "non-compliant");
+    assert_ne!(aes["verdict"], "undetermined");
+
+    let mut empty = current.clone();
+    empty["findings"] = serde_json::json!([]);
+    let baseline = temp_json("grover", &empty);
+
+    let lenient = run(&["--baseline", &baseline, "--fail-on", "new", dir]);
+    assert_eq!(lenient.status.code(), Some(0));
+    let strict = run(&[
+        "--baseline",
+        &baseline,
+        "--fail-on",
+        "new-including-grover",
+        dir,
+    ]);
+    assert_eq!(strict.status.code(), Some(1));
+}
+
+#[test]
 fn declaration_only_undetermined_fails_only_when_strict() {
     let root = context_file("hybrid-only");
     // Default --fail-on (high): exempt from both the verdict and the
@@ -923,4 +1096,26 @@ fn declaration_only_undetermined_fails_only_when_strict() {
         .expect("properties")
         .iter()
         .any(|p| p["name"] == "pqc-scan:declaration-only-undetermined" && p["value"] == "1"));
+}
+
+#[test]
+fn a_new_declared_hybrid_blocks_the_ratchet_only_when_strict() {
+    let root = context_file("hybrid-only");
+    let current: Value =
+        serde_json::from_str(&stdout(&run(&["--format", "json", &root]))).expect("JSON");
+    let mut empty = current.clone();
+    empty["findings"] = serde_json::json!([]);
+    let baseline = temp_json("hybrid", &empty);
+
+    let lenient = run(&["--baseline", &baseline, "--fail-on", "new", &root]);
+    assert_eq!(lenient.status.code(), Some(0));
+    let strict = run(&[
+        "--baseline",
+        &baseline,
+        "--fail-on",
+        "new",
+        "--strict-declarations",
+        &root,
+    ]);
+    assert_eq!(strict.status.code(), Some(1));
 }

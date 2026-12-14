@@ -1950,6 +1950,40 @@ primitives que Shor casse (`QuantumRisk::Broken`) et seulement si x, y et z
 sont declares. Priorite P1-P4 (exposition reseau), presentee comme une
 convention de l'outil. Detail : `docs/CONTEXT.md`.
 
+
+## ADR-032 - Empreintes stables aux deplacements de lignes
+
+**Contexte.** `FindingId` numerote les occurrences d'une primitive dans un
+fichier : inserer un appel au-dessus en renumerote un autre. Une comparaison
+avec un scan precedent a besoin d'une identite plus stable.
+
+**Decision.** `fp1:<FNV-1a 64>:<rang>` sur (detecteur, primitive, chemin
+relatif a la racine, extrait aux blancs compactes), sans ligne ni colonne ; le
+rang separe les sites identiques d'un fichier. Publiee dans le JSON
+(`fingerprint`) et le SARIF (`partialFingerprints.pqcScanFingerprint/v1`).
+FNV-1a, implemente en quelques lignes, suffit : ce n'est pas une fonction de
+securite. Le prefixe `fp1` permet de changer de schema sans confusion.
+Limites (fichier renomme, `--anonymize`) : `docs/BASELINE.md`.
+
+## ADR-033 - Baseline, cliquet `--fail-on new` et serie de progression
+
+**Contexte.** Une equipe qui adopte l'outil sur un code existant ne peut pas
+tout corriger avant d'activer la CI. Il faut empecher la regression sans
+bloquer sur la dette.
+
+**Decision.**
+
+- `--baseline <rapport.json>` : lecteur JSON interne (RFC 8259, profondeur 64,
+  64 Mo), pas de `serde_json` dans le binaire (ADR-004). Rapport sans
+  empreintes ou d'un autre outil : code 2.
+- Classement nouveau / inchange / corrige par empreinte, dans tous les formats
+  (`baselineState` natif en SARIF).
+- `--fail-on new` : code 1 seulement pour un constat nouveau vulnerable a Shor,
+  `non-compliant` ou `undetermined`. Les verdicts en echec deja presents ne
+  font plus echouer le run dans ce mode, choix explicite de l'utilisateur.
+- Serie `progress.history` reprise de la baseline et prolongee (100 points),
+  affichee en texte et HTML : les comptes dans le temps sans stockage externe.
+- Exemple GitHub Actions avec televersement SARIF : `docs/BASELINE.md`.
 ## ADR-034 - Sites hybrides declares et matrice de priorite
 
 Complete ADR-030 et ADR-031, apres relecture.
@@ -1970,6 +2004,13 @@ une contrepartie d'un autre type ne couvre pas le site.
 `docs/CONTEXT.md`. Convention de l'outil. Quand le niveau n'est pas declare, on
 retrouve l'echelle fondee sur la seule exposition.
 
+## ADR-033 (revision) - Grover et cliquet
+
+Par defaut, `--fail-on new` ne bloque pas sur un nouveau constat affaibli par
+Grover dont le verdict n'est ni `non-compliant` ni `undetermined`.
+`--fail-on new-including-grover` ajoute ces constats aux causes d'echec, pour
+les equipes strictes. Un verdict non conforme reste bloquant quel que soit le
+mode (SHA-1, MD5).
 ## ADR-034 (revision) - Indetermine fonde sur une declaration et code de sortie
 
 Un site hybride declare garde le verdict `undetermined`, base
@@ -1986,6 +2027,13 @@ Effet sur la table des codes de sortie (ADR-012, completee par ADR-029) :
 |---|---|
 | 0 | scan termine, rien au niveau de `--fail-on` ou au-dessus, aucun verdict `non-compliant`, aucun `undetermined` autre que ceux qui reposent seulement sur une declaration (sauf `--strict-declarations`) |
 | 1 | constat au niveau de `--fail-on` ou au-dessus, verdict `non-compliant`, `undetermined` non declaratif, ou `undetermined` declaratif sous `--strict-declarations` |
+
+## ADR-034 (revision, cliquet) - Declarations et `--fail-on new`
+
+Dans le cliquet, un constat nouveau indetermine seulement a cause d'une
+declaration ne bloque pas par defaut, meme si la primitive est cassee par Shor ;
+`--strict-declarations` le rend bloquant. Meme regle que pour le code de
+sortie hors cliquet.
 
 ## ADR-034 (revision 2) - Exemption de la regle de severite
 

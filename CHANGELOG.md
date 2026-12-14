@@ -8,6 +8,15 @@ reste stable ; avant 1.0, une version mineure peut la changer.
 
 ### Ajoute
 
+- Cliquet : un nouveau site hybride declare ne bloque pas `--fail-on new` par
+  defaut, seulement avec `--strict-declarations` (ADR-034).
+- **`--fail-on new-including-grover`** : option du cliquet qui fait aussi
+  echouer sur les nouveaux constats affaiblis par Grover (ADR-033). Exemple
+  GitHub Actions epingle par SHA de commit.
+- **Progression et cliquet** : empreinte `fingerprint` stable aux deplacements de
+  lignes, `--baseline <rapport.json>` (nouveau / inchange / corrige, serie
+  dans le temps) et `--fail-on new` pour la CI ; exemple GitHub Actions avec
+  SARIF (ADR-032, ADR-033, docs/BASELINE.md).
 - Les sites indetermines seulement a cause d'une declaration sont aussi
   exemptes de la regle de severite `--fail-on` par defaut ;
   `--strict-declarations` retablit les deux blocages (ADR-034).

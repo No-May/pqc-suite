@@ -171,15 +171,16 @@ impl ReportGenerator for CsvReport {
         let mut out = String::from(BOM);
         // Context columns only when a context file was loaded, appended last:
         // without one the file is what it was before ADR-030.
-        let header = COLUMNS.iter().copied().map(str::to_owned);
+        let diff = input.progress.and_then(|p| p.baseline.as_ref());
+        let mut header: Vec<String> = COLUMNS.iter().copied().map(str::to_owned).collect();
         if input.context.is_some() {
-            write_record(
-                &mut out,
-                header.chain(CONTEXT_COLUMNS.iter().copied().map(str::to_owned)),
-            );
-        } else {
-            write_record(&mut out, header);
+            header.extend(CONTEXT_COLUMNS.iter().copied().map(str::to_owned));
         }
+        // Baseline columns only with --baseline (ADR-033), after everything else.
+        if diff.is_some() {
+            header.extend(["fingerprint".to_owned(), "baseline_status".to_owned()]);
+        }
+        write_record(&mut out, header.into_iter());
 
         for finding in input.findings {
             let verdict = input
@@ -188,22 +189,32 @@ impl ReportGenerator for CsvReport {
             let evaluation = input
                 .assessment
                 .and_then(|assessment| assessment.evaluation(&finding.id));
-            let base = row(finding, verdict).chain(citation(evaluation));
-            match input.context {
-                Some(context) => {
-                    let declared = if evaluation.is_some_and(|e| e.declaration_only) {
-                        "true".to_owned()
-                    } else {
-                        String::new()
-                    };
-                    write_record(
-                        &mut out,
-                        base.chain(context_cells(finding, context))
-                            .chain(std::iter::once(declared)),
-                    );
-                }
-                None => write_record(&mut out, base),
+            let mut cells: Vec<String> =
+                row(finding, verdict).chain(citation(evaluation)).collect();
+            if let Some(context) = input.context {
+                cells.extend(context_cells(finding, context));
+                cells.push(if evaluation.is_some_and(|e| e.declaration_only) {
+                    "true".to_owned()
+                } else {
+                    String::new()
+                });
             }
+            if let Some(diff) = diff {
+                cells.push(
+                    input
+                        .progress
+                        .and_then(|p| p.fingerprints.get(&finding.id))
+                        .cloned()
+                        .unwrap_or_default(),
+                );
+                cells.push(
+                    diff.status
+                        .get(&finding.id)
+                        .map(|s| s.as_str().to_owned())
+                        .unwrap_or_default(),
+                );
+            }
+            write_record(&mut out, cells.into_iter());
         }
 
         Ok(out)
@@ -381,6 +392,7 @@ mod tests {
                 coverage: None,
                 scanned_root: "/srv/app",
                 context: None,
+                progress: None,
                 strict_declarations: false,
             })
             .expect("csv rendering cannot fail")
@@ -496,6 +508,7 @@ mod tests {
                 coverage: None,
                 scanned_root: "/srv/app",
                 context: None,
+                progress: None,
                 strict_declarations: false,
             })
             .expect("csv rendering cannot fail");

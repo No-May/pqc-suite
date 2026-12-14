@@ -37,6 +37,7 @@
 //! nobody needs: the report describes a state of the filesystem, not a moment.
 
 use crate::report::{context_line, declaration_only_count, declaration_only_line, priority_counts};
+use pqc_core::baseline::{BaselineDiff, BaselineStatus};
 use pqc_core::compliance::{Assessment, Verdict};
 use pqc_core::context::{ContextReport, MOSCA_FORMULA, PRIORITY_MATRIX};
 use pqc_core::coverage::Coverage;
@@ -168,6 +169,16 @@ impl ReportGenerator for HtmlReport {
         write_headline(&mut out, &summary, input.findings.len());
         write_coverage(&mut out, input.coverage);
         write_severity_counts(&mut out, input.findings);
+        write_compliance_counts(
+            &mut out,
+            input.assessment,
+            input.context,
+            input.findings,
+            input,
+        );
+        if let Some(diff) = input.progress.and_then(|p| p.baseline.as_ref()) {
+            write_progress(&mut out, diff);
+        }
         write_compliance_counts(
             &mut out,
             input.assessment,
@@ -392,6 +403,33 @@ fn write_severity_counts(out: &mut String, findings: &[Finding]) {
 ///
 /// A silent section would read as "nothing to report", which is the one thing
 /// it must not say.
+/// Baseline counts and the series over time (ADR-033).
+fn write_progress(out: &mut String, diff: &BaselineDiff) {
+    let _ = writeln!(out, "<h2>Progress</h2>");
+    let _ = writeln!(
+        out,
+        "<p class=\"label\">Baseline {}: {} new, {} unchanged, {} fixed</p>",
+        escape(&diff.file),
+        diff.count(BaselineStatus::New),
+        diff.count(BaselineStatus::Unchanged),
+        diff.fixed.len()
+    );
+    let _ = writeln!(
+        out,
+        "<table><thead><tr><th>As of</th><th>Findings</th><th>Non-compliant</th></tr></thead><tbody>"
+    );
+    for entry in &diff.history {
+        let _ = writeln!(
+            out,
+            "<tr><td>{}</td><td>{}</td><td>{}</td></tr>",
+            escape(entry.as_of.as_deref().unwrap_or("?")),
+            entry.findings,
+            entry.non_compliant
+        );
+    }
+    let _ = writeln!(out, "</tbody></table>");
+}
+
 fn write_compliance_counts(
     out: &mut String,
     assessment: Option<&Assessment>,
@@ -649,6 +687,7 @@ mod tests {
                 coverage: None,
                 scanned_root: "/srv/app",
                 context: None,
+                progress: None,
                 strict_declarations: false,
             })
             .expect("html rendering cannot fail")
@@ -747,6 +786,7 @@ mod tests {
                 coverage: None,
                 scanned_root: "/srv/app",
                 context: None,
+                progress: None,
                 strict_declarations: false,
             })
             .expect("html rendering cannot fail");
@@ -790,6 +830,7 @@ mod tests {
                 coverage: None,
                 scanned_root: "/srv/app",
                 context: None,
+                progress: None,
                 strict_declarations: false,
             })
             .expect("html rendering cannot fail");
@@ -858,6 +899,7 @@ mod tests {
                 coverage: Some(&coverage),
                 scanned_root: "/srv/app",
                 context: None,
+                progress: None,
                 strict_declarations: false,
             })
             .expect("html rendering cannot fail");
@@ -889,6 +931,7 @@ mod tests {
                 coverage: Some(&coverage),
                 scanned_root: "/srv/app",
                 context: None,
+                progress: None,
                 strict_declarations: false,
             })
             .expect("html rendering cannot fail");

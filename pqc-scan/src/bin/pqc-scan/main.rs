@@ -13,6 +13,7 @@
 // is evaluated per target and only sees the names this file uses directly.
 #![allow(unused_crate_dependencies)]
 
+mod baseline;
 mod cbom;
 mod cli;
 mod context;
@@ -26,13 +27,17 @@ use cbom::CbomReport;
 use cli::{Format, Options, Outcome};
 use csv::CsvReport;
 use html::HtmlReport;
+use pqc_core::algorithm::{AlgorithmRegistry as _, QuantumRisk};
+use pqc_core::baseline::{BaselineStatus, Progress};
+use pqc_core::compliance::Verdict;
 use pqc_core::compliance::{Assessment, ComplianceRuleSet, ReferenceDate};
 use pqc_core::context::ContextReport;
 use pqc_core::detector::{CryptoDetector, ScanRequest};
 use pqc_core::error::CoreError;
 use pqc_core::finding::Severity;
+use pqc_core::fingerprint::fingerprints;
 use pqc_core::report::{ReportGenerator, ReportInput};
-use pqc_rules::StaticProfile;
+use pqc_rules::{StaticProfile, StaticRegistry};
 use pqc_scan::{measure_coverage, CertificateDetector, SourceDetector};
 use report::{JsonReport, TextReport};
 use sarif::SarifReport;
@@ -84,6 +89,13 @@ fn main() -> ExitCode {
 }
 
 fn run(options: &Options, excluded: Vec<PathBuf>) -> Result<ExitCode, CoreError> {
+    let previous = match options.baseline.as_deref().map(baseline::load).transpose() {
+        Ok(previous) => previous,
+        Err(message) => {
+            report_error(&format!("usage: {message}"));
+            return Ok(ExitCode::from(EXIT_USAGE));
+        }
+    };
     let mut declared = match load_context(options) {
         Ok(declared) => declared,
         Err(message) => {
@@ -134,6 +146,14 @@ fn run(options: &Options, excluded: Vec<PathBuf>) -> Result<ExitCode, CoreError>
     // list alone renders those two identically.
     let coverage = measure_coverage(&request)?;
 
+    let fingerprints = fingerprints(&findings, &options.root);
+    let comparison = previous
+        .map(|previous| baseline::compare(previous, &findings, &fingerprints, assessment.as_ref()));
+    let progress = Progress {
+        fingerprints,
+        baseline: comparison,
+    };
+
     let input = ReportInput {
         findings: &findings,
         profile: &options.profile,
@@ -141,6 +161,7 @@ fn run(options: &Options, excluded: Vec<PathBuf>) -> Result<ExitCode, CoreError>
         coverage: Some(&coverage),
         scanned_root: &scanned_root,
         context: declared.as_ref(),
+        progress: Some(&progress),
         strict_declarations: options.strict_declarations,
     };
 
@@ -165,6 +186,42 @@ fn run(options: &Options, excluded: Vec<PathBuf>) -> Result<ExitCode, CoreError>
         }
     };
     emit(&rendered);
+
+    if options.fail_on_new {
+        // Ratchet (ADR-033): only what this change introduced fails the run.
+        let registry = StaticRegistry::new();
+        let offending = findings.iter().any(|finding| {
+            let new = progress
+                .baseline
+                .as_ref()
+                .is_some_and(|diff| diff.status.get(&finding.id) == Some(&BaselineStatus::New));
+            let evaluation = assessment
+                .as_ref()
+                .and_then(|held| held.evaluation(&finding.id));
+            let verdict = evaluation.map(|e| e.verdict);
+            // A new declared hybrid is undetermined only because of the
+            // declaration: it blocks only under --strict-declarations, even
+            // though the classical half is broken by Shor (ADR-034).
+            if evaluation.is_some_and(|e| e.declaration_only) && !options.strict_declarations {
+                return false;
+            }
+            let risk = registry
+                .resolve(finding.algorithm.as_str())
+                .map(|algorithm| algorithm.risk);
+            let shor = risk == Some(QuantumRisk::Broken);
+            // Grover-weakened primitives are not blocking unless asked
+            // (ADR-033): their verdict still blocks when it fails.
+            let grover = options.fail_on_new_grover && risk == Some(QuantumRisk::Weakened);
+            new && (shor
+                || grover
+                || matches!(verdict, Some(Verdict::NonCompliant | Verdict::Undetermined)))
+        });
+        return Ok(if offending {
+            ExitCode::from(EXIT_FINDINGS)
+        } else {
+            ExitCode::SUCCESS
+        });
+    }
 
     let strict = options.strict_declarations;
     // A declaration-only undetermined site is exempt from the severity rule

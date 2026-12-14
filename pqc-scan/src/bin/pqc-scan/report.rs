@@ -9,6 +9,7 @@
 
 use crate::json::Json;
 use pqc_core::algorithm::AlgorithmId;
+use pqc_core::baseline::{BaselineDiff, BaselineStatus};
 use pqc_core::compliance::{Assessment, Evaluation, Verdict};
 use pqc_core::context::{
     ContextReport, Exposure, Priority, SensitivityLevel, MOSCA_FORMULA, PRIORITY_MATRIX,
@@ -46,7 +47,7 @@ impl ReportGenerator for JsonReport {
         json.key("findings");
         json.begin_array();
         for finding in input.findings {
-            write_finding(&mut json, finding, input.assessment, input.context);
+            write_finding(&mut json, finding, input);
         }
         json.end_array();
 
@@ -77,18 +78,46 @@ impl ReportGenerator for JsonReport {
             write_context_summary(&mut json, context, input.findings);
         }
 
+        if let Some(diff) = input.progress.and_then(|p| p.baseline.as_ref()) {
+            json.key("baseline");
+            write_baseline_summary(&mut json, diff);
+            json.key("progress");
+            json.begin_object();
+            json.key("history");
+            json.begin_array();
+            for entry in &diff.history {
+                json.begin_object();
+                json.key("asOf");
+                json.optional_string(entry.as_of.as_deref());
+                json.key("findings");
+                json.number(entry.findings);
+                json.key("nonCompliant");
+                json.number(entry.non_compliant);
+                json.end_object();
+            }
+            json.end_array();
+            json.end_object();
+        }
+
         json.end_object();
         Ok(json.finish())
     }
 }
 
-fn write_finding(
-    json: &mut Json,
-    finding: &Finding,
-    assessment: Option<&Assessment>,
-    context: Option<&ContextReport>,
-) {
+fn write_finding(json: &mut Json, finding: &Finding, input: &ReportInput<'_>) {
+    let assessment = input.assessment;
+    let context = input.context;
     json.begin_object();
+
+    // Line-move-robust identity (ADR-032), what --baseline compares.
+    if let Some(progress) = input.progress {
+        json.key("fingerprint");
+        json.optional_string(progress.fingerprints.get(&finding.id).map(String::as_str));
+        if let Some(diff) = &progress.baseline {
+            json.key("baselineStatus");
+            json.optional_string(diff.status.get(&finding.id).map(|s| s.as_str()));
+        }
+    }
 
     json.key("id");
     json.string(finding.id.as_str());
@@ -350,6 +379,61 @@ fn optional_number(json: &mut Json, value: Option<u32>) {
     }
 }
 
+/// Counts and the fixed findings of a baseline comparison (ADR-033).
+pub(crate) fn write_baseline_summary(json: &mut Json, diff: &BaselineDiff) {
+    json.begin_object();
+    json.key("file");
+    json.string(&diff.file);
+    json.key("new");
+    json.number(as_u64(diff.count(BaselineStatus::New)));
+    json.key("unchanged");
+    json.number(as_u64(diff.count(BaselineStatus::Unchanged)));
+    json.key("fixed");
+    json.number(as_u64(diff.fixed.len()));
+    json.key("fixedFindings");
+    json.begin_array();
+    for fixed in &diff.fixed {
+        json.begin_object();
+        json.key("fingerprint");
+        json.string(&fixed.fingerprint);
+        json.key("algorithm");
+        json.string(&fixed.algorithm);
+        json.key("path");
+        json.string(&fixed.path);
+        json.key("verdict");
+        json.optional_string(fixed.verdict.as_deref());
+        json.end_object();
+    }
+    json.end_array();
+    json.end_object();
+}
+
+/// One line of baseline counts, and one of the series.
+pub(crate) fn baseline_lines(diff: &BaselineDiff) -> [String; 2] {
+    let series: Vec<String> = diff
+        .history
+        .iter()
+        .map(|entry| {
+            format!(
+                "{} {} ({} non-compliant)",
+                entry.as_of.as_deref().unwrap_or("?"),
+                entry.findings,
+                entry.non_compliant
+            )
+        })
+        .collect();
+    [
+        format!(
+            "baseline {}: {} new, {} unchanged, {} fixed",
+            diff.file,
+            diff.count(BaselineStatus::New),
+            diff.count(BaselineStatus::Unchanged),
+            diff.fixed.len()
+        ),
+        format!("progress: {}", series.join(" -> ")),
+    ]
+}
+
 /// Findings whose verdict is undetermined only because of a declaration.
 pub(crate) fn declaration_only_count(input: &ReportInput<'_>, assessment: &Assessment) -> usize {
     input
@@ -460,6 +544,13 @@ impl ReportGenerator for TextReport {
             {
                 let _ = writeln!(out, "  {line}");
             }
+            if let Some(status) = input
+                .progress
+                .and_then(|p| p.baseline.as_ref())
+                .and_then(|diff| diff.status.get(&finding.id))
+            {
+                let _ = writeln!(out, "  baseline: {}", status.as_str());
+            }
             if let Some(evidence) = &finding.evidence {
                 let _ = writeln!(out, "  {evidence}");
             }
@@ -489,6 +580,11 @@ impl ReportGenerator for TextReport {
         }
         if let Some(coverage) = input.coverage {
             let _ = writeln!(out, "{}", coverage_line(coverage));
+        }
+        if let Some(diff) = input.progress.and_then(|p| p.baseline.as_ref()) {
+            for line in baseline_lines(diff) {
+                let _ = writeln!(out, "{line}");
+            }
         }
         if let Some(context) = input.context {
             let horizon = context.horizon.as_ref().map_or_else(
@@ -675,6 +771,7 @@ mod tests {
                 coverage: None,
                 scanned_root: "/srv/app",
                 context: None,
+                progress: None,
                 strict_declarations: false,
             })
             .expect("json rendering cannot fail")
@@ -690,6 +787,7 @@ mod tests {
                 coverage: None,
                 scanned_root: "/srv/app",
                 context: None,
+                progress: None,
                 strict_declarations: false,
             })
             .expect("json rendering cannot fail")
@@ -706,6 +804,7 @@ mod tests {
                 coverage: None,
                 scanned_root: "/srv/app",
                 context: None,
+                progress: None,
                 strict_declarations: false,
             })
             .expect("text rendering cannot fail")

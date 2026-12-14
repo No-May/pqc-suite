@@ -32,7 +32,14 @@ OPTIONS:
         --min-severity <NAME>     Report findings at or above this bucket
                                   (default: informational)
         --fail-on <NAME>          Exit 1 when a finding reaches this bucket
-                                  (default: high)
+                                  (default: high); `new` with --baseline:
+                                  exit 1 only for a new finding that is
+                                  quantum-vulnerable, non-compliant or
+                                  undetermined; `new-including-grover`
+                                  also fails on new findings weakened by
+                                  Grover
+        --baseline <FILE>         Compare with a previous --format json report
+                                  (new / unchanged / fixed)
         --context <FILE>          Read declared context from FILE
                                   (default: pqc.toml at the scan root, if any)
         --no-context              Do not read pqc.toml at the scan root
@@ -100,6 +107,13 @@ pub(crate) struct Options {
     pub(crate) context: Option<PathBuf>,
     /// `--no-context`: do not look for `pqc.toml` at the scan root.
     pub(crate) no_context: bool,
+    /// Previous JSON report given with `--baseline` (ADR-033).
+    pub(crate) baseline: Option<PathBuf>,
+    /// `--fail-on new`: exit 1 only for a new finding (ADR-033).
+    pub(crate) fail_on_new: bool,
+    /// `--fail-on new-including-grover`: also fail on new Grover-weakened
+    /// findings (ADR-033).
+    pub(crate) fail_on_new_grover: bool,
     /// `--strict-declarations`: undetermined verdicts that rest only on a
     /// declaration fail the run (ADR-034).
     pub(crate) strict_declarations: bool,
@@ -189,6 +203,9 @@ where
     let mut fail_on = Severity::High;
     let mut context = None;
     let mut no_context = false;
+    let mut baseline = None;
+    let mut fail_on_new = false;
+    let mut fail_on_new_grover = false;
     let mut strict_declarations = false;
 
     loop {
@@ -224,12 +241,22 @@ where
                     parse_severity(&value_of(&mut parser, "--min-severity")?, "--min-severity")?;
             }
             Long("fail-on") => {
-                fail_on = parse_severity(&value_of(&mut parser, "--fail-on")?, "--fail-on")?;
+                let value = value_of(&mut parser, "--fail-on")?;
+                if value == "new" || value == "new-including-grover" {
+                    fail_on_new = true;
+                    fail_on_new_grover = value == "new-including-grover";
+                } else {
+                    fail_on = parse_severity(&value, "--fail-on")?;
+                    fail_on_new = false;
+                }
             }
             Long("context") => {
                 context = Some(PathBuf::from(value_of(&mut parser, "--context")?));
             }
             Long("no-context") => no_context = true,
+            Long("baseline") => {
+                baseline = Some(PathBuf::from(value_of(&mut parser, "--baseline")?));
+            }
             Long("strict-declarations") => strict_declarations = true,
             Value(path) if root.is_none() => root = Some(PathBuf::from(path)),
             Value(path) => {
@@ -245,6 +272,11 @@ where
     let Some(root) = root else {
         return Err(UsageError("no path to scan. See --help.".to_owned()));
     };
+    if fail_on_new && baseline.is_none() {
+        return Err(UsageError(
+            "--fail-on new needs --baseline <previous-report.json>".to_owned(),
+        ));
+    }
     if context.is_some() && no_context {
         return Err(UsageError(
             "--context and --no-context contradict each other".to_owned(),
@@ -262,6 +294,9 @@ where
         fail_on,
         context,
         no_context,
+        baseline,
+        fail_on_new,
+        fail_on_new_grover,
         strict_declarations,
     })))
 }

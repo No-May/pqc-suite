@@ -1,5 +1,6 @@
 //! Report rendering contract.
 
+use crate::baseline::Progress;
 use crate::compliance::{Assessment, ComplianceProfile};
 use crate::context::ContextReport;
 use crate::coverage::Coverage;
@@ -86,6 +87,10 @@ pub struct ReportInput<'a> {
     /// Absent means every renderer produces exactly what it produced before
     /// the context file existed (ADR-030).
     pub context: Option<&'a ContextReport>,
+    /// Fingerprints and, with `--baseline`, the comparison (ADR-032, ADR-033).
+    ///
+    /// Absent in unit tests of a renderer; the binary always provides it.
+    pub progress: Option<&'a Progress>,
     /// Whether `--strict-declarations` was given: declaration-only
     /// undetermined verdicts then count as failing (ADR-034).
     pub strict_declarations: bool,
