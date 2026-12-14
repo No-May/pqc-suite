@@ -31,6 +31,20 @@ mod table;
 pub use profile::StaticProfile;
 pub use registry::{normalise, StaticRegistry};
 
+/// Source text of the files that define the rules, embedded at build time.
+///
+/// `pqc-scan evidence` hashes them into the manifest (`rulesSha256`): two
+/// binaries that report the same digest evaluate with the same registry, the
+/// same verdict tables and the same profile logic (ADR-040).
+#[must_use]
+pub fn rule_sources() -> [(&'static str, &'static str); 3] {
+    [
+        ("registry.rs", include_str!("registry.rs")),
+        ("table.rs", include_str!("table.rs")),
+        ("profile.rs", include_str!("profile.rs")),
+    ]
+}
+
 // docs/SECURITY.md commits the project to having no network code. The
 // `network` feature exists to make that boundary visible in the manifest; on
 // its own it refuses to compile. Enabling it means also enabling

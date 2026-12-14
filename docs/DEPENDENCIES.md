@@ -9,7 +9,7 @@ surface d'API justifiee par l'usage reel.
 
 ## Etat actuel
 
-Onze dependances externes, toutes dans `pqc-scan`, plus une dependance de
+Douze dependances externes, toutes dans `pqc-scan`, plus une dependance de
 developpement (`serde_json`) qui n'est jamais liee dans le binaire livre.
 
 `tree-sitter` et ses six grammaires (Python, JavaScript, TypeScript, Go, Rust,
@@ -209,6 +209,20 @@ Note         : la version 1.0.157 est un minimum de securite : les versions
                tirent foldhash (licence Zlib, au moins depuis 1.0.154), ajoutee
                a la liste de deny.toml : permissive, compatible AGPL-3.0, et
                elle aussi limitee a la phase de build.
+
+### sha2 0.10
+
+Utilisee par : `pqc-scan` (binaire)
+Raison       : SHA-256 du dossier de preuve (binaire, fichiers scannes, rapports,
+               regles ; ADR-040). Reecrire une fonction de hachage pour un outil
+               de securite serait le mauvais choix.
+Alternatives : `sha2` 0.11, ecartee : 0.11.1 et suivantes declarent
+               `rust-version` 1.88, au-dessus du plancher 1.85. `ring` et
+               `aws-lc-rs` apportent du C et une chaine de compilation pour un
+               condensat. La branche 0.10 (RustCrypto) reste maintenue et aucun
+               avis RUSTSEC ne la vise (`cargo audit` vert au 2026-12-14).
+Licence      : MIT OR Apache-2.0
+Reseau       : non
 
 ## Format des entrees
 

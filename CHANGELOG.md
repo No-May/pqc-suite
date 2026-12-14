@@ -8,6 +8,11 @@ reste stable ; avant 1.0, une version mineure peut la changer.
 
 ### Ajoute
 
+- **`pqc-scan evidence`** : dossier de preuve reproductible (rapports JSON, SARIF,
+  HTML, CBOM et `manifest.json` : SHA-256 du binaire, empreinte des regles,
+  profil, `--as-of`, SHA-256 des fichiers scannes, correspondance
+  reglementaire « relevant to » ANSSI/NIST/BSI/CNSA et NIS 2/DORA verifiee sur
+  EUR-Lex). Manifeste identique a l'octet a entrees egales (ADR-040).
 - Cliquet : un nouveau site hybride declare ne bloque pas `--fail-on new` par
   defaut, seulement avec `--strict-declarations` (ADR-034).
 - **`--fail-on new-including-grover`** : option du cliquet qui fait aussi

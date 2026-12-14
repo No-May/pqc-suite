@@ -2045,3 +2045,58 @@ avec `--strict-declarations`. La table des codes de sortie de la revision
 precedente se lit desormais ainsi : un tel site ne declenche le code 1 par
 aucune des deux regles, sauf sous `--strict-declarations`.
 
+## ADR-040 - Dossier de preuve reproductible (`pqc-scan evidence`)
+
+**Contexte.** Un auditeur ne lit pas un rapport, il le rejoue. Il lui faut
+savoir quel binaire, quelles regles, quelle date d'evaluation et quels
+fichiers ont produit chaque constat.
+
+**Decision.** `pqc-scan evidence --out <DIR> [--as-of D] <PATH>` ecrit
+`report.json`, `report.sarif`, `report.html`, `cbom.cdx.json` et
+`manifest.json` (schema `pqc-scan-evidence/1`). Le manifeste porte : version,
+SHA-256 du binaire en cours d'execution (`null` s'il est illisible, jamais
+devine), `rulesSha256` (SHA-256 des sources `registry.rs`, `table.rs`,
+`profile.rs` embarquees par `pqc_rules::rule_sources`), profil, `asOf` et
+son origine, racine, exclusions, SHA-256 et taille de chaque fichier regulier
+sous la racine (tries, separateur `/`, liens non suivis, le dossier de sortie
+exclu), SHA-256 de chaque rapport, et une section `regulatoryMapping`.
+
+**Determinisme.** Meme binaire + meme arbre + meme `--as-of` = manifeste
+identique a l'octet (test `pqc-scan/tests/evidence.rs`). Sans `--as-of`, la
+date du jour est utilisee et le manifeste le dit (`asOfSource`).
+
+**Correspondance reglementaire : « relevant to », jamais « compliance ».**
+Pour chaque constat, le verdict des quatre profils integres (ANSSI PG-083,
+NIST IR 8547, BSI TR-02102-1, CNSA 2.0) avec sa citation, sa base et son
+echeance, issus des tables d'ADR-029. S'y ajoutent sept clauses europeennes,
+verifiees le 2026-12-14 sur le texte officiel EUR-Lex, qui demandent une
+politique cryptographique, un choix d'algorithmes, une gestion de cles ou de
+l'agilite cryptographique : NIS 2 (directive (UE) 2022/2555) art. 21(2)(h) ;
+reglement d'execution (UE) 2024/2690, annexe, points 9.1 et 9.2 a) a c) ;
+DORA (reglement (UE) 2022/2554) art. 9(2) ; RTS (reglement delegue (UE)
+2024/1774) art. 6(2), 6(4), 7(1) et 7(4). Ces textes ne fixent aucune liste
+d'algorithmes : un inventaire est une *entree* de ces obligations, pas la
+preuve qu'elles sont tenues.
+
+**Confidentialite.** `--anonymize` omet la liste des fichiers (seul le
+compte reste) et les exclusions ; `--file-hashes none` omet la liste sans
+anonymiser les rapports.
+
+**Limite.** Le SHA-256 du binaire n'a de valeur que si le binaire est lui-meme
+verifie (signature de publication, ADR-042).
+
+**Contexte declare et code de sortie (integration avec ADR-030 a ADR-034).**
+`evidence` effectue le meme scan qu'un run simple : `pqc.toml` (ou
+`--context`), `--baseline` et `--strict-declarations` s'appliquent aux
+rapports du dossier, et le code de sortie vient de la meme fonction
+(`fails_gate`) : un indetermine qui repose seulement sur une declaration ne
+fait echouer ni par son verdict ni par sa severite, sauf
+`--strict-declarations`. Le manifeste porte `context` (fichier et SHA-256,
+ou `none`) et `strictDeclarations`, pour qu'un rejeu prouve qu'il a utilise
+les memes declarations.
+
+**Schema.** L'identifiant reste `pqc-scan-evidence/1` : le format n'a jamais
+ete publie, et les champs `context` et `strictDeclarations` sont additifs (un
+lecteur de la version precedente les ignore). Un changement incompatible
+changerait le numero.
+

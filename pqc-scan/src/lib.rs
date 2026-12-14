@@ -63,6 +63,7 @@ use pqc_core::detector::ScanRequest;
 use pqc_core::error::CoreError;
 #[cfg(test)]
 use serde_json as _;
+use sha2 as _;
 use tree_sitter_go as _;
 use tree_sitter_rust as _;
 
