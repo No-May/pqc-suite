@@ -33,7 +33,8 @@ use pqc_core::finding::Severity;
 use pqc_core::report::{ReportGenerator, ReportInput};
 use pqc_rules::StaticProfile;
 use pqc_scan::{
-    measure_coverage, CertificateDetector, DependencyReader, SourceDetector, TerraformDetector,
+    measure_coverage, CertificateDetector, ConfigDetector, DependencyReader, SourceDetector,
+    TerraformDetector,
 };
 use report::{JsonReport, TextReport};
 use sarif::SarifReport;
@@ -98,6 +99,7 @@ fn run(options: &Options, excluded: Vec<PathBuf>) -> Result<ExitCode, CoreError>
     }
     findings.extend(CertificateDetector::new().scan(&request)?);
     findings.extend(TerraformDetector::new().scan(&request)?);
+    findings.extend(ConfigDetector::new().scan(&request)?);
     // Libraries are inventoried apart from findings: they carry no verdict and
     // never change the exit status (ADR-035).
     let components = DependencyReader::new().scan(&request)?;

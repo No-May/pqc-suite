@@ -75,6 +75,18 @@ impl ReportGenerator for SarifReport {
         }
         json.end_array();
 
+        // SARIF has no notion of an inventory line that is not a result: a
+        // library carries no verdict and is not a finding (ADR-035). The run's
+        // property bag, which the standard reserves for tool-specific data,
+        // carries it, in the same shape as the JSON report.
+        if !input.components.is_empty() {
+            json.key("properties");
+            json.begin_object();
+            json.key("pqc-scan:components");
+            crate::components::write_json(&mut json, input.components);
+            json.end_object();
+        }
+
         json.end_object();
         json.end_array();
 

@@ -641,3 +641,24 @@ fn a_custom_profile_writes_no_verdict_property_in_the_cbom() {
         assert!(component["properties"].is_null(), "{}", component["name"]);
     }
 }
+
+#[test]
+fn sarif_carries_the_library_inventory_in_the_run_property_bag() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/dependencies");
+    let output = run(&["--format", "sarif", root.to_str().expect("UTF-8")]);
+    let document: Value = serde_json::from_str(&stdout(&output)).expect("valid SARIF");
+    let items = document["runs"][0]["properties"]["pqc-scan:components"]["items"]
+        .as_array()
+        .expect("the inventory is an array");
+    assert!(!items.is_empty());
+    // A library is not a result: it carries no level, no rule, no verdict.
+    let results = document["runs"][0]["results"].as_array().expect("results");
+    assert!(results
+        .iter()
+        .all(|result| result["ruleId"] != "cryptography"));
+    // A tree without libraries adds no property bag.
+    let fixtures = fixtures();
+    let output = run(&["--format", "sarif", fixtures.to_str().expect("UTF-8")]);
+    let plain: Value = serde_json::from_str(&stdout(&output)).expect("valid SARIF");
+    assert!(plain["runs"][0]["properties"].is_null());
+}
