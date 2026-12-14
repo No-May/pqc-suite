@@ -35,6 +35,7 @@
 
 pub mod algorithm;
 pub mod compliance;
+pub mod context;
 pub mod coverage;
 pub mod detector;
 pub mod error;

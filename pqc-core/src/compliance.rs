@@ -171,6 +171,9 @@ pub enum Basis {
     Literal,
     /// The verdict applies a clause to a case the text does not name.
     Interpretation,
+    /// The cited clause states the verdict once a declaration the user wrote
+    /// in `pqc.toml` is taken as true (ADR-030). The tool cannot check it.
+    DeclaredContext,
 }
 
 impl Basis {
@@ -180,6 +183,7 @@ impl Basis {
         match self {
             Self::Literal => "literal",
             Self::Interpretation => "interpretation",
+            Self::DeclaredContext => "declared-context",
         }
     }
 }
@@ -282,6 +286,30 @@ pub struct Evaluation {
     pub basis: Basis,
     /// Date after which the verdict changes, when the clause sets one.
     pub deadline: Option<ReferenceDate>,
+    /// The verdict is undetermined only because it rests on a declaration the
+    /// user wrote (a declared hybrid, ADR-034). Such a verdict does not fail
+    /// the exit code unless `--strict-declarations` is given.
+    pub declaration_only: bool,
+}
+
+impl Evaluation {
+    /// Marker appended to the rationale of a verdict that rests on a
+    /// declaration, in every format.
+    pub const DECLARATION_MARKER: &'static str =
+        "relies on declaration - not verified by the scanner";
+
+    /// Whether this evaluation fails a gated run.
+    ///
+    /// Non-compliant always does; undetermined does, except when it is
+    /// undetermined only because of a user declaration and strict mode is off.
+    #[must_use]
+    pub const fn fails_gated_run(&self, strict_declarations: bool) -> bool {
+        match self.verdict {
+            Verdict::NonCompliant => true,
+            Verdict::Undetermined => strict_declarations || !self.declaration_only,
+            _ => false,
+        }
+    }
 }
 
 /// A single requirement inside a profile.
@@ -432,6 +460,7 @@ pub trait ComplianceRuleSet {
             rationale: String::new(),
             basis: Basis::Interpretation,
             deadline: None,
+            declaration_only: false,
         })
     }
 

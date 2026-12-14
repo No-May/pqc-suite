@@ -25,6 +25,7 @@
 //! identifier is published rather than recomputed by the consumer.
 
 use crate::json::Json;
+use crate::report::{declaration_only_count, write_context_summary, write_finding_context};
 use pqc_core::compliance::{Assessment, Verdict};
 use pqc_core::error::CoreError;
 use pqc_core::finding::{Finding, KeyStrength, Severity};
@@ -74,6 +75,27 @@ impl ReportGenerator for SarifReport {
             write_result(&mut json, finding, input);
         }
         json.end_array();
+
+        // Run-level description of the context file (ADR-030), only when one
+        // was loaded.
+        let declared = input
+            .assessment
+            .map_or(0, |a| declaration_only_count(input, a));
+        if input.context.is_some() || declared > 0 {
+            json.key("properties");
+            json.begin_object();
+            if let Some(context) = input.context {
+                json.key("context");
+                write_context_summary(&mut json, context, input.findings);
+            }
+            if declared > 0 {
+                json.key("declarationOnlyUndetermined");
+                json.number(u64::try_from(declared).unwrap_or(u64::MAX));
+                json.key("declarationOnlyFailsRun");
+                json.boolean(input.strict_declarations);
+            }
+            json.end_object();
+        }
 
         json.end_object();
         json.end_array();
@@ -279,6 +301,9 @@ fn write_result(json: &mut Json, finding: &Finding, input: &ReportInput<'_>) {
     } else {
         "severity"
     });
+    if let Some(context) = input.context {
+        write_finding_context(json, finding, context);
+    }
     json.end_object();
 
     json.end_object();
@@ -471,6 +496,8 @@ mod tests {
                 assessment: Some(&assessment),
                 coverage: None,
                 scanned_root: root,
+                context: None,
+                strict_declarations: false,
             })
             .expect("sarif rendering cannot fail");
         // Parsed by an independent implementation, not by the writer that
@@ -557,6 +584,8 @@ mod tests {
                 assessment: None,
                 coverage: None,
                 scanned_root: "/srv/app",
+                context: None,
+                strict_declarations: false,
             })
             .expect("sarif rendering cannot fail");
         let document: Value = serde_json::from_str(&document).expect("valid JSON");
@@ -616,6 +645,8 @@ mod tests {
             assessment: Some(&assessment),
             coverage: None,
             scanned_root: r"C:\srv\app",
+            context: None,
+            strict_declarations: false,
         };
         assert_eq!(
             uri_for(Path::new(r"C:\srv\app\src\a.py"), &input),

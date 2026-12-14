@@ -1901,3 +1901,99 @@ base, l'echeance, la citation et la justification. Tout changement de verdict
 devient un diff relu ; `PQC_BLESS=1 cargo test` regenere la table.
 
 **Detail par profil et cas soumis a jugement humain :** `docs/VERDICTS.md`.
+
+
+## ADR-030 - Contexte declare (`pqc.toml`) et base `declared-context`
+
+**Contexte.** ADR-029 laisse certains verdicts ANSSI dependre d'une condition
+que le code ne montre pas : RèglePQSécuAsym, RecoPQHachage et
+RecoPQTailleCléSym ne valent que « lorsqu'une sécurité post-quantique est
+visée ». Seule l'equipe peut le dire.
+
+**Decision.**
+
+- Fichier optionnel `pqc.toml` (decouvert a la racine, ou `--context`,
+  `--no-context` pour l'ignorer), schema strict, erreurs avec numero de ligne
+  et code 2. Format : sous-ensemble strict de TOML lu par un analyseur maison
+  d'environ 300 lignes, pour ne pas lier `serde` ni un analyseur d'entree non
+  fiable dans le binaire (ADR-004, docs/DEPENDENCIES.md). Tout ce qu'il accepte
+  a le meme sens en TOML complet.
+- Nouvelle base `declared-context` : la clause citee etablit le verdict si la
+  declaration est vraie. L'outil ne peut pas la verifier ; la justification
+  nomme le fichier et le composant.
+- ANSSI, `pq_targeted = true` : primitives classiques asymetriques
+  `non-compliant`, citant la section 2.2 (« Mécanismes non conformes »).
+  `pq_targeted = false` : SHA-256, SHA3-256, AES-128-GCM `compliant` (seul
+  ecart : une RecoPQ). Autres profils inchanges : aucune de leurs clauses n'est
+  conditionnee ainsi.
+- Sans fichier : sortie identique, table `verdicts.tsv` inchangee. Nouvelle
+  table `verdicts-context.tsv`.
+- Incompatible avec `--anonymize` (code 2).
+
+**Consequence.** Un site classique qui est la moitie d'une hybridation
+conforme sera marque `non-compliant` si le composant declare
+`pq_targeted = true` ; la justification le dit. Affiner (declaration par
+motif de chemin plus fin) reste a la main de l'equipe.
+
+## ADR-031 - Risque de Mosca sans horizon par defaut
+
+**Contexte.** L'inegalite de Mosca (x + y > z) a besoin d'un horizon z
+d'arrivee d'un ordinateur quantique cryptographiquement pertinent. Aucune
+source n'en donne une date ; le rapport du Global Risk Institute (Mosca et
+Piani, *Quantum Threat Timeline Report 2025*, publie le 9 mars 2026) donne des
+probabilites agregees d'experts (28-49 % a 10 ans, 51-70 % a 15 ans).
+
+**Decision.** z n'a pas de valeur par defaut : `crqc_horizon_years` et
+`crqc_horizon_source` sont exiges ensemble, et la source est imprimee dans
+chaque rapport avec la formule. Mosca est calcule seulement pour les
+primitives que Shor casse (`QuantumRisk::Broken`) et seulement si x, y et z
+sont declares. Priorite P1-P4 (exposition reseau), presentee comme une
+convention de l'outil. Detail : `docs/CONTEXT.md`.
+
+## ADR-034 - Sites hybrides declares et matrice de priorite
+
+Complete ADR-030 et ADR-031, apres relecture.
+
+**Sites hybrides.** Un composant peut declarer `hybrid_with` (mecanisme
+post-quantique reconnu par ANSSI-PG-083 section 2.2 : ML-KEM, FrodoKEM,
+ML-DSA, SLH-DSA, LMS, XMSS), et facultativement `hybrid_paths` pour restreindre
+la declaration a une partie du composant. Sous `pq_targeted = true`, la moitie
+classique d'un hybride declare n'est pas marquee non conforme : elle devient
+`undetermined`, base `declared-context`, citant la section 2.2 (« Modes
+d'hybridation conformes »). `undetermined` plutot que `compliant` : le scanner
+ne voit pas la combinaison (concaténation, KDF) et un `compliant` reposerait
+sur la seule declaration. Un verdict classique deja non conforme est conserve ;
+une contrepartie d'un autre type ne couvre pas le site.
+
+**Matrice de priorite.** La priorite croise exposition et `sensitivity_level`
+(public, internal, confidential, restricted) ; voir la table de
+`docs/CONTEXT.md`. Convention de l'outil. Quand le niveau n'est pas declare, on
+retrouve l'echelle fondee sur la seule exposition.
+
+## ADR-034 (revision) - Indetermine fonde sur une declaration et code de sortie
+
+Un site hybride declare garde le verdict `undetermined`, base
+`declared-context`. Ce verdict ne fait pas echouer le run par defaut :
+`Evaluation::declaration_only` le marque, et `Evaluation::fails_gated_run` ne le
+compte que sous `--strict-declarations`. Les verdicts `non-compliant` et les
+autres `undetermined` gardent leur effet. La regle de severite de `--fail-on`
+est inchangee. La justification porte « relies on declaration - not verified by
+the scanner », et chaque format compte ces verdicts (docs/CONTEXT.md).
+
+Effet sur la table des codes de sortie (ADR-012, completee par ADR-029) :
+
+| Code | Signification |
+|---|---|
+| 0 | scan termine, rien au niveau de `--fail-on` ou au-dessus, aucun verdict `non-compliant`, aucun `undetermined` autre que ceux qui reposent seulement sur une declaration (sauf `--strict-declarations`) |
+| 1 | constat au niveau de `--fail-on` ou au-dessus, verdict `non-compliant`, `undetermined` non declaratif, ou `undetermined` declaratif sous `--strict-declarations` |
+
+## ADR-034 (revision 2) - Exemption de la regle de severite
+
+Les sites indetermines seulement a cause d'une declaration sont aussi exemptes
+de la regle de severite de `--fail-on`, par defaut ; leur severite reste
+affichee sans changement. `--strict-declarations` retablit les deux blocages
+(verdict et severite). Verifie sur `hybrid-only` : code 0 par defaut, code 1
+avec `--strict-declarations`. La table des codes de sortie de la revision
+precedente se lit desormais ainsi : un tel site ne declenche le code 1 par
+aucune des deux regles, sauf sous `--strict-declarations`.
+

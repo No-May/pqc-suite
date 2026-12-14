@@ -75,6 +75,16 @@ impl Json {
         self.out.push_str(&value.to_string());
     }
 
+    pub(crate) fn boolean(&mut self, value: bool) {
+        self.separator();
+        self.out.push_str(if value { "true" } else { "false" });
+    }
+
+    pub(crate) fn signed(&mut self, value: i64) {
+        self.separator();
+        self.out.push_str(&value.to_string());
+    }
+
     pub(crate) fn null(&mut self) {
         self.separator();
         self.out.push_str("null");

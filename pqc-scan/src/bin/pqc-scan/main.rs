@@ -15,6 +15,7 @@
 
 mod cbom;
 mod cli;
+mod context;
 mod csv;
 mod html;
 mod json;
@@ -26,6 +27,7 @@ use cli::{Format, Options, Outcome};
 use csv::CsvReport;
 use html::HtmlReport;
 use pqc_core::compliance::{Assessment, ComplianceRuleSet, ReferenceDate};
+use pqc_core::context::ContextReport;
 use pqc_core::detector::{CryptoDetector, ScanRequest};
 use pqc_core::error::CoreError;
 use pqc_core::finding::Severity;
@@ -82,6 +84,13 @@ fn main() -> ExitCode {
 }
 
 fn run(options: &Options, excluded: Vec<PathBuf>) -> Result<ExitCode, CoreError> {
+    let mut declared = match load_context(options) {
+        Ok(declared) => declared,
+        Err(message) => {
+            report_error(&format!("usage: {message}"));
+            return Ok(ExitCode::from(EXIT_USAGE));
+        }
+    };
     let request = ScanRequest {
         root: options.root.clone(),
         profile: options.profile.clone(),
@@ -115,7 +124,10 @@ fn run(options: &Options, excluded: Vec<PathBuf>) -> Result<ExitCode, CoreError>
     };
 
     let as_of = options.as_of.unwrap_or_else(ReferenceDate::today);
-    let assessment = assess(&findings, &options.profile, as_of)?;
+    if let Some(held) = declared.as_mut() {
+        context::assign(held, &findings, &options.root);
+    }
+    let assessment = assess(&findings, &options.profile, as_of, declared.as_ref())?;
 
     // Measured after the detectors have run, and from the same walk rules, so
     // the report can tell "nothing here" from "nobody opened it". A findings
@@ -128,6 +140,8 @@ fn run(options: &Options, excluded: Vec<PathBuf>) -> Result<ExitCode, CoreError>
         assessment: assessment.as_ref(),
         coverage: Some(&coverage),
         scanned_root: &scanned_root,
+        context: declared.as_ref(),
+        strict_declarations: options.strict_declarations,
     };
 
     let rendered = match options.format {
@@ -152,13 +166,28 @@ fn run(options: &Options, excluded: Vec<PathBuf>) -> Result<ExitCode, CoreError>
     };
     emit(&rendered);
 
-    let reached = findings
-        .iter()
-        .any(|finding| at_or_above(finding.severity, options.fail_on));
+    let strict = options.strict_declarations;
+    // A declaration-only undetermined site is exempt from the severity rule
+    // too, unless --strict-declarations (ADR-034). Its severity is still
+    // displayed unchanged.
+    let reached = findings.iter().any(|finding| {
+        let declaration_only = assessment
+            .as_ref()
+            .and_then(|held| held.evaluation(&finding.id))
+            .is_some_and(|e| e.declaration_only);
+        at_or_above(finding.severity, options.fail_on) && (strict || !declaration_only)
+    });
     // A verdict the profile could not reach fails the run too. Same reasoning
     // as the `no-network` job: a control that did not run must not report
     // success. It is the only way a scan below --fail-on can still exit 1.
-    let unresolved = assessment.is_some_and(|held| held.fails_a_gated_run());
+    // Undetermined only because of a declaration fails only under
+    // --strict-declarations (ADR-034).
+    let unresolved = assessment.is_some_and(|held| {
+        findings.iter().any(|finding| {
+            held.evaluation(&finding.id)
+                .is_some_and(|e| e.fails_gated_run(strict))
+        })
+    });
     Ok(if reached || unresolved {
         ExitCode::from(EXIT_FINDINGS)
     } else {
@@ -175,6 +204,7 @@ fn assess(
     findings: &[pqc_core::finding::Finding],
     profile: &pqc_core::compliance::ComplianceProfile,
     as_of: ReferenceDate,
+    declared: Option<&ContextReport>,
 ) -> Result<Option<Assessment>, CoreError> {
     let Some(rules) = StaticProfile::for_profile(profile) else {
         return Ok(None);
@@ -183,9 +213,46 @@ fn assess(
     let mut assessment = Assessment::new(profile.clone());
     assessment.set_as_of(as_of);
     for finding in findings {
-        assessment.record_evaluation(finding.id.clone(), rules.explain(finding)?);
+        let component = declared.and_then(|held| held.component(&finding.id));
+        let evaluation = match (declared, component) {
+            (Some(held), Some(component)) => rules.explain_declared_hybrid(
+                finding,
+                component.pq_targeted,
+                &format!("{} (component {})", held.file, component.name),
+                held.hybrid_with(&finding.id),
+            )?,
+            _ => rules.explain(finding)?,
+        };
+        assessment.record_evaluation(finding.id.clone(), evaluation);
     }
     Ok(Some(assessment))
+}
+
+/// The context file: `--context`, else `pqc.toml` at the scan root unless
+/// `--no-context`, else none (ADR-030).
+///
+/// Refused with `--anonymize`: component globs match real paths, and the
+/// declarations themselves (names, sensitivity classes) describe the system.
+fn load_context(options: &Options) -> Result<Option<ContextReport>, String> {
+    let path = match &options.context {
+        Some(path) => path.clone(),
+        None if options.no_context => return Ok(None),
+        None => {
+            let discovered = options.root.join(context::FILE_NAME);
+            if !options.root.is_dir() || !discovered.is_file() {
+                return Ok(None);
+            }
+            discovered
+        }
+    };
+    if options.anonymize {
+        return Err(format!(
+            "{} cannot be used with --anonymize (component globs need real paths); \
+             pass --no-context to scan without it",
+            path.display()
+        ));
+    }
+    context::load(&path).map(Some)
 }
 
 /// Whether `severity` is at least as urgent as `threshold`.

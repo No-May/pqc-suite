@@ -36,7 +36,9 @@
 //! in `pqc-scan` enforces it. A generation date would break that for a line
 //! nobody needs: the report describes a state of the filesystem, not a moment.
 
+use crate::report::{context_line, declaration_only_count, declaration_only_line, priority_counts};
 use pqc_core::compliance::{Assessment, Verdict};
+use pqc_core::context::{ContextReport, MOSCA_FORMULA, PRIORITY_MATRIX};
 use pqc_core::coverage::Coverage;
 use pqc_core::error::CoreError;
 use pqc_core::finding::{Finding, Severity};
@@ -166,7 +168,13 @@ impl ReportGenerator for HtmlReport {
         write_headline(&mut out, &summary, input.findings.len());
         write_coverage(&mut out, input.coverage);
         write_severity_counts(&mut out, input.findings);
-        write_compliance_counts(&mut out, input.assessment);
+        write_compliance_counts(
+            &mut out,
+            input.assessment,
+            input.context,
+            input.findings,
+            input,
+        );
         write_migration_plan(&mut out, &summary);
         write_findings(&mut out, input);
 
@@ -384,8 +392,24 @@ fn write_severity_counts(out: &mut String, findings: &[Finding]) {
 ///
 /// A silent section would read as "nothing to report", which is the one thing
 /// it must not say.
-fn write_compliance_counts(out: &mut String, assessment: Option<&Assessment>) {
+fn write_compliance_counts(
+    out: &mut String,
+    assessment: Option<&Assessment>,
+    context: Option<&ContextReport>,
+    findings: &[Finding],
+    input: &ReportInput<'_>,
+) {
     let _ = writeln!(out, "<h2>Compliance</h2>");
+    if let Some(assessment) = assessment {
+        let declared = declaration_only_count(input, assessment);
+        if declared > 0 {
+            let _ = writeln!(
+                out,
+                "<p class=\"label\">{}</p>",
+                escape(&declaration_only_line(declared, input.strict_declarations))
+            );
+        }
+    }
     let Some(assessment) = assessment else {
         let _ = writeln!(
             out,
@@ -400,6 +424,24 @@ fn write_compliance_counts(out: &mut String, assessment: Option<&Assessment>) {
             escape(&assessment.profile().to_string()),
             escape(&as_of.to_string())
         );
+    }
+    if let Some(context) = context {
+        let horizon = context.horizon.as_ref().map_or_else(
+            || "no CRQC horizon set: no Mosca result".to_owned(),
+            |h| format!("CRQC horizon z = {} years, source: {}", h.years, h.source),
+        );
+        let counts: Vec<String> = priority_counts(context, findings)
+            .iter()
+            .map(|(name, count)| format!("{count} {name}"))
+            .collect();
+        let _ = writeln!(
+            out,
+            "<p class=\"label\">Declared context: {} ({horizon}); priorities: {}</p>\n<p class=\"label\">{}</p>",
+            escape(&context.file),
+            escape(&counts.join(", ")),
+            escape(MOSCA_FORMULA)
+        );
+        let _ = writeln!(out, "<p class=\"label\">{}</p>", escape(PRIORITY_MATRIX));
     }
     let _ = writeln!(out, "<ul class=\"counts\">");
     for verdict in Verdict::ALL {
@@ -491,6 +533,12 @@ fn write_findings(out: &mut String, input: &ReportInput<'_>) {
                         escape(&e.rationale),
                         escape(&e.reference)
                     );
+                }
+                if let Some(line) = input
+                    .context
+                    .and_then(|context| context_line(finding, context))
+                {
+                    let _ = write!(out, "<br><span class=\"label\">{}</span>", escape(&line));
                 }
                 let _ = writeln!(out, "</td>");
             }
@@ -600,6 +648,8 @@ mod tests {
                 assessment: Some(&assessment),
                 coverage: None,
                 scanned_root: "/srv/app",
+                context: None,
+                strict_declarations: false,
             })
             .expect("html rendering cannot fail")
     }
@@ -696,6 +746,8 @@ mod tests {
                 assessment: None,
                 coverage: None,
                 scanned_root: "/srv/app",
+                context: None,
+                strict_declarations: false,
             })
             .expect("html rendering cannot fail");
         assert!(document.contains("No compliance profile was evaluated"));
@@ -737,6 +789,8 @@ mod tests {
                 assessment: None,
                 coverage: None,
                 scanned_root: "/srv/app",
+                context: None,
+                strict_declarations: false,
             })
             .expect("html rendering cannot fail");
         assert!(document.contains("no profile was applied"));
@@ -803,6 +857,8 @@ mod tests {
                 assessment: None,
                 coverage: Some(&coverage),
                 scanned_root: "/srv/app",
+                context: None,
+                strict_declarations: false,
             })
             .expect("html rendering cannot fail");
         let section = document
@@ -832,6 +888,8 @@ mod tests {
                 assessment: None,
                 coverage: Some(&coverage),
                 scanned_root: "/srv/app",
+                context: None,
+                strict_declarations: false,
             })
             .expect("html rendering cannot fail");
         assert!(document.contains("unreadable"));

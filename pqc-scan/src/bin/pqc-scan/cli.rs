@@ -33,6 +33,11 @@ OPTIONS:
                                   (default: informational)
         --fail-on <NAME>          Exit 1 when a finding reaches this bucket
                                   (default: high)
+        --context <FILE>          Read declared context from FILE
+                                  (default: pqc.toml at the scan root, if any)
+        --no-context              Do not read pqc.toml at the scan root
+        --strict-declarations     Exit 1 also for undetermined verdicts that
+                                  rest only on a declaration (declared hybrids)
     -h, --help                    Print this help
     -V, --version                 Print the version
 ";
@@ -91,6 +96,13 @@ pub(crate) struct Options {
     pub(crate) as_of: Option<ReferenceDate>,
     pub(crate) min_severity: Severity,
     pub(crate) fail_on: Severity,
+    /// Context file given with `--context` (ADR-030).
+    pub(crate) context: Option<PathBuf>,
+    /// `--no-context`: do not look for `pqc.toml` at the scan root.
+    pub(crate) no_context: bool,
+    /// `--strict-declarations`: undetermined verdicts that rest only on a
+    /// declaration fail the run (ADR-034).
+    pub(crate) strict_declarations: bool,
 }
 
 /// Output format the command line accepts.
@@ -175,6 +187,9 @@ where
     let mut as_of = None;
     let mut min_severity = Severity::Informational;
     let mut fail_on = Severity::High;
+    let mut context = None;
+    let mut no_context = false;
+    let mut strict_declarations = false;
 
     loop {
         let argument = match parser.next() {
@@ -211,6 +226,11 @@ where
             Long("fail-on") => {
                 fail_on = parse_severity(&value_of(&mut parser, "--fail-on")?, "--fail-on")?;
             }
+            Long("context") => {
+                context = Some(PathBuf::from(value_of(&mut parser, "--context")?));
+            }
+            Long("no-context") => no_context = true,
+            Long("strict-declarations") => strict_declarations = true,
             Value(path) if root.is_none() => root = Some(PathBuf::from(path)),
             Value(path) => {
                 return Err(UsageError(format!(
@@ -225,6 +245,11 @@ where
     let Some(root) = root else {
         return Err(UsageError("no path to scan. See --help.".to_owned()));
     };
+    if context.is_some() && no_context {
+        return Err(UsageError(
+            "--context and --no-context contradict each other".to_owned(),
+        ));
+    }
 
     Ok(Outcome::Run(Box::new(Options {
         root,
@@ -235,6 +260,9 @@ where
         as_of,
         min_severity,
         fail_on,
+        context,
+        no_context,
+        strict_declarations,
     })))
 }
 
