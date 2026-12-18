@@ -1981,6 +1981,13 @@ bloquer sur la dette.
 - `--fail-on new` : code 1 seulement pour un constat nouveau vulnerable a Shor,
   `non-compliant` ou `undetermined`. Les verdicts en echec deja presents ne
   font plus echouer le run dans ce mode, choix explicite de l'utilisateur.
+- **Convention de l'outil, pas exigence d'un referentiel** : un constat
+  nouveau casse par Shor bloque le cliquet meme si son verdict est
+  `transitional` (ou `compliant` a la date `--as-of`). Aucun referentiel
+  n'interdit d'introduire aujourd'hui un algorithme qu'il tolere jusqu'a une
+  echeance ; l'outil choisit de ne pas laisser grossir la dette a migrer. Le
+  run l'ecrit sur la sortie d'erreur (`ratchet: ... tool convention
+  (ADR-033), not a requirement of <profil>`), et `--help` le dit.
 - Serie `progress.history` reprise de la baseline et prolongee (100 points),
   affichee en texte et HTML : les comptes dans le temps sans stockage externe.
 - Exemple GitHub Actions avec televersement SARIF : `docs/BASELINE.md`.
@@ -2163,6 +2170,78 @@ sont pas suivis.
 
 **Limites.** `aws_acm_certificate`, `google_kms_crypto_key` et
 `azurerm_key_vault_key` ne sont pas encore couverts.
+
+
+## ADR-038 - Les versions de protocole : une categorie `protocol`, un verdict seulement ou un texte le couvre
+
+**Contexte.** Une configuration nomme des versions de protocole (`TLSv1`,
+`ssl_protocols`, `Protocol 1`) avant de nommer le moindre algorithme. Le
+registre ne connaissait que des primitives.
+
+**Decision.** Nouvelle variante `Primitive::Protocol` et nouvelle valeur
+`QuantumRisk::NotApplicable` : une version de protocole n'est pas attaquee par
+un ordinateur quantique, l'echange de cles qu'elle porte l'est, et celui-ci est un
+constat a part. Huit lignes : `SSL-2.0`, `SSL-3.0`, `TLS-1.0` a `TLS-1.3`, `SSH-1`,
+`SSH-2`. Le champ `status` d'une ligne de protocole est un classement grossier
+tire du texte le plus proche ; il ne sert qu'a la notation provisoire. Le verdict
+vient des lignes de chaque profil.
+
+**Verdicts, textes lus le 2026-12-14** (PDF dans `/workspace/pqc-gaps-sources`) :
+
+- **ANSSI**, guide « Recommandations de securite relatives a TLS »,
+  SDE-NT-35/ANSSI/SDE/NP v1.2 (2020-03-26), section 2.1. R4 : « Les versions
+  SSLv2, SSLv3, TLS 1.0 et TLS 1.1 sont a proscrire » : `non-compliant`. R3 :
+  « La version TLS 1.3 doit etre prise en charge et privilegiee » : `compliant`
+  (la version seulement). « La version TLS 1.2 est egalement acceptee sous
+  condition de suivre les recommandations de ce guide » : `compliant`, base
+  `interpretation` (decision du 2026-12-14). La rationale porte une reserve
+  explicite : les conditions (suites de chiffrement, groupes, certificats) sont
+  evaluees par leurs propres constats, pas par celui de la version. Elle indique
+  aussi que SDE-NT-35 v1.2 (2020) est anterieur aux recommandations
+  post-quantiques d'ANSSI-PG-083.
+  Ce guide n'est **pas** ANSSI-PG-083 (mecanismes cryptographiques) : c'est une
+  publication distincte, de 2020, anterieure aux recommandations
+  post-quantiques. Rien n'est lu pour SSH : `not-applicable`.
+- **NIST** SP 800-52 Rev. 2 (2019-08), section 3.1. SSL 2.0 et 3.0 : « shall
+  not » : `non-compliant`. TLS 1.0 : « shall not use » pour les serveurs du
+  gouvernement, mais « may be configured when necessary » pour les serveurs
+  ouverts au public : la categorie du serveur n'est pas dans la configuration,
+  donc `undetermined`. TLS 1.1 : « should not » (gouvernement), « generally
+  discouraged » (autres) : `recommendation-not-met`. TLS 1.2 : « shall be
+  configured to use » : `compliant`. TLS 1.3 : `compliant`. SSH : `not-applicable`.
+- **BSI** TR-02102-2 (2026-01), section 3.2, tableau des versions : TLS 1.3
+  (2032+) `compliant` ; TLS 1.2 « only recommended until the end of 2031 » :
+  `transitional` avec echeance 2031-12-31, puis `non-compliant` apres (remarque
+  2.1 de TR-02102-1) ; TLS 1.0 et 1.1 « not recommended » :
+  `recommendation-not-met` ; SSL 2.0 et 3.0 absentes du tableau :
+  `recommendation-not-met` (convention d'absence de l'ADR-027, pas une
+  interdiction). TR-02102-4 (2026-01), section 3.2 : SSH-2 « recommended »
+  `compliant`, SSH-1 « not recommended » `recommendation-not-met`.
+- **CNSA 2.0** FAQ v2.2 : aucune mention de TLS ni de SSH, `not-applicable`.
+
+**Ce que « informatif » veut dire.** Quand aucun texte lu ne couvre une version
+pour un profil, la ligne porte `not-applicable` : le constat est dans
+l'inventaire (et dans le CBOM, `assetType: protocol`), sans effet sur le code de
+sortie. Un verdict n'est jamais invente pour combler le vide. Les verdicts de
+version ne jugent que la version, jamais les suites de chiffrement ni les groupes.
+
+**Hybrides SSH.** `mlkem768x25519-sha256` (OpenSSH 9.9, 2024-09-19, par defaut
+depuis OpenSSH 10.0) et `sntrup761x25519-sha512` (nom IANA depuis OpenSSH 9.9,
+anciennement `@openssh.com`) sont des lignes de registre distinctes, jamais
+confondues avec ML-KEM seul. ANSSI : `undetermined` en interpretation (meme
+lecture que pour `X25519MLKEM768` : X25519 n'est pas nomme en 2.2.1.2). NIST :
+`mlkem768x25519` `compliant` en interpretation (une construction hybride est
+approuvee si une entree l'est ; la derivation SSH n'est pas examinee),
+`sntrup761x25519` `undetermined`. **En attente de revue** : l'analyse de la derivation de cle SSH des hybrides face a SP 800-56C (et a SP 800-227) n'est pas faite ; ces deux verdicts NIST sont conserves tels quels jusqu'a cette revue. BSI : TR-02102-4 ne liste que des methodes
+classiques et annonce `mlkem768nistp256-sha256` et `mlkem1024nistp384-sha384` ;
+`mlkem768x25519` `undetermined`, `sntrup761x25519` `recommendation-not-met`
+(absent des tableaux). CNSA : `non-compliant` (ML-KEM-1024 exige ; NTRU Prime
+n'est pas un algorithme CNSA). Pas de `non-compliant` ANSSI invente.
+
+**Limites.** Les hybrides `mlkem768nistp256-sha256` et `mlkem1024nistp384-sha384`
+et la signature hybride `ssh-mldsa44-ed25519` (OpenSSH 10.6p1) n'ont pas de ligne.
+Les noms de groupes TLS pre-normalisation (`X25519Kyber768Draft00`) non plus : un
+algorithme different de ML-KEM, aucun texte lu ne le couvre.
 
 ## ADR-040 - Dossier de preuve reproductible (`pqc-scan evidence`)
 

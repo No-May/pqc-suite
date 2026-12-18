@@ -60,6 +60,10 @@ pub enum Primitive {
     Hash,
     /// Symmetric cipher or AEAD construction.
     Symmetric,
+    /// A protocol version (TLS, SSH): a `protocol` row names a version of a
+    /// protocol, not a mathematical primitive. It carries `QuantumRisk::NotApplicable`
+    /// and migrates nowhere: ADR-038.
+    Protocol,
 }
 
 /// Exposure of a primitive to a cryptographically relevant quantum computer.
@@ -76,6 +80,10 @@ pub enum QuantumRisk {
     /// No known quantum speedup beyond generic search at the current parameter
     /// size.
     Resistant,
+    /// The row is not a primitive a quantum computer attacks: a protocol version
+    /// (ADR-038). The key exchange it carries is what is exposed, and that is a
+    /// finding of its own.
+    NotApplicable,
 }
 
 /// NIST publication a primitive is standardised under.
@@ -261,11 +269,13 @@ impl Algorithm {
     /// unrelated reasons also does.
     #[must_use]
     pub const fn requires_migration(&self) -> bool {
-        !matches!(self.risk, QuantumRisk::Resistant)
-            || matches!(
-                self.status,
-                AnssiStatus::Deprecated | AnssiStatus::Forbidden
-            )
+        !matches!(
+            self.risk,
+            QuantumRisk::Resistant | QuantumRisk::NotApplicable
+        ) || matches!(
+            self.status,
+            AnssiStatus::Deprecated | AnssiStatus::Forbidden
+        )
     }
 }
 

@@ -37,7 +37,10 @@ OPTIONS:
                                   quantum-vulnerable, non-compliant or
                                   undetermined; `new-including-grover`
                                   also fails on new findings weakened by
-                                  Grover
+                                  Grover. A new Shor-broken finding fails
+                                  even when its verdict is transitional:
+                                  a tool convention (ADR-033), not a
+                                  requirement of the profile
         --baseline <FILE>         Compare with a previous --format json report
                                   (new / unchanged / fixed)
         --context <FILE>          Read declared context from FILE

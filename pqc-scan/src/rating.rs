@@ -24,6 +24,12 @@ pub(crate) fn provisional_rating(
             (Severity::Medium, 35)
         }
         (QuantumRisk::Resistant, _) => (Severity::Informational, 5),
+        // A protocol version carries no quantum exposure of its own (ADR-038):
+        // a version the references reject is worth a look, the others are an inventory line.
+        (QuantumRisk::NotApplicable, AnssiStatus::Deprecated | AnssiStatus::Forbidden) => {
+            (Severity::Medium, 35)
+        }
+        (QuantumRisk::NotApplicable, _) => (Severity::Informational, 5),
         // `QuantumRisk` and `AnssiStatus` are non_exhaustive: a variant added
         // upstream lands here. It is rated Medium rather than dropped, so that
         // a gap shows up in the report instead of disappearing.
