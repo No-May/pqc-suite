@@ -21,6 +21,8 @@ pub enum DetectorKind {
     Dependency,
     /// Inspection of a running process.
     Runtime,
+    /// Configuration and infrastructure-as-code files (ADR-037).
+    Configuration,
 }
 
 impl DetectorKind {
@@ -32,6 +34,7 @@ impl DetectorKind {
             Self::Certificate => "certificate",
             Self::Dependency => "dependency",
             Self::Runtime => "runtime",
+            Self::Configuration => "configuration",
         }
     }
 }

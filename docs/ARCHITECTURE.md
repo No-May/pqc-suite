@@ -2108,6 +2108,62 @@ porte une edition (`TABLE_VERSION`) imprimee dans chaque rapport.
 release notes ; rustls 0.23.22 et 0.23.27 (GitHub releases) ; aws-lc-rs
 v1.12.0 (GitHub releases) ; pyca/cryptography changelog (47.0.0, 48.0.0).
 
+## ADR-037 - Terraform : la specification de cle ecrite, et rien d'autre
+
+**Contexte.** Les cles des services geres (AWS KMS) et les cles generees par
+Terraform (`tls_private_key`) sont declarees dans le code d'infrastructure,
+avec leur taille. C'est souvent la seule trace ecrite de ces cles.
+
+**Decision.** Un detecteur `TerraformDetector` (nouveau `DetectorKind::Configuration`)
+lit les fichiers `.tf` et ne rapporte que les valeurs litterales des blocs
+`resource` de premier niveau. Valeurs verifiees le 2026-12-14 dans la
+documentation des fournisseurs :
+
+- `aws_kms_key` (registry.terraform.io, hashicorp/aws) : `customer_master_key_spec`
+  ou `key_spec` (`RSA_2048/3072/4096`, `ECC_NIST_P256/P384/P521`,
+  `ECC_SECG_P256K1`, `ML_DSA_44/65/87`, `ECC_NIST_EDWARDS25519`) et
+  `key_usage` (`SIGN_VERIFY`, `ENCRYPT_DECRYPT`, `KEY_AGREEMENT`).
+  RSA + `SIGN_VERIFY` donne `RSA-SIGNATURE`, RSA + `ENCRYPT_DECRYPT` donne
+  `RSA-KEY-TRANSPORT`, ECC + `SIGN_VERIFY` donne `ECDSA`, ECC + `KEY_AGREEMENT`
+  donne `ECDH`, avec la taille ou la courbe.
+- `tls_private_key` (hashicorp/tls) : `algorithm` (`RSA`, `ECDSA`, `ED25519`),
+  `rsa_bits`, `ecdsa_curve` (`P224` a `P521`). Une cle RSA y est classee
+  `RSA-SIGNATURE` avec une reserve ecrite dans la remediation : le fichier ne
+  dit pas si elle signe ou transporte.
+
+**Ce qui n'est pas rapporte.** Une valeur issue d'une variable ou d'une
+interpolation ; un attribut absent, meme quand le fournisseur documente un
+defaut (`key_usage` vaut `ENCRYPT_DECRYPT` par defaut, `rsa_bits` 2048) : le
+defaut n'est pas ecrit dans le fichier. `SYMMETRIC_DEFAULT`, `HMAC_*` et `SM2`
+n'ont pas de ligne dans le registre. Les blocs imbriques et les modules ne
+sont pas suivis.
+
+**Usage de cle non declare (decision du 2026-12-14).**
+
+- `aws_kms_key` sans `key_usage` : le defaut documente du fournisseur,
+  `ENCRYPT_DECRYPT`, est applique a une cle RSA (donc `RSA-KEY-TRANSPORT`). Le
+  verdict est alors toujours de base `interpretation`, la rationale porte
+  l'hypothese (« key_usage is not written; the aws provider documents ... »),
+  et la remediation porte une reserve. Une valeur ecrite mais non litterale
+  (variable) n'est jamais remplacee par le defaut : rien n'est rapporte.
+- Une cle ECC KMS sans `key_usage` : AWS KMS documente les specifications ECC
+  pour la signature ou la derivation de secrets partages, pas pour le
+  chiffrement (docs.aws.amazon.com/kms, « Key spec reference »). Le defaut
+  `ENCRYPT_DECRYPT` ne peut pas s'appliquer : l'usage est non declare.
+- `tls_private_key` `RSA` : le fichier nomme un type de cle, pas un usage. Usage
+  non declare.
+- Un usage non declare est porte par `Finding::alternatives` (autres lignes du
+  registre que la meme observation peut designer). Le profil evalue chaque
+  candidat : si les verdicts concordent, ce verdict est emis (la rationale
+  liste les candidats) ; sinon le verdict est `undetermined` et la rationale
+  donne chaque candidat avec son verdict. Aucun candidat n'est choisi parce
+  qu'il arrange. Exemple : un RSA-4096 non declare est `recommendation-not-met`
+  chez l'ANSSI (les deux usages concordent) mais `undetermined` chez le BSI en
+  2033 (fin 2031 pour l'echange de cles, fin 2035 pour les signatures).
+
+**Limites.** `aws_acm_certificate`, `google_kms_crypto_key` et
+`azurerm_key_vault_key` ne sont pas encore couverts.
+
 ## ADR-040 - Dossier de preuve reproductible (`pqc-scan evidence`)
 
 **Contexte.** Un auditeur ne lit pas un rapport, il le rejoue. Il lui faut

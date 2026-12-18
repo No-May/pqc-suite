@@ -356,6 +356,8 @@ impl CertificateDetector {
                 sanitise(&display_path.display().to_string())
             )),
             detector: DetectorKind::Certificate,
+            alternatives: Vec::new(),
+            assumption: None,
             algorithm: algorithm.id.clone(),
             strength,
             location: Location {

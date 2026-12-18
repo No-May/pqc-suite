@@ -1533,7 +1533,70 @@ impl StaticProfile {
         origin: &str,
         hybrid_with: Option<&str>,
     ) -> Result<Evaluation, CoreError> {
-        let base = self.explain(finding)?;
+        // ADR-037 applies under a declaration too: each candidate usage is
+        // evaluated with the declaration, a verdict is stated only when they
+        // agree, and a documented default forces basis = interpretation.
+        // Usage not declared by the artefact, but a hybrid counterpart is:
+        // the counterpart's kind names the usage the declaration is about
+        // (a PQ signature hybridises a signature, a PQ KEM a key
+        // establishment). The usage then rests on the declaration, so the
+        // result keeps basis = declared-context and, when the hybrid reading
+        // applies, is declaration-only (ADR-034).
+        let resolved = if finding.alternatives.is_empty() || pq_targeted != Some(true) {
+            None
+        } else {
+            hybrid_with.and_then(|counterpart| counterpart_usage(finding, counterpart))
+        };
+        let evaluation = if let (Some(id), Some(counterpart)) = (resolved.as_ref(), hybrid_with) {
+            let mut one = finding.clone();
+            one.algorithm = id.clone();
+            one.alternatives = Vec::new();
+            let mut evaluation =
+                self.explain_declared_one(&one, pq_targeted, origin, hybrid_with)?;
+            evaluation.rationale = format!(
+                "usage not declared by the artefact; resolved as {id} from the kind of the declared counterpart {counterpart}: {}",
+                evaluation.rationale
+            );
+            evaluation
+        } else if finding.alternatives.is_empty() {
+            self.explain_declared_one(finding, pq_targeted, origin, hybrid_with)?
+        } else {
+            let mut candidates = Vec::with_capacity(1 + finding.alternatives.len());
+            for id in std::iter::once(&finding.algorithm).chain(finding.alternatives.iter()) {
+                let mut one = finding.clone();
+                one.algorithm = id.clone();
+                one.alternatives = Vec::new();
+                candidates.push((
+                    id.clone(),
+                    self.explain_declared_one(&one, pq_targeted, origin, hybrid_with)?,
+                ));
+            }
+            combine_candidates(candidates)
+        };
+        if resolved.is_some() {
+            // The documented provider default is superseded by the declared
+            // counterpart; it is still named so the reading stays auditable.
+            if let Some(assumption) = &finding.assumption {
+                let mut evaluation = evaluation;
+                evaluation.rationale = format!(
+                    "{} [provider default not used: {assumption}]",
+                    evaluation.rationale
+                );
+                return Ok(evaluation);
+            }
+        }
+        Ok(with_assumption(finding, evaluation))
+    }
+
+    /// [`Self::explain_declared_hybrid`] for one usage, without ADR-037.
+    fn explain_declared_one(
+        &self,
+        finding: &Finding,
+        pq_targeted: Option<bool>,
+        origin: &str,
+        hybrid_with: Option<&str>,
+    ) -> Result<Evaluation, CoreError> {
+        let base = self.explain_one(finding)?;
         if self.profile != ComplianceProfile::Anssi2026 {
             return Ok(base);
         }
@@ -1744,6 +1807,38 @@ impl ComplianceRuleSet for StaticProfile {
     }
 
     fn explain(&self, finding: &Finding) -> Result<Evaluation, CoreError> {
+        let evaluation = self.explain_candidates(finding)?;
+        Ok(with_assumption(finding, evaluation))
+    }
+
+    fn requirements(&self) -> &[Requirement] {
+        self.requirement_list()
+    }
+}
+
+impl StaticProfile {
+    /// Evaluate the finding, and every other usage it may denote (ADR-037).
+    ///
+    /// When the artefact does not say what a key is for, the verdicts of the
+    /// candidate rows are compared: if they agree the verdict is stated, and if
+    /// they differ it is `undetermined` with each candidate and its reason listed.
+    /// Never a pick of the convenient one.
+    fn explain_candidates(&self, finding: &Finding) -> Result<Evaluation, CoreError> {
+        let primary = self.explain_one(finding)?;
+        if finding.alternatives.is_empty() {
+            return Ok(primary);
+        }
+        let mut candidates = vec![(finding.algorithm.clone(), primary)];
+        for alternative in &finding.alternatives {
+            let mut other = finding.clone();
+            other.algorithm = alternative.clone();
+            other.alternatives = Vec::new();
+            candidates.push((alternative.clone(), self.explain_one(&other)?));
+        }
+        Ok(combine_candidates(candidates))
+    }
+
+    fn explain_one(&self, finding: &Finding) -> Result<Evaluation, CoreError> {
         // A built-in table cannot hold two rows for one primitive: an invariant
         // test rejects that at build time, so ProfileConflict is unreachable
         // here. It stays in the trait signature for profiles loaded from disk.
@@ -1770,7 +1865,7 @@ impl ComplianceRuleSet for StaticProfile {
         })
     }
 
-    fn requirements(&self) -> &[Requirement] {
+    fn requirement_list(&self) -> &[Requirement] {
         self.requirements.get_or_init(|| {
             self.rows
                 .iter()
@@ -1783,6 +1878,101 @@ impl ComplianceRuleSet for StaticProfile {
         })
     }
 }
+
+/// Combine the evaluations of every candidate usage of one finding (ADR-037).
+///
+/// A verdict is stated only when every candidate gives it; otherwise the
+/// result is `undetermined` and lists each candidate with its reason.
+fn combine_candidates(candidates: Vec<(AlgorithmId, Evaluation)>) -> Evaluation {
+    let verdict = candidates.first().map(|(_, e)| e.verdict);
+    let agree = candidates.iter().all(|(_, e)| Some(e.verdict) == verdict);
+    let listed: Vec<String> = candidates
+        .iter()
+        .map(|(id, e)| format!("{id}: {} ({})", e.verdict, e.rationale))
+        .collect();
+    let mut references: Vec<&str> = Vec::new();
+    for (_, evaluation) in &candidates {
+        if !references.contains(&evaluation.reference.as_str()) {
+            references.push(evaluation.reference.as_str());
+        }
+    }
+    let reference = references.join(" ; ");
+    let deadline = candidates.iter().filter_map(|(_, e)| e.deadline).min();
+    if agree {
+        let interpreted = candidates
+            .iter()
+            .any(|(_, e)| e.basis == Basis::Interpretation);
+        let declared = candidates
+            .iter()
+            .any(|(_, e)| e.basis == Basis::DeclaredContext);
+        let declaration_only = candidates.iter().all(|(_, e)| e.declaration_only);
+        return Evaluation {
+            verdict: verdict.unwrap_or(Verdict::Undetermined),
+            reference,
+            rationale: format!(
+                "usage not declared; every candidate usage gives the same verdict - {}",
+                listed.join("; ")
+            ),
+            basis: if interpreted {
+                Basis::Interpretation
+            } else if declared {
+                Basis::DeclaredContext
+            } else {
+                Basis::Literal
+            },
+            deadline,
+            declaration_only,
+        };
+    }
+    Evaluation {
+        verdict: Verdict::Undetermined,
+        reference,
+        rationale: format!(
+            "usage not declared and the candidate usages differ - {}",
+            listed.join("; ")
+        ),
+        basis: Basis::Literal,
+        deadline,
+        // Ambiguous usage is not a declaration-only result: it blocks.
+        declaration_only: false,
+    }
+}
+
+/// Apply a documented default (ADR-037): the verdict then leans on the tool's
+/// reading, whatever the clause says, so the basis becomes `interpretation`.
+fn with_assumption(finding: &Finding, mut evaluation: Evaluation) -> Evaluation {
+    if let Some(assumption) = &finding.assumption {
+        evaluation.basis = Basis::Interpretation;
+        evaluation.rationale = format!("{} [assumption: {assumption}]", evaluation.rationale);
+    }
+    evaluation
+}
+
+/// Candidate usage of an ambiguous finding whose kind matches the declared
+/// hybrid counterpart: the signature usage for ML-DSA, SLH-DSA, LMS or XMSS,
+/// the key-establishment usage for ML-KEM or FrodoKEM. `BNone` when the
+/// counterpart is unknown or no candidate has that kind.
+fn counterpart_usage(finding: &Finding, counterpart: &str) -> Option<AlgorithmId> {
+    let wants_signature = if PQ_SIGNATURE_COUNTERPARTS.contains(&counterpart) {
+        true
+    } else if counterpart.starts_with("ML-KEM") || counterpart.starts_with("FRODOKEM") {
+        false
+    } else {
+        return None;
+    };
+    std::iter::once(&finding.algorithm)
+        .chain(finding.alternatives.iter())
+        .find(|id| {
+            let id = id.as_str();
+            let signature = ANSSI_CLASSICAL_SIGNATURES.contains(&id);
+            let key_establishment = KEY_ESTABLISHMENT_USAGES.contains(&id);
+            (signature || key_establishment) && signature == wants_signature
+        })
+        .cloned()
+}
+
+/// Classical key-establishment usages a declaration may resolve to.
+const KEY_ESTABLISHMENT_USAGES: &[&str] = &["RSA-KEY-TRANSPORT", "ECDH", "DH", "X25519", "X448"];
 
 #[cfg(test)]
 #[allow(clippy::expect_used)]
@@ -1804,6 +1994,8 @@ mod tests {
         Finding {
             id: FindingId::new("TEST-0001"),
             detector: DetectorKind::StaticSource,
+            alternatives: Vec::new(),
+            assumption: None,
             algorithm: AlgorithmId::new(algorithm),
             strength: KeyStrength::Unknown,
             location: Location {
@@ -2336,6 +2528,93 @@ mod tests {
             assert_eq!(want, got, "context golden table line {}", line + 1);
         }
         assert_eq!(golden.lines().count(), rendered.lines().count());
+    }
+
+    #[test]
+    fn declared_hybrid_applies_adr_037_alternatives_and_assumption() {
+        let rules = StaticProfile::for_profile(&ComplianceProfile::Anssi2026)
+            .expect("built-in")
+            .with_as_of(date("2026-12-13"));
+        // Usage unknown (RSA signature or key transport), with a documented
+        // default: the declared counterpart ML-KEM-768 is a key
+        // establishment, so the usage is resolved as RSA-KEY-TRANSPORT and
+        // the result rests on the declaration (declaration-only, ADR-034).
+        let mut ambiguous = finding("RSA-SIGNATURE");
+        ambiguous.alternatives = vec![AlgorithmId::new("RSA-KEY-TRANSPORT")];
+        ambiguous.assumption = Some("documented provider default".to_owned());
+        let got = rules
+            .explain_declared_hybrid(
+                &ambiguous,
+                Some(true),
+                "pqc.toml (component t)",
+                Some("ML-KEM-768"),
+            )
+            .expect("a built-in table never conflicts");
+        assert_eq!(got.basis, Basis::DeclaredContext, "{got:?}");
+        assert!(
+            got.rationale.contains("resolved as RSA-KEY-TRANSPORT"),
+            "{got:?}"
+        );
+        assert!(
+            got.rationale
+                .contains("[provider default not used: documented provider default]"),
+            "{got:?}"
+        );
+        assert_eq!(got.verdict, Verdict::Undetermined, "{got:?}");
+        assert!(got.declaration_only, "{got:?}");
+
+        // A signature counterpart resolves the same key as a signature: the
+        // declared ML-DSA-65 covers it, again declaration-only.
+        let sig = rules
+            .explain_declared_hybrid(
+                &ambiguous,
+                Some(true),
+                "pqc.toml (component t)",
+                Some("ML-DSA-65"),
+            )
+            .expect("a built-in table never conflicts");
+        assert!(
+            sig.rationale.contains("resolved as RSA-SIGNATURE"),
+            "{sig:?}"
+        );
+        assert_eq!(sig.basis, Basis::DeclaredContext, "{sig:?}");
+        assert!(sig.declaration_only, "{sig:?}");
+
+        // No counterpart declared: ADR-037 combination, nothing is resolved.
+        let no_counterpart = rules
+            .explain_declared_hybrid(&ambiguous, Some(true), "pqc.toml (component t)", None)
+            .expect("a built-in table never conflicts");
+        assert_eq!(
+            no_counterpart.basis,
+            Basis::Interpretation,
+            "{no_counterpart:?}"
+        );
+        assert!(!no_counterpart.declaration_only, "{no_counterpart:?}");
+
+        // ECC key whose usage is undeclared (ECDSA or ECDH): LMS resolves it
+        // as ECDSA.
+        let mut ecc = finding("ECDSA");
+        ecc.alternatives = vec![AlgorithmId::new("ECDH")];
+        let ecc_sig = rules
+            .explain_declared_hybrid(&ecc, Some(true), "pqc.toml (component t)", Some("LMS"))
+            .expect("a built-in table never conflicts");
+        assert!(
+            ecc_sig.rationale.contains("resolved as ECDSA"),
+            "{ecc_sig:?}"
+        );
+        assert!(ecc_sig.declaration_only, "{ecc_sig:?}");
+
+        // Unambiguous usage, no assumption: unchanged behaviour.
+        let plain = rules
+            .explain_declared_hybrid(
+                &finding("RSA-KEY-TRANSPORT"),
+                Some(true),
+                "pqc.toml (component t)",
+                Some("ML-KEM-768"),
+            )
+            .expect("a built-in table never conflicts");
+        assert_eq!(plain.basis, Basis::DeclaredContext, "{plain:?}");
+        assert!(plain.declaration_only, "{plain:?}");
     }
 
     #[test]
