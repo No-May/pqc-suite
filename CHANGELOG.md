@@ -8,9 +8,9 @@ reste stable ; avant 1.0, une version mineure peut la changer.
 
 ### Modifie
 
-- **Dependabot** : `exclude-paths: pqc-scan/tests/**` sur les trois entrees de
-  `dependabot.yml`, pour que les mises a jour de version ignorent les fixtures
-  de test volontairement obsoletes.
+- **Dependabot** : `exclude-paths: pqc-scan/tests/**` sur les entrees cargo et
+  github-actions de la racine de `dependabot.yml`, pour que les mises a jour de
+  version ignorent les fixtures de test volontairement obsoletes.
 
 ### Ajoute
 

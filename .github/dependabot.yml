@@ -41,11 +41,6 @@ updates:
       patch-updates:
         update-types:
           - patch
-    # Fixtures de test volontairement obsoletes (lockfiles et manifestes lus par
-    # l'inventaire des dependances, ADR-035). Option limitee aux mises a jour de
-    # version : les alertes de securite ne lisent pas dependabot.yml.
-    exclude-paths:
-      - "pqc-scan/tests/**"
 
   - package-ecosystem: github-actions
     directory: "/"
