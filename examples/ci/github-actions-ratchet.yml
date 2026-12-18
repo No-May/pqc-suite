@@ -1,0 +1,70 @@
+# pqc-scan en mode progression (cliquet) sur GitHub Actions.
+# A copier dans .github/workflows/pqc-scan.yml du projet a analyser.
+#
+# Principe : sur une pull request, la branche cible est scannee pour produire la
+# baseline, puis la PR est comparee a cette baseline. --fail-on new ne fait
+# echouer le job que pour un constat NOUVEAU vulnerable au quantique, non
+# conforme ou indetermine ; la dette existante reste suivie sans bloquer.
+# Voir docs/BASELINE.md et docs/CONTEXT.md.
+#
+# Les actions sont epinglees par SHA de commit complet, avec la version en
+# commentaire, comme dans la CI de pqc-suite.
+name: pqc-scan
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  pqc:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write   # televersement SARIF (code scanning)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Installer pqc-scan
+        run: cargo install --locked --git https://github.com/No-May/pqc-suite pqc-scan
+
+      - name: Baseline (branche cible)
+        if: github.event_name == 'pull_request'
+        run: |
+          git worktree add ../base "origin/$GITHUB_BASE_REF"
+          # code 1 attendu si la reference a deja des constats : seul le JSON compte
+          pqc-scan --format json ../base > baseline.json || [ $? -eq 1 ]
+
+      - name: Scan avec cliquet (pull request)
+        if: github.event_name == 'pull_request'
+        run: |
+          status=0
+          pqc-scan --format sarif --baseline baseline.json . > pqc.sarif || status=$?
+          # 0 ou 1 : scan termine ; 2 ou 3 : erreur d'invocation ou de scan
+          [ "$status" -le 1 ]
+          pqc-scan --baseline baseline.json --fail-on new .
+
+      - name: Scan complet (main)
+        if: github.event_name == 'push'
+        run: |
+          status=0
+          pqc-scan --format sarif . > pqc.sarif || status=$?
+          [ "$status" -le 1 ]
+
+      - name: Dossier de preuve
+        run: |
+          status=0
+          pqc-scan evidence --out pqc-evidence --as-of "$(date -u +%F)" . || status=$?
+          [ "$status" -le 1 ]
+
+      - name: Televerser le SARIF
+        if: always() && hashFiles('pqc.sarif') != ''
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: pqc.sarif
+          category: pqc-scan

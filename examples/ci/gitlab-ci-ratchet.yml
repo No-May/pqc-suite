@@ -1,0 +1,51 @@
+# pqc-scan en mode progression (cliquet) sur GitLab CI.
+# A inclure dans .gitlab-ci.yml du projet a analyser, par exemple :
+#   include:
+#     - local: examples/ci/gitlab-ci-ratchet.yml
+# ou a copier dans le job de son choix.
+#
+# Sur un pipeline de merge request, la branche cible est scannee pour produire
+# la baseline, puis la MR est comparee a cette baseline avec --fail-on new :
+# seul un constat NOUVEAU vulnerable au quantique, non conforme ou indetermine
+# fait echouer le job. Sur la branche par defaut, scan complet.
+# Voir docs/BASELINE.md et docs/CONTEXT.md.
+#
+# L'image n'est pas epinglee par digest ici : epingler
+# rust:<version>@sha256:<digest> dans un environnement qui l'exige.
+pqc-scan:
+  image: rust:1.85
+  stage: test
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  variables:
+    GIT_DEPTH: "0"   # historique complet, pour atteindre la branche cible
+  script:
+    - cargo install --locked --git https://github.com/No-May/pqc-suite pqc-scan
+    - |
+      if [ "$CI_PIPELINE_SOURCE" = "merge_request_event" ]; then
+        git fetch origin "$CI_MERGE_REQUEST_TARGET_BRANCH_NAME"
+        git worktree add ../base "origin/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME"
+        # code 1 attendu si la reference a deja des constats : seul le JSON compte
+        pqc-scan --format json ../base > baseline.json || [ $? -eq 1 ]
+        status=0
+        pqc-scan --format sarif --baseline baseline.json . > pqc.sarif || status=$?
+        # 0 ou 1 : scan termine ; 2 ou 3 : erreur d'invocation ou de scan
+        [ "$status" -le 1 ]
+        pqc-scan --baseline baseline.json --fail-on new .
+      else
+        status=0
+        pqc-scan --format sarif . > pqc.sarif || status=$?
+        [ "$status" -le 1 ]
+      fi
+    - |
+      status=0
+      pqc-scan evidence --out pqc-evidence --as-of "$(date -u +%F)" . || status=$?
+      [ "$status" -le 1 ]
+  artifacts:
+    when: always
+    paths:
+      - pqc.sarif
+      - baseline.json
+      - pqc-evidence/
+    expire_in: 30 days

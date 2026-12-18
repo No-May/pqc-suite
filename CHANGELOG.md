@@ -8,11 +8,25 @@ reste stable ; avant 1.0, une version mineure peut la changer.
 
 ### Modifie
 
+- **README** : mentions devenues fausses corrigees (deux referentiels au lieu
+  de quatre, regles datees ANSSI « non modelisees », taille de cle lue seulement
+  dans les certificats, configurations et manifestes « non couverts », depot
+  « prive », absence de signature presentee sans la procedure de
+  [docs/SIGNING.md](docs/SIGNING.md)).
 - **Dependabot** : `exclude-paths: pqc-scan/tests/**` sur les entrees cargo et
   github-actions de la racine de `dependabot.yml`, pour que les mises a jour de
   version ignorent les fixtures de test volontairement obsoletes.
 
 ### Ajoute
+
+- **Vitrine et exemples** : `README.md` decrit l'ensemble des fonctions depuis
+  v0.2.0 (verdicts et bases, quatre profils, dependances et SBOM, Terraform,
+  configurations, categorie `protocol`, contexte `pqc.toml`, cliquet, dossier
+  de preuve, signatures ML-DSA, SLH-DSA et hybride) avec une sortie reelle
+  commentee. `examples/pqc.toml` (contexte declare commente),
+  `examples/demo/` (arborescence d'exemple scannee par le README) et
+  `examples/ci/` (workflows GitHub Actions et GitLab CI en mode cliquet, avec
+  SARIF et dossier de preuve ; actions GitHub epinglees par SHA).
 
 - **Fichiers de configuration** (ADR-039) : nginx, Apache mod_ssl,
   sshd_config/ssh_config, OpenSSL `.cnf`, ConfigMap/annotations ingress-nginx et
