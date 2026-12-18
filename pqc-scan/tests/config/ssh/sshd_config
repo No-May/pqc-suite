@@ -1,0 +1,9 @@
+# sshd
+KexAlgorithms mlkem768x25519-sha256,sntrup761x25519-sha512@openssh.com,curve25519-sha256,diffie-hellman-group14-sha1
+HostKeyAlgorithms ssh-ed25519,rsa-sha2-512,ecdsa-sha2-nistp256-cert-v01@openssh.com
+Ciphers 3des-cbc,aes256-ctr
+Protocol 2,1
+# Removals and wildcards name nothing that is enabled.
+PubkeyAcceptedAlgorithms -ssh-rsa
+CASignatureAlgorithms ecdsa-sha2-*
+MACs hmac-sha1

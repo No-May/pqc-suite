@@ -1,0 +1,3 @@
+data:
+  ssl-protocols: {{ .Values.protocols }}
+  ssl-ciphers: "{{ .Values.ciphers }}"

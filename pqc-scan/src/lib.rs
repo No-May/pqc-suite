@@ -52,6 +52,7 @@
 //! text.
 
 mod certificate;
+mod config;
 mod dependency;
 mod lang;
 mod rating;
@@ -78,6 +79,7 @@ use tree_sitter_go as _;
 use tree_sitter_rust as _;
 
 pub use certificate::CertificateDetector;
+pub use config::ConfigDetector;
 pub use dependency::DependencyReader;
 pub use source::SourceDetector;
 pub use terraform::TerraformDetector;
@@ -123,7 +125,9 @@ pub fn within_size_limit(path: &std::path::Path) -> bool {
 /// [`CoreError::PermissionDenied`] when it cannot be read. Individual entries
 /// that cannot be read are counted, not raised.
 pub fn measure_coverage(request: &ScanRequest) -> Result<Coverage, CoreError> {
-    walk::inventory(request, &claimed_extensions(), dependency::claims)
+    walk::inventory(request, &claimed_extensions(), |path| {
+        dependency::claims(path) || config::claims(path)
+    })
 }
 
 /// Every extension this build claims, from the detectors' own declarations.
@@ -137,6 +141,7 @@ fn claimed_extensions() -> Vec<&'static str> {
         .flat_map(|spec| spec.extensions.iter().copied())
         .chain(certificate::EXTENSIONS.iter().copied())
         .chain(terraform::EXTENSIONS.iter().copied())
+        .chain(config::EXTENSIONS.iter().copied())
         .collect();
     extensions.sort_unstable();
     extensions.dedup();

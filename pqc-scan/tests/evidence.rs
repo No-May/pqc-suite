@@ -167,3 +167,68 @@ fn evidence_honours_the_declared_context_and_strict_declarations() {
     let _ = std::fs::remove_dir_all(&lenient_dir);
     let _ = std::fs::remove_dir_all(&strict_dir);
 }
+
+/// The bundle runs every detector a plain scan runs: Terraform keys,
+/// configuration files and the library inventory all reach the reports
+/// (ADR-035, ADR-037, ADR-039, ADR-040).
+#[test]
+fn evidence_carries_terraform_config_findings_and_the_library_inventory() {
+    let tests = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
+    let root = temp("detectors-root");
+    std::fs::create_dir_all(&root).expect("root");
+    std::fs::copy(tests.join("terraform/main.tf"), root.join("main.tf")).expect("main.tf");
+    std::fs::copy(
+        tests.join("config/nginx/nginx.conf"),
+        root.join("nginx.conf"),
+    )
+    .expect("nginx.conf");
+    std::fs::copy(
+        tests.join("dependencies/Cargo.lock"),
+        root.join("Cargo.lock"),
+    )
+    .expect("Cargo.lock");
+    let out = temp("detectors-out");
+    let status = Command::new(env!("CARGO_BIN_EXE_pqc-scan"))
+        .arg("evidence")
+        .arg("--out")
+        .arg(&out)
+        .args([
+            "--as-of",
+            "2026-12-14",
+            "--file-hashes",
+            "none",
+            "--no-context",
+        ])
+        .arg(&root)
+        .status()
+        .expect("pqc-scan runs");
+    assert!(matches!(status.code(), Some(0 | 1)), "status {status:?}");
+
+    let report: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(out.join("report.json")).expect("report.json"),
+    )
+    .expect("JSON");
+    let paths: Vec<String> = report["findings"]
+        .as_array()
+        .expect("findings")
+        .iter()
+        .filter_map(|finding| finding["path"].as_str().map(str::to_owned))
+        .collect();
+    assert!(paths.iter().any(|p| p.ends_with("main.tf")), "{paths:?}");
+    assert!(paths.iter().any(|p| p.ends_with("nginx.conf")), "{paths:?}");
+    assert!(
+        !report["components"]["items"]
+            .as_array()
+            .expect("library inventory in the bundle")
+            .is_empty(),
+        "{}",
+        report["components"]
+    );
+    let cbom = std::fs::read_to_string(out.join("cbom.cdx.json")).expect("cbom");
+    assert!(
+        cbom.contains("\"library\""),
+        "the CBOM carries library components"
+    );
+    let _ = std::fs::remove_dir_all(&root);
+    let _ = std::fs::remove_dir_all(&out);
+}

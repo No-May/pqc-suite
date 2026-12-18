@@ -2243,6 +2243,73 @@ et la signature hybride `ssh-mldsa44-ed25519` (OpenSSH 10.6p1) n'ont pas de lign
 Les noms de groupes TLS pre-normalisation (`X25519Kyber768Draft00`) non plus : un
 algorithme different de ML-KEM, aucun texte lu ne le couvre.
 
+
+## ADR-039 - Fichiers de configuration : ce qu'ils nomment, jamais ce qu'ils laissent par defaut
+
+**Contexte.** nginx, Apache, OpenSSH, OpenSSL et Kubernetes fixent les versions
+de protocole, les groupes d'echange de cles et les algorithmes de cle d'hote
+dans des fichiers de configuration. Un detecteur `ConfigDetector`
+(`DetectorKind::Configuration`) les lit, par ligne, sans interpretation. Les
+noms sont ceux de la documentation officielle, relue le 2026-12-14.
+
+**Ce qui est lu.**
+
+- nginx (ngx_http_ssl_module) : `ssl_protocols`, `ssl_ecdh_curve`,
+  `ssl_ciphers`, `ssl_conf_command` (commandes `Groups`, `Curves`,
+  `MinProtocol`, `MaxProtocol`, `Protocol`, `CipherString`).
+- Apache mod_ssl 2.4 : `SSLProtocol`, `SSLProxyProtocol`, `SSLCipherSuite`,
+  `SSLProxyCipherSuite`, `SSLOpenSSLConfCmd` (memes commandes).
+- OpenSSH, sshd_config(5) : `KexAlgorithms`, `HostKeyAlgorithms`,
+  `PubkeyAcceptedAlgorithms` (et `PubkeyAcceptedKeyTypes`),
+  `HostbasedAcceptedAlgorithms`, `CASignatureAlgorithms`, `Protocol`, et
+  `Ciphers` pour le seul `3des-cbc`. Fichiers `sshd_config`, `ssh_config` et
+  `*.conf` sous `sshd_config.d`/`ssh_config.d`. La taille d'un groupe
+  Diffie-Hellman vient du numero de groupe (RFC 4253 section 8.1 : groupes 1 et
+  14 ; RFC 8268 : groupes 15 a 18), la courbe de son nom (RFC 5656).
+- OpenSSL `.cnf`, SSL_CONF_cmd(3) : `MinProtocol`, `MaxProtocol`, `Protocol`,
+  `Groups`, `Curves`, `CipherString`, et `default_md` pour les condensats
+  nommes (`md5`, `sha1`, `sha256`, `sha384`, `sha512`).
+- Kubernetes (YAML) : cles de ConfigMap d'ingress-nginx `ssl-protocols`,
+  `ssl-ciphers`, `ssl-ecdh-curve` ; annotations
+  `nginx.ingress.kubernetes.io/ssl-ciphers`, `.../proxy-ssl-protocols`,
+  `.../proxy-ssl-ciphers` ; options TLS de Traefik `minVersion`, `maxVersion`
+  (seulement la forme `VersionTLS1x`) et `curvePreferences`. Il n'existe pas
+  d'annotation d'ingress-nginx par Ingress pour les protocoles du client : seule
+  la ConfigMap les fixe.
+
+**Ce qui n'est pas rapporte.** Un nom retire ou nie (`-SSLv3`, `!RC4`, `-ssh-rsa`),
+`all`, `auto`, une valeur par defaut non ecrite, une variable (`$var`, `{{ }}`),
+un motif (`ecdsa-sha2-*`), un commentaire. `SSLProtocol all -SSLv3` ne nomme
+aucune version : le fichier active TLS 1.0 et 1.1 sans les ecrire, et ce constat
+manque. C'est la limite principale, volontaire : le deduire serait lire le
+defaut du serveur, pas le fichier.
+
+**Suites de chiffrement.** Une chaine OpenSSL n'est lue que pour quatre noms
+litteraux de ciphers(1) : `RC4`, `3DES` (et `DES-CBC3`), `DES`, et `kRSA`
+(echange de cles RSA). Les suites completes ne sont pas decomposees : cela
+supposerait une table des suites que ce depot n'a pas verifiee. Un groupe
+classique cite a cote d'un groupe hybride dans la meme directive porte une
+reserve (« repli classique »).
+
+**java.security : volontairement non lu.** Les cles de `java.security` qui
+touchent au TLS (`jdk.tls.disabledAlgorithms`, `jdk.certpath.disabledAlgorithms`,
+`jdk.tls.legacyAlgorithms`) sont des listes de restriction : nommer un
+algorithme dans une liste d'interdits n'est pas l'utiliser. Rapporter ces noms
+serait un faux inventaire ; conclure de leur absence que l'algorithme est
+autorise serait deduire, ce que la regle interdit. Aucune cle positive verifiee
+dans la documentation ne reste.
+
+**Couverture.** Les extensions `conf`, `cnf`, `yaml` et `yml` et les noms
+`sshd_config` et `ssh_config` sont revendiques : ces fichiers sont ouverts, et
+comptes comme tels, meme quand aucune directive connue n'y figure.
+
+**Sortie.** Aucun nouveau format. Les constats passent par les verdicts et par
+tous les formats ; les versions de protocole sortent en CBOM avec
+`assetType: protocol`. Le SARIF porte aussi l'inventaire des bibliotheques
+(ADR-035) dans la `properties` du run (`pqc-scan:components`), format du JSON ;
+le CSV reste un tableau de constats, sans ligne de bibliotheque, pour ne pas
+changer ses colonnes.
+
 ## ADR-040 - Dossier de preuve reproductible (`pqc-scan evidence`)
 
 **Contexte.** Un auditeur ne lit pas un rapport, il le rejoue. Il lui faut
