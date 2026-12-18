@@ -48,6 +48,10 @@ n'est pas reproduit ici, il change a chaque commit ; il se lit en fin de scan.
   texte.
 - **Inventaire de certificats X.509**, PEM et DER, avec extraction de la taille
   de cle : module RSA, courbe nommee, parametres implicites RFC 8410.
+- **Fichiers de configuration et Terraform** : versions de protocole, groupes
+  d'echange de cles et cles d'hote nommes par nginx, Apache, OpenSSH, OpenSSL,
+  Kubernetes et Traefik, cles declarees en Terraform (ADR-037, ADR-038,
+  ADR-039). Seules les valeurs ecrites sont lues.
 - **Deux referentiels de conformite** - ANSSI-PG-083 et NIST FIPS 203 - qui ne
   disent pas la meme chose du meme code, et un verdict par constat sur une
   echelle de cinq valeurs.

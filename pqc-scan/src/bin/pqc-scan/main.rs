@@ -45,7 +45,10 @@ use pqc_core::finding::Severity;
 use pqc_core::fingerprint::fingerprints;
 use pqc_core::report::{ReportGenerator, ReportInput};
 use pqc_rules::{StaticProfile, StaticRegistry};
-use pqc_scan::{measure_coverage, CertificateDetector, DependencyReader, SourceDetector};
+use pqc_scan::{
+    measure_coverage, CertificateDetector, ConfigDetector, DependencyReader, SourceDetector,
+    TerraformDetector,
+};
 use report::{JsonReport, TextReport};
 use sarif::SarifReport;
 use std::io::Write as _;
@@ -168,6 +171,8 @@ pub(crate) fn scan(options: &Options, excluded: Vec<PathBuf>) -> Result<Scanned,
         findings.extend(detector.scan(&request)?);
     }
     findings.extend(CertificateDetector::new().scan(&request)?);
+    findings.extend(TerraformDetector::new().scan(&request)?);
+    findings.extend(ConfigDetector::new().scan(&request)?);
     // Libraries are inventoried apart from findings: they carry no verdict and
     // never change the exit status (ADR-035).
     let components = DependencyReader::new().scan(&request)?;
@@ -296,9 +301,21 @@ pub(crate) fn fails_gate(options: &Options, scanned: &Scanned) -> bool {
             // Grover-weakened primitives are not blocking unless asked
             // (ADR-033): their verdict still blocks when it fails.
             let grover = options.fail_on_new_grover && risk == Some(QuantumRisk::Weakened);
-            new && (shor
-                || grover
-                || matches!(verdict, Some(Verdict::NonCompliant | Verdict::Undetermined)))
+            let failing_verdict =
+                matches!(verdict, Some(Verdict::NonCompliant | Verdict::Undetermined));
+            if new && shor && !failing_verdict {
+                // Said where it happens: the profile does not fail this site,
+                // the ratchet does (ADR-033).
+                report_error(&format!(
+                    "ratchet: new finding {} ({}) is broken by Shor and fails the run although \
+                     its verdict is {}: tool convention (ADR-033), not a requirement of {}",
+                    finding.id,
+                    finding.algorithm.as_str(),
+                    verdict.map_or_else(|| "not evaluated".to_owned(), |v| v.to_string()),
+                    options.profile
+                ));
+            }
+            new && (shor || grover || failing_verdict)
         });
         return offending;
     }

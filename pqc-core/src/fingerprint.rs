@@ -87,6 +87,8 @@ mod tests {
             score: RiskScore::new(50).expect("in range"),
             evidence: Some(evidence.to_owned()),
             remediation: None,
+            alternatives: Vec::new(),
+            assumption: None,
         }
     }
 

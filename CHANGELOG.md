@@ -14,6 +14,28 @@ reste stable ; avant 1.0, une version mineure peut la changer.
 
 ### Ajoute
 
+- **Fichiers de configuration** (ADR-039) : nginx, Apache mod_ssl,
+  sshd_config/ssh_config, OpenSSL `.cnf`, ConfigMap/annotations ingress-nginx et
+  options TLS Traefik. Versions de protocole, groupes d'echange de cles (dont
+  hybrides ML-KEM), algorithmes de cle d'hote et noms de chiffrement RC4/3DES/DES
+  litteraux. Aucun defaut du serveur n'est deduit. `java.security` n'est pas lu
+  (listes de restriction).
+- **SARIF** : l'inventaire des bibliotheques est porte par la `properties` du
+  run (`pqc-scan:components`).
+
+- **Versions de protocole** (ADR-038) : categorie de registre `protocol`
+  (SSL 2.0 a TLS 1.3, SSH-1, SSH-2), verdicts par profil seulement quand un
+  texte primaire les couvre (ANSSI-SDE-NT-35 v1.2, NIST SP 800-52r2, BSI
+  TR-02102-2 et -4) ; sinon `not-applicable`, sans effet sur le code de sortie.
+  Lignes d'echange de cles hybride SSH `mlkem768x25519-sha256` et
+  `sntrup761x25519-sha512`. CBOM : `assetType: protocol`.
+
+- **Terraform** (ADR-037) : `aws_kms_key` (specification et usage de cle) et
+  `tls_private_key` (algorithme, taille, courbe), valeurs litterales seulement.
+  Usage de cle non declare : defaut documente du fournisseur applique en
+  interpretation pour KMS/RSA, sinon verdict commun des usages candidats ou
+  `undetermined` (`Finding::alternatives`, `Finding::assumption`).
+
 - **Inventaire des dependances** (ADR-035, ADR-036) : `Cargo.lock`,
   `package-lock.json`, `yarn.lock`, `pnpm-lock.yaml`, `go.mod`/`go.sum`,
   `requirements.txt`, `poetry.lock`, `Pipfile.lock`, `pom.xml`,
@@ -130,6 +152,11 @@ reste stable ; avant 1.0, une version mineure peut la changer.
   sites d'un meme primitif : `varies` et liste des verdicts distincts.
 
 ### Corrige
+
+- Hook `pre-commit` : `cargo audit` ecrivait l'arbre de sa base d'avis dans
+  l'index du depot (GIT_INDEX_FILE herite pendant `git commit`), ce qui faisait
+  echouer le commit avec « invalid object ». Les variables GIT_* sont retirees
+  pour cet appel.
 
 - **OID du CBOM** : le champ `oid` etait deduit du premier alias numerique de la
   ligne. Il donnait `ecdsa-with-SHA256` pour ECDSA, `sha1WithRSAEncryption` pour

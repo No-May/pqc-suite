@@ -1981,6 +1981,13 @@ bloquer sur la dette.
 - `--fail-on new` : code 1 seulement pour un constat nouveau vulnerable a Shor,
   `non-compliant` ou `undetermined`. Les verdicts en echec deja presents ne
   font plus echouer le run dans ce mode, choix explicite de l'utilisateur.
+- **Convention de l'outil, pas exigence d'un referentiel** : un constat
+  nouveau casse par Shor bloque le cliquet meme si son verdict est
+  `transitional` (ou `compliant` a la date `--as-of`). Aucun referentiel
+  n'interdit d'introduire aujourd'hui un algorithme qu'il tolere jusqu'a une
+  echeance ; l'outil choisit de ne pas laisser grossir la dette a migrer. Le
+  run l'ecrit sur la sortie d'erreur (`ratchet: ... tool convention
+  (ADR-033), not a requirement of <profil>`), et `--help` le dit.
 - Serie `progress.history` reprise de la baseline et prolongee (100 points),
   affichee en texte et HTML : les comptes dans le temps sans stockage externe.
 - Exemple GitHub Actions avec televersement SARIF : `docs/BASELINE.md`.
@@ -2107,6 +2114,201 @@ porte une edition (`TABLE_VERSION`) imprimee dans chaque rapport.
 **Sources lues le 2026-12-14.** OpenSSL 3.5 release notes ; Go 1.24 et Go 1.26
 release notes ; rustls 0.23.22 et 0.23.27 (GitHub releases) ; aws-lc-rs
 v1.12.0 (GitHub releases) ; pyca/cryptography changelog (47.0.0, 48.0.0).
+
+## ADR-037 - Terraform : la specification de cle ecrite, et rien d'autre
+
+**Contexte.** Les cles des services geres (AWS KMS) et les cles generees par
+Terraform (`tls_private_key`) sont declarees dans le code d'infrastructure,
+avec leur taille. C'est souvent la seule trace ecrite de ces cles.
+
+**Decision.** Un detecteur `TerraformDetector` (nouveau `DetectorKind::Configuration`)
+lit les fichiers `.tf` et ne rapporte que les valeurs litterales des blocs
+`resource` de premier niveau. Valeurs verifiees le 2026-12-14 dans la
+documentation des fournisseurs :
+
+- `aws_kms_key` (registry.terraform.io, hashicorp/aws) : `customer_master_key_spec`
+  ou `key_spec` (`RSA_2048/3072/4096`, `ECC_NIST_P256/P384/P521`,
+  `ECC_SECG_P256K1`, `ML_DSA_44/65/87`, `ECC_NIST_EDWARDS25519`) et
+  `key_usage` (`SIGN_VERIFY`, `ENCRYPT_DECRYPT`, `KEY_AGREEMENT`).
+  RSA + `SIGN_VERIFY` donne `RSA-SIGNATURE`, RSA + `ENCRYPT_DECRYPT` donne
+  `RSA-KEY-TRANSPORT`, ECC + `SIGN_VERIFY` donne `ECDSA`, ECC + `KEY_AGREEMENT`
+  donne `ECDH`, avec la taille ou la courbe.
+- `tls_private_key` (hashicorp/tls) : `algorithm` (`RSA`, `ECDSA`, `ED25519`),
+  `rsa_bits`, `ecdsa_curve` (`P224` a `P521`). Une cle RSA y est classee
+  `RSA-SIGNATURE` avec une reserve ecrite dans la remediation : le fichier ne
+  dit pas si elle signe ou transporte.
+
+**Ce qui n'est pas rapporte.** Une valeur issue d'une variable ou d'une
+interpolation ; un attribut absent, meme quand le fournisseur documente un
+defaut (`key_usage` vaut `ENCRYPT_DECRYPT` par defaut, `rsa_bits` 2048) : le
+defaut n'est pas ecrit dans le fichier. `SYMMETRIC_DEFAULT`, `HMAC_*` et `SM2`
+n'ont pas de ligne dans le registre. Les blocs imbriques et les modules ne
+sont pas suivis.
+
+**Usage de cle non declare (decision du 2026-12-14).**
+
+- `aws_kms_key` sans `key_usage` : le defaut documente du fournisseur,
+  `ENCRYPT_DECRYPT`, est applique a une cle RSA (donc `RSA-KEY-TRANSPORT`). Le
+  verdict est alors toujours de base `interpretation`, la rationale porte
+  l'hypothese (« key_usage is not written; the aws provider documents ... »),
+  et la remediation porte une reserve. Une valeur ecrite mais non litterale
+  (variable) n'est jamais remplacee par le defaut : rien n'est rapporte.
+- Une cle ECC KMS sans `key_usage` : AWS KMS documente les specifications ECC
+  pour la signature ou la derivation de secrets partages, pas pour le
+  chiffrement (docs.aws.amazon.com/kms, « Key spec reference »). Le defaut
+  `ENCRYPT_DECRYPT` ne peut pas s'appliquer : l'usage est non declare.
+- `tls_private_key` `RSA` : le fichier nomme un type de cle, pas un usage. Usage
+  non declare.
+- Un usage non declare est porte par `Finding::alternatives` (autres lignes du
+  registre que la meme observation peut designer). Le profil evalue chaque
+  candidat : si les verdicts concordent, ce verdict est emis (la rationale
+  liste les candidats) ; sinon le verdict est `undetermined` et la rationale
+  donne chaque candidat avec son verdict. Aucun candidat n'est choisi parce
+  qu'il arrange. Exemple : un RSA-4096 non declare est `recommendation-not-met`
+  chez l'ANSSI (les deux usages concordent) mais `undetermined` chez le BSI en
+  2033 (fin 2031 pour l'echange de cles, fin 2035 pour les signatures).
+
+**Limites.** `aws_acm_certificate`, `google_kms_crypto_key` et
+`azurerm_key_vault_key` ne sont pas encore couverts.
+
+
+## ADR-038 - Les versions de protocole : une categorie `protocol`, un verdict seulement ou un texte le couvre
+
+**Contexte.** Une configuration nomme des versions de protocole (`TLSv1`,
+`ssl_protocols`, `Protocol 1`) avant de nommer le moindre algorithme. Le
+registre ne connaissait que des primitives.
+
+**Decision.** Nouvelle variante `Primitive::Protocol` et nouvelle valeur
+`QuantumRisk::NotApplicable` : une version de protocole n'est pas attaquee par
+un ordinateur quantique, l'echange de cles qu'elle porte l'est, et celui-ci est un
+constat a part. Huit lignes : `SSL-2.0`, `SSL-3.0`, `TLS-1.0` a `TLS-1.3`, `SSH-1`,
+`SSH-2`. Le champ `status` d'une ligne de protocole est un classement grossier
+tire du texte le plus proche ; il ne sert qu'a la notation provisoire. Le verdict
+vient des lignes de chaque profil.
+
+**Verdicts, textes lus le 2026-12-14** (PDF dans `/workspace/pqc-gaps-sources`) :
+
+- **ANSSI**, guide « Recommandations de securite relatives a TLS »,
+  SDE-NT-35/ANSSI/SDE/NP v1.2 (2020-03-26), section 2.1. R4 : « Les versions
+  SSLv2, SSLv3, TLS 1.0 et TLS 1.1 sont a proscrire » : `non-compliant`. R3 :
+  « La version TLS 1.3 doit etre prise en charge et privilegiee » : `compliant`
+  (la version seulement). « La version TLS 1.2 est egalement acceptee sous
+  condition de suivre les recommandations de ce guide » : `compliant`, base
+  `interpretation` (decision du 2026-12-14). La rationale porte une reserve
+  explicite : les conditions (suites de chiffrement, groupes, certificats) sont
+  evaluees par leurs propres constats, pas par celui de la version. Elle indique
+  aussi que SDE-NT-35 v1.2 (2020) est anterieur aux recommandations
+  post-quantiques d'ANSSI-PG-083.
+  Ce guide n'est **pas** ANSSI-PG-083 (mecanismes cryptographiques) : c'est une
+  publication distincte, de 2020, anterieure aux recommandations
+  post-quantiques. Rien n'est lu pour SSH : `not-applicable`.
+- **NIST** SP 800-52 Rev. 2 (2019-08), section 3.1. SSL 2.0 et 3.0 : « shall
+  not » : `non-compliant`. TLS 1.0 : « shall not use » pour les serveurs du
+  gouvernement, mais « may be configured when necessary » pour les serveurs
+  ouverts au public : la categorie du serveur n'est pas dans la configuration,
+  donc `undetermined`. TLS 1.1 : « should not » (gouvernement), « generally
+  discouraged » (autres) : `recommendation-not-met`. TLS 1.2 : « shall be
+  configured to use » : `compliant`. TLS 1.3 : `compliant`. SSH : `not-applicable`.
+- **BSI** TR-02102-2 (2026-01), section 3.2, tableau des versions : TLS 1.3
+  (2032+) `compliant` ; TLS 1.2 « only recommended until the end of 2031 » :
+  `transitional` avec echeance 2031-12-31, puis `non-compliant` apres (remarque
+  2.1 de TR-02102-1) ; TLS 1.0 et 1.1 « not recommended » :
+  `recommendation-not-met` ; SSL 2.0 et 3.0 absentes du tableau :
+  `recommendation-not-met` (convention d'absence de l'ADR-027, pas une
+  interdiction). TR-02102-4 (2026-01), section 3.2 : SSH-2 « recommended »
+  `compliant`, SSH-1 « not recommended » `recommendation-not-met`.
+- **CNSA 2.0** FAQ v2.2 : aucune mention de TLS ni de SSH, `not-applicable`.
+
+**Ce que « informatif » veut dire.** Quand aucun texte lu ne couvre une version
+pour un profil, la ligne porte `not-applicable` : le constat est dans
+l'inventaire (et dans le CBOM, `assetType: protocol`), sans effet sur le code de
+sortie. Un verdict n'est jamais invente pour combler le vide. Les verdicts de
+version ne jugent que la version, jamais les suites de chiffrement ni les groupes.
+
+**Hybrides SSH.** `mlkem768x25519-sha256` (OpenSSH 9.9, 2024-09-19, par defaut
+depuis OpenSSH 10.0) et `sntrup761x25519-sha512` (nom IANA depuis OpenSSH 9.9,
+anciennement `@openssh.com`) sont des lignes de registre distinctes, jamais
+confondues avec ML-KEM seul. ANSSI : `undetermined` en interpretation (meme
+lecture que pour `X25519MLKEM768` : X25519 n'est pas nomme en 2.2.1.2). NIST :
+`mlkem768x25519` `compliant` en interpretation (une construction hybride est
+approuvee si une entree l'est ; la derivation SSH n'est pas examinee),
+`sntrup761x25519` `undetermined`. **En attente de revue** : l'analyse de la derivation de cle SSH des hybrides face a SP 800-56C (et a SP 800-227) n'est pas faite ; ces deux verdicts NIST sont conserves tels quels jusqu'a cette revue. BSI : TR-02102-4 ne liste que des methodes
+classiques et annonce `mlkem768nistp256-sha256` et `mlkem1024nistp384-sha384` ;
+`mlkem768x25519` `undetermined`, `sntrup761x25519` `recommendation-not-met`
+(absent des tableaux). CNSA : `non-compliant` (ML-KEM-1024 exige ; NTRU Prime
+n'est pas un algorithme CNSA). Pas de `non-compliant` ANSSI invente.
+
+**Limites.** Les hybrides `mlkem768nistp256-sha256` et `mlkem1024nistp384-sha384`
+et la signature hybride `ssh-mldsa44-ed25519` (OpenSSH 10.6p1) n'ont pas de ligne.
+Les noms de groupes TLS pre-normalisation (`X25519Kyber768Draft00`) non plus : un
+algorithme different de ML-KEM, aucun texte lu ne le couvre.
+
+
+## ADR-039 - Fichiers de configuration : ce qu'ils nomment, jamais ce qu'ils laissent par defaut
+
+**Contexte.** nginx, Apache, OpenSSH, OpenSSL et Kubernetes fixent les versions
+de protocole, les groupes d'echange de cles et les algorithmes de cle d'hote
+dans des fichiers de configuration. Un detecteur `ConfigDetector`
+(`DetectorKind::Configuration`) les lit, par ligne, sans interpretation. Les
+noms sont ceux de la documentation officielle, relue le 2026-12-14.
+
+**Ce qui est lu.**
+
+- nginx (ngx_http_ssl_module) : `ssl_protocols`, `ssl_ecdh_curve`,
+  `ssl_ciphers`, `ssl_conf_command` (commandes `Groups`, `Curves`,
+  `MinProtocol`, `MaxProtocol`, `Protocol`, `CipherString`).
+- Apache mod_ssl 2.4 : `SSLProtocol`, `SSLProxyProtocol`, `SSLCipherSuite`,
+  `SSLProxyCipherSuite`, `SSLOpenSSLConfCmd` (memes commandes).
+- OpenSSH, sshd_config(5) : `KexAlgorithms`, `HostKeyAlgorithms`,
+  `PubkeyAcceptedAlgorithms` (et `PubkeyAcceptedKeyTypes`),
+  `HostbasedAcceptedAlgorithms`, `CASignatureAlgorithms`, `Protocol`, et
+  `Ciphers` pour le seul `3des-cbc`. Fichiers `sshd_config`, `ssh_config` et
+  `*.conf` sous `sshd_config.d`/`ssh_config.d`. La taille d'un groupe
+  Diffie-Hellman vient du numero de groupe (RFC 4253 section 8.1 : groupes 1 et
+  14 ; RFC 8268 : groupes 15 a 18), la courbe de son nom (RFC 5656).
+- OpenSSL `.cnf`, SSL_CONF_cmd(3) : `MinProtocol`, `MaxProtocol`, `Protocol`,
+  `Groups`, `Curves`, `CipherString`, et `default_md` pour les condensats
+  nommes (`md5`, `sha1`, `sha256`, `sha384`, `sha512`).
+- Kubernetes (YAML) : cles de ConfigMap d'ingress-nginx `ssl-protocols`,
+  `ssl-ciphers`, `ssl-ecdh-curve` ; annotations
+  `nginx.ingress.kubernetes.io/ssl-ciphers`, `.../proxy-ssl-protocols`,
+  `.../proxy-ssl-ciphers` ; options TLS de Traefik `minVersion`, `maxVersion`
+  (seulement la forme `VersionTLS1x`) et `curvePreferences`. Il n'existe pas
+  d'annotation d'ingress-nginx par Ingress pour les protocoles du client : seule
+  la ConfigMap les fixe.
+
+**Ce qui n'est pas rapporte.** Un nom retire ou nie (`-SSLv3`, `!RC4`, `-ssh-rsa`),
+`all`, `auto`, une valeur par defaut non ecrite, une variable (`$var`, `{{ }}`),
+un motif (`ecdsa-sha2-*`), un commentaire. `SSLProtocol all -SSLv3` ne nomme
+aucune version : le fichier active TLS 1.0 et 1.1 sans les ecrire, et ce constat
+manque. C'est la limite principale, volontaire : le deduire serait lire le
+defaut du serveur, pas le fichier.
+
+**Suites de chiffrement.** Une chaine OpenSSL n'est lue que pour quatre noms
+litteraux de ciphers(1) : `RC4`, `3DES` (et `DES-CBC3`), `DES`, et `kRSA`
+(echange de cles RSA). Les suites completes ne sont pas decomposees : cela
+supposerait une table des suites que ce depot n'a pas verifiee. Un groupe
+classique cite a cote d'un groupe hybride dans la meme directive porte une
+reserve (« repli classique »).
+
+**java.security : volontairement non lu.** Les cles de `java.security` qui
+touchent au TLS (`jdk.tls.disabledAlgorithms`, `jdk.certpath.disabledAlgorithms`,
+`jdk.tls.legacyAlgorithms`) sont des listes de restriction : nommer un
+algorithme dans une liste d'interdits n'est pas l'utiliser. Rapporter ces noms
+serait un faux inventaire ; conclure de leur absence que l'algorithme est
+autorise serait deduire, ce que la regle interdit. Aucune cle positive verifiee
+dans la documentation ne reste.
+
+**Couverture.** Les extensions `conf`, `cnf`, `yaml` et `yml` et les noms
+`sshd_config` et `ssh_config` sont revendiques : ces fichiers sont ouverts, et
+comptes comme tels, meme quand aucune directive connue n'y figure.
+
+**Sortie.** Aucun nouveau format. Les constats passent par les verdicts et par
+tous les formats ; les versions de protocole sortent en CBOM avec
+`assetType: protocol`. Le SARIF porte aussi l'inventaire des bibliotheques
+(ADR-035) dans la `properties` du run (`pqc-scan:components`), format du JSON ;
+le CSV reste un tableau de constats, sans ligne de bibliotheque, pour ne pas
+changer ses colonnes.
 
 ## ADR-040 - Dossier de preuve reproductible (`pqc-scan evidence`)
 

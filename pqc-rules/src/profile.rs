@@ -314,6 +314,76 @@ static ANSSI_2026: &[Row] = &[
         "ANSSI-PG-083 v3.00 (2026-03-20), section 2.2 (Modes d hybridation conformes); section 2.2.1.2 (curves named conformant); section 2.2.2",
         "P-384 is named conformant, ML-KEM conforms hybridised; the combiner must be a well-chosen KDF",
     ),
+    Row::new(
+        "SSL-2.0",
+        Verdict::NonCompliant,
+        Basis::Literal,
+        "ANSSI-PA-035 (SDE-NT-35) v1.2 (2020-03-26), section 2.1, R3 et R4",
+        "R4: « les versions SSLv2, SSLv3, TLS 1.0 et TLS 1.1 sont à proscrire »",
+    ),
+    Row::new(
+        "SSL-3.0",
+        Verdict::NonCompliant,
+        Basis::Literal,
+        "ANSSI-PA-035 (SDE-NT-35) v1.2 (2020-03-26), section 2.1, R3 et R4",
+        "R4: « les versions SSLv2, SSLv3, TLS 1.0 et TLS 1.1 sont à proscrire »",
+    ),
+    Row::new(
+        "TLS-1.0",
+        Verdict::NonCompliant,
+        Basis::Literal,
+        "ANSSI-PA-035 (SDE-NT-35) v1.2 (2020-03-26), section 2.1, R3 et R4",
+        "R4: « les versions SSLv2, SSLv3, TLS 1.0 et TLS 1.1 sont à proscrire »",
+    ),
+    Row::new(
+        "TLS-1.1",
+        Verdict::NonCompliant,
+        Basis::Literal,
+        "ANSSI-PA-035 (SDE-NT-35) v1.2 (2020-03-26), section 2.1, R3 et R4",
+        "R4: « les versions SSLv2, SSLv3, TLS 1.0 et TLS 1.1 sont à proscrire »",
+    ),
+    Row::new(
+        "TLS-1.2",
+        Verdict::Compliant,
+        Basis::Interpretation,
+        "ANSSI-PA-035 (SDE-NT-35) v1.2 (2020-03-26), section 2.1, R3",
+        "R3: « la version TLS 1.2 est également acceptée sous condition de suivre les recommandations de ce guide » (interpretation: accepted). Caveat: the conditions (cipher suites, groups, certificates) are evaluated by their own findings, not here. SDE-NT-35 v1.2 (2020) predates the post-quantum recommendations of ANSSI-PG-083",
+    ),
+    Row::new(
+        "TLS-1.3",
+        Verdict::Compliant,
+        Basis::Literal,
+        "ANSSI-PA-035 (SDE-NT-35) v1.2 (2020-03-26), section 2.1, R3 et R4",
+        "R3: « la version TLS 1.3 doit être prise en charge et privilégiée »; the version only, not the cipher suites or groups",
+    ),
+    Row::new(
+        "SSH-1",
+        Verdict::NotApplicable,
+        Basis::Literal,
+        "ANSSI-PA-035 v1.2 (2020-03-26) covers TLS only",
+        "the ANSSI text read for this profile covers TLS, not SSH; no verdict is drawn",
+    ),
+    Row::new(
+        "SSH-2",
+        Verdict::NotApplicable,
+        Basis::Literal,
+        "ANSSI-PA-035 v1.2 (2020-03-26) covers TLS only",
+        "the ANSSI text read for this profile covers TLS, not SSH; no verdict is drawn",
+    ),
+    Row::new(
+        "MLKEM768X25519-SHA256",
+        Verdict::Undetermined,
+        Basis::Interpretation,
+        "ANSSI-PG-083 v3.00 (2026-03-20), section 2.2 (Modes d hybridation conformes); section 2.2.1.2",
+        "same reading as the TLS group X25519MLKEM768: the hybrid conforms if its classical part does, X25519 is not named in section 2.2.1.2: expert judgement; the SSH combiner is not evaluated",
+    ),
+    Row::new(
+        "SNTRUP761X25519-SHA512",
+        Verdict::Undetermined,
+        Basis::Interpretation,
+        "ANSSI-PG-083 v3.00 (2026-03-20), section 2.2 (Modes d hybridation conformes); section 2.2.2",
+        "NTRU Prime is not named by the guide and X25519 is not named in section 2.2.1.2: whether the hybrid conforms is expert judgement",
+    ),
 ];
 
 /// NIST FIPS 203 to 205 and NIST IR 8547 (2026-10).
@@ -545,23 +615,93 @@ static NIST_FIPS_203: &[Row] = &[
     Row::new(
         "X25519MLKEM768",
         Verdict::Compliant,
-        Basis::Literal,
-        "NIST IR 8547 (2026-10), sections 3.2.1 and 4.1.2; RFC 10024 (2026-08)",
-        "a hybrid is approved when at least one input comes from an approved scheme, here ML-KEM-768",
+        Basis::Interpretation,
+        "NIST IR 8547 (2026-10), sections 3.2.1 and 4.1.2; SP 800-56C Rev. 2 (2020-08), section 5; SP 800-52 Rev. 2 (2019-08); RFC 10024 (2026-08)",
+        "a hybrid is approved when at least one input comes from an approved scheme, here ML-KEM-768, provided an SP 800-56C key-derivation method is applied to the concatenated secret Z' (IR 8547 section 3.2.1); read here as: in TLS 1.3 the secret enters the HKDF (RFC 5869) key schedule, which SP 800-56C Rev. 2 describes as a version of its two-step extraction-then-expansion procedure and SP 800-52 Rev. 2 names as the TLS 1.3 key derivation; no NIST text read states literally that the TLS 1.3 schedule is an approved SP 800-56C derivation, hence basis = interpretation",
     ),
     Row::new(
         "SECP256R1MLKEM768",
         Verdict::Compliant,
-        Basis::Literal,
-        "NIST IR 8547 (2026-10), sections 3.2.1 and 4.1.2; RFC 10024 (2026-08)",
-        "a hybrid is approved when at least one input comes from an approved scheme, here ML-KEM-768",
+        Basis::Interpretation,
+        "NIST IR 8547 (2026-10), sections 3.2.1 and 4.1.2; SP 800-56C Rev. 2 (2020-08), section 5; SP 800-52 Rev. 2 (2019-08); RFC 10024 (2026-08)",
+        "a hybrid is approved when at least one input comes from an approved scheme, here ML-KEM-768, provided an SP 800-56C key-derivation method is applied to the concatenated secret Z' (IR 8547 section 3.2.1); read here as: in TLS 1.3 the secret enters the HKDF (RFC 5869) key schedule, which SP 800-56C Rev. 2 describes as a version of its two-step extraction-then-expansion procedure and SP 800-52 Rev. 2 names as the TLS 1.3 key derivation; no NIST text read states literally that the TLS 1.3 schedule is an approved SP 800-56C derivation, hence basis = interpretation",
     ),
     Row::new(
         "SECP384R1MLKEM1024",
         Verdict::Compliant,
+        Basis::Interpretation,
+        "NIST IR 8547 (2026-10), sections 3.2.1 and 4.1.2; SP 800-56C Rev. 2 (2020-08), section 5; SP 800-52 Rev. 2 (2019-08); RFC 10024 (2026-08)",
+        "a hybrid is approved when at least one input comes from an approved scheme, here ML-KEM-1024, provided an SP 800-56C key-derivation method is applied to the concatenated secret Z' (IR 8547 section 3.2.1); read here as: in TLS 1.3 the secret enters the HKDF (RFC 5869) key schedule, which SP 800-56C Rev. 2 describes as a version of its two-step extraction-then-expansion procedure and SP 800-52 Rev. 2 names as the TLS 1.3 key derivation; no NIST text read states literally that the TLS 1.3 schedule is an approved SP 800-56C derivation, hence basis = interpretation",
+    ),
+    Row::new(
+        "SSL-2.0",
+        Verdict::NonCompliant,
         Basis::Literal,
-        "NIST IR 8547 (2026-10), sections 3.2.1 and 4.1.2; RFC 10024 (2026-08)",
-        "a hybrid is approved when at least one input comes from an approved scheme, here ML-KEM-1024",
+        "NIST SP 800-52 Rev. 2 (2019-08), section 3.1",
+        "« shall not use TLS 1.0, SSL 3.0, or SSL 2.0 » (government-only) and « shall not allow the use of SSL 2.0 or SSL 3.0 » (citizen or business-facing)",
+    ),
+    Row::new(
+        "SSL-3.0",
+        Verdict::NonCompliant,
+        Basis::Literal,
+        "NIST SP 800-52 Rev. 2 (2019-08), section 3.1",
+        "« shall not use TLS 1.0, SSL 3.0, or SSL 2.0 » (government-only) and « shall not allow the use of SSL 2.0 or SSL 3.0 » (citizen or business-facing)",
+    ),
+    Row::new(
+        "TLS-1.0",
+        Verdict::Undetermined,
+        Basis::Literal,
+        "NIST SP 800-52 Rev. 2 (2019-08), section 3.1",
+        "government-only servers « shall not use TLS 1.0 »; citizen or business-facing servers « may » configure it « when necessary »: the finding does not say which category the server belongs to",
+    ),
+    Row::new(
+        "TLS-1.1",
+        Verdict::RecommendationNotMet,
+        Basis::Literal,
+        "NIST SP 800-52 Rev. 2 (2019-08), section 3.1",
+        "government-only servers « should not » be configured to use TLS 1.1; for the others the use is « generally discouraged » but may be configured when necessary",
+    ),
+    Row::new(
+        "TLS-1.2",
+        Verdict::Compliant,
+        Basis::Literal,
+        "NIST SP 800-52 Rev. 2 (2019-08), section 3.1",
+        "servers « shall be configured to use TLS 1.2 »; the version only, not the cipher suites",
+    ),
+    Row::new(
+        "TLS-1.3",
+        Verdict::Compliant,
+        Basis::Literal,
+        "NIST SP 800-52 Rev. 2 (2019-08), section 3.1",
+        "servers « should be configured to use TLS 1.3 » and shall support it from 2024-01-01; the version only",
+    ),
+    Row::new(
+        "SSH-1",
+        Verdict::NotApplicable,
+        Basis::Literal,
+        "NIST SP 800-52 Rev. 2 (2019-08), section 3.1 covers TLS only",
+        "the NIST text read for this profile covers TLS, not SSH; no verdict is drawn",
+    ),
+    Row::new(
+        "SSH-2",
+        Verdict::NotApplicable,
+        Basis::Literal,
+        "NIST SP 800-52 Rev. 2 (2019-08), section 3.1 covers TLS only",
+        "the NIST text read for this profile covers TLS, not SSH; no verdict is drawn",
+    ),
+    Row::new(
+        "MLKEM768X25519-SHA256",
+        Verdict::Undetermined,
+        Basis::Interpretation,
+        "NIST IR 8547 (2026-10), section 3.2.1; SP 800-56C Rev. 2 (2020-08), sections 2 and 4.1; SP 800-227 (2025-09), section 4.6.2; SP 800-135 Rev. 1 (2011-12), section 5.2; FIPS 203",
+        "ML-KEM-768 is approved (FIPS 203). IR 8547 section 3.2.1 allows the hybrid secret Z' = Z || T only when an SP 800-56C key-derivation method is applied to Z' (SP 800-227 section 4.6.2: approved combiners are SP 800-56C or SP 800-133 methods). mlkem768x25519-sha256 hashes the concatenation with SHA-256, without the counter and FixedInfo of the SP 800-56C one-step KDF, then feeds that hash as K to the SSH KDF of SP 800-135 Rev. 1 section 5.2, written for K from an SP 800-56A primitive: the chain is not literally covered, and no NIST or CMVP position on it was found",
+    ),
+    Row::new(
+        "SNTRUP761X25519-SHA512",
+        Verdict::Undetermined,
+        Basis::Interpretation,
+        "NIST IR 8547 (2026-10), sections 3.2.1 and 4.1.2; SP 800-56A Rev. 3 (2018-04), appendix D, table 24; SP 800-227 (2025-09), section 4.6.2",
+        "neither half is approved: X25519 is not an SP 800-56A Rev. 3 scheme (table 24 lists only P-, K- and B- curves) and Streamlined NTRU Prime is not a FIPS KEM, so the condition of IR 8547 section 3.2.1 and SP 800-227 section 4.6.2 (at least one shared secret from SP 800-56A/56B or an approved KEM) is not met; no text read states the combination disallowed for key establishment, hence no literal non-compliant verdict",
     ),
 ];
 
@@ -813,6 +953,76 @@ static BSI_TR_02102: &[Row] = &[
         "BSI TR-02102-1 (2026-01), sections 2.2 and 2.4, tables 2.1 and B.3",
         "hybridisation recommended with the combiners of table 2.1 and the curves of table B.3; the TLS group states neither",
     ),
+    Row::new(
+        "SSL-2.0",
+        Verdict::RecommendationNotMet,
+        Basis::Literal,
+        "BSI TR-02102-2 (2026-01), section 3.2, table 2",
+        "absent from the table of recommended versions (TLS 1.3, TLS 1.2): a recommendation the configuration does not follow, not a prohibition (ADR-027)",
+    ),
+    Row::new(
+        "SSL-3.0",
+        Verdict::RecommendationNotMet,
+        Basis::Literal,
+        "BSI TR-02102-2 (2026-01), section 3.2, table 2",
+        "absent from the table of recommended versions (TLS 1.3, TLS 1.2): a recommendation the configuration does not follow, not a prohibition (ADR-027)",
+    ),
+    Row::new(
+        "TLS-1.0",
+        Verdict::RecommendationNotMet,
+        Basis::Literal,
+        "BSI TR-02102-2 (2026-01), section 3.2, table 2",
+        "« TLS 1.0 and TLS 1.1 are not recommended (see also RFC 8996) »",
+    ),
+    Row::new(
+        "TLS-1.1",
+        Verdict::RecommendationNotMet,
+        Basis::Literal,
+        "BSI TR-02102-2 (2026-01), section 3.2, table 2",
+        "« TLS 1.0 and TLS 1.1 are not recommended (see also RFC 8996) »",
+    ),
+    Row::new(
+        "TLS-1.2",
+        Verdict::Transitional,
+        Basis::Literal,
+        "BSI TR-02102-2 (2026-01), section 3.2, table 2",
+        "« TLS 1.2 is only recommended until the end of 2031 »; the version only, the cipher suites have their own tables",
+    ),
+    Row::new(
+        "TLS-1.3",
+        Verdict::Compliant,
+        Basis::Literal,
+        "BSI TR-02102-2 (2026-01), section 3.2, table 2",
+        "TLS 1.3 « should be used in preference », recommended up to 2032+; the version only",
+    ),
+    Row::new(
+        "SSH-1",
+        Verdict::RecommendationNotMet,
+        Basis::Literal,
+        "BSI TR-02102-4 (2026-01), section 3.2",
+        "« Using SSH-1 is not recommended, since this protocol version contains cryptographic vulnerabilities »",
+    ),
+    Row::new(
+        "SSH-2",
+        Verdict::Compliant,
+        Basis::Literal,
+        "BSI TR-02102-4 (2026-01), section 3.2",
+        "« The use of SSH-2 is recommended »; the version only, the algorithms have their own tables",
+    ),
+    Row::new(
+        "MLKEM768X25519-SHA256",
+        Verdict::Undetermined,
+        Basis::Literal,
+        "BSI TR-02102-4 (2026-01), section 3.3, table 2 and note; BSI TR-02102-1 (2026-01), section 2.2",
+        "table 2 lists classical methods only and announces mlkem768nistp256-sha256 and mlkem1024nistp384-sha384; this method is neither listed nor announced, so the recommendation cannot be read for it",
+    ),
+    Row::new(
+        "SNTRUP761X25519-SHA512",
+        Verdict::RecommendationNotMet,
+        Basis::Literal,
+        "BSI TR-02102-1 (2026-01), section 2.4.1, table 2.5; BSI TR-02102-4 (2026-01), section 3.3",
+        "NTRU Prime appears in neither the key-establishment tables of TR-02102-1 nor table 2 of TR-02102-4: absence from the tables is a recommendation not met (ADR-027)",
+    ),
 ];
 
 /// NSA CNSA 2.0, FAQ v2.2 (2026-10). CNSA 1.0 algorithms are transitional
@@ -1063,6 +1273,76 @@ static CNSA_2_0: &[Row] = &[
         "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Hybrids and composites »",
         "only a hybrid NSA identified is « CNSA 2.0 compliant »; the FAQ names the IKEv2 construction, no TLS group",
     ),
+    Row::new(
+        "SSL-2.0",
+        Verdict::NotApplicable,
+        Basis::Literal,
+        "NSA CNSA 2.0 FAQ v2.2 (2026-10), no mention of TLS or SSH",
+        "the FAQ names algorithms, not protocol versions; no verdict is drawn",
+    ),
+    Row::new(
+        "SSL-3.0",
+        Verdict::NotApplicable,
+        Basis::Literal,
+        "NSA CNSA 2.0 FAQ v2.2 (2026-10), no mention of TLS or SSH",
+        "the FAQ names algorithms, not protocol versions; no verdict is drawn",
+    ),
+    Row::new(
+        "TLS-1.0",
+        Verdict::NotApplicable,
+        Basis::Literal,
+        "NSA CNSA 2.0 FAQ v2.2 (2026-10), no mention of TLS or SSH",
+        "the FAQ names algorithms, not protocol versions; no verdict is drawn",
+    ),
+    Row::new(
+        "TLS-1.1",
+        Verdict::NotApplicable,
+        Basis::Literal,
+        "NSA CNSA 2.0 FAQ v2.2 (2026-10), no mention of TLS or SSH",
+        "the FAQ names algorithms, not protocol versions; no verdict is drawn",
+    ),
+    Row::new(
+        "TLS-1.2",
+        Verdict::NotApplicable,
+        Basis::Literal,
+        "NSA CNSA 2.0 FAQ v2.2 (2026-10), no mention of TLS or SSH",
+        "the FAQ names algorithms, not protocol versions; no verdict is drawn",
+    ),
+    Row::new(
+        "TLS-1.3",
+        Verdict::NotApplicable,
+        Basis::Literal,
+        "NSA CNSA 2.0 FAQ v2.2 (2026-10), no mention of TLS or SSH",
+        "the FAQ names algorithms, not protocol versions; no verdict is drawn",
+    ),
+    Row::new(
+        "SSH-1",
+        Verdict::NotApplicable,
+        Basis::Literal,
+        "NSA CNSA 2.0 FAQ v2.2 (2026-10), no mention of TLS or SSH",
+        "the FAQ names algorithms, not protocol versions; no verdict is drawn",
+    ),
+    Row::new(
+        "SSH-2",
+        Verdict::NotApplicable,
+        Basis::Literal,
+        "NSA CNSA 2.0 FAQ v2.2 (2026-10), no mention of TLS or SSH",
+        "the FAQ names algorithms, not protocol versions; no verdict is drawn",
+    ),
+    Row::new(
+        "MLKEM768X25519-SHA256",
+        Verdict::NonCompliant,
+        Basis::Literal,
+        "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Background », algorithm table; section « Hybrids and composites »",
+        "« ML-KEM-1024 for all classification levels »; the ML-KEM component is ML-KEM-768",
+    ),
+    Row::new(
+        "SNTRUP761X25519-SHA512",
+        Verdict::NonCompliant,
+        Basis::Literal,
+        "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « CNSA 2.0 »; section « Future cryptographic algorithms »",
+        "not a CNSA algorithm; use requires consulting NSA",
+    ),
 ];
 
 /// What a dated clause turns a verdict into once its deadline has passed.
@@ -1228,6 +1508,27 @@ const NIST_EDDSA: Graded = Graded {
     global: NIST_DISALLOWED_AFTER_2035,
 };
 
+const BSI_TLS_1_2_2031: Option<Expiry> = expiry(
+    (2031, 12, 31),
+    Verdict::NonCompliant,
+    Basis::Literal,
+    "TLS 1.2 is recommended only until the end of 2031 (TR-02102-2 section 3.2); a mechanism losing the recommendation loses conformity (TR-02102-1 remark 2.1)",
+);
+
+const BSI_TLS_1_2: Graded = Graded {
+    size: Size::None,
+    tiers: &[Tier {
+        min_bits: 0,
+        verdict: Verdict::Transitional,
+        basis: Basis::Literal,
+        rationale: "TLS 1.2 is only recommended until the end of 2031; the version only, the cipher suites have their own tables",
+        until: BSI_TLS_1_2_2031,
+    }],
+    curves: None,
+    off_list: None,
+    global: BSI_TLS_1_2_2031,
+};
+
 const BSI_KEY_AGREEMENT_2031: Option<Expiry> = expiry(
     (2031, 12, 31),
     Verdict::NonCompliant,
@@ -1382,6 +1683,7 @@ fn graded_of(profile: &ComplianceProfile, id: &str) -> Option<&'static Graded> {
         (P::Bsi2026, "RSA-KEY-TRANSPORT" | "DH") => &BSI_MODULUS_KEY_AGREEMENT,
         (P::Bsi2026, "RSA-SIGNATURE") => &BSI_MODULUS_SIGNATURE,
         (P::Bsi2026, "DSA") => &BSI_DSA,
+        (P::Bsi2026, "TLS-1.2") => &BSI_TLS_1_2,
         (P::Bsi2026, "ECDH") => &BSI_ECDH,
         (P::Bsi2026, "ECDSA") => &BSI_ECDSA,
         (P::Cnsa2, "RSA-KEY-TRANSPORT" | "RSA-SIGNATURE" | "DH") => &CNSA_MODULUS,
@@ -1533,7 +1835,70 @@ impl StaticProfile {
         origin: &str,
         hybrid_with: Option<&str>,
     ) -> Result<Evaluation, CoreError> {
-        let base = self.explain(finding)?;
+        // ADR-037 applies under a declaration too: each candidate usage is
+        // evaluated with the declaration, a verdict is stated only when they
+        // agree, and a documented default forces basis = interpretation.
+        // Usage not declared by the artefact, but a hybrid counterpart is:
+        // the counterpart's kind names the usage the declaration is about
+        // (a PQ signature hybridises a signature, a PQ KEM a key
+        // establishment). The usage then rests on the declaration, so the
+        // result keeps basis = declared-context and, when the hybrid reading
+        // applies, is declaration-only (ADR-034).
+        let resolved = if finding.alternatives.is_empty() || pq_targeted != Some(true) {
+            None
+        } else {
+            hybrid_with.and_then(|counterpart| counterpart_usage(finding, counterpart))
+        };
+        let evaluation = if let (Some(id), Some(counterpart)) = (resolved.as_ref(), hybrid_with) {
+            let mut one = finding.clone();
+            one.algorithm = id.clone();
+            one.alternatives = Vec::new();
+            let mut evaluation =
+                self.explain_declared_one(&one, pq_targeted, origin, hybrid_with)?;
+            evaluation.rationale = format!(
+                "usage not declared by the artefact; resolved as {id} from the kind of the declared counterpart {counterpart}: {}",
+                evaluation.rationale
+            );
+            evaluation
+        } else if finding.alternatives.is_empty() {
+            self.explain_declared_one(finding, pq_targeted, origin, hybrid_with)?
+        } else {
+            let mut candidates = Vec::with_capacity(1 + finding.alternatives.len());
+            for id in std::iter::once(&finding.algorithm).chain(finding.alternatives.iter()) {
+                let mut one = finding.clone();
+                one.algorithm = id.clone();
+                one.alternatives = Vec::new();
+                candidates.push((
+                    id.clone(),
+                    self.explain_declared_one(&one, pq_targeted, origin, hybrid_with)?,
+                ));
+            }
+            combine_candidates(candidates)
+        };
+        if resolved.is_some() {
+            // The documented provider default is superseded by the declared
+            // counterpart; it is still named so the reading stays auditable.
+            if let Some(assumption) = &finding.assumption {
+                let mut evaluation = evaluation;
+                evaluation.rationale = format!(
+                    "{} [provider default not used: {assumption}]",
+                    evaluation.rationale
+                );
+                return Ok(evaluation);
+            }
+        }
+        Ok(with_assumption(finding, evaluation))
+    }
+
+    /// [`Self::explain_declared_hybrid`] for one usage, without ADR-037.
+    fn explain_declared_one(
+        &self,
+        finding: &Finding,
+        pq_targeted: Option<bool>,
+        origin: &str,
+        hybrid_with: Option<&str>,
+    ) -> Result<Evaluation, CoreError> {
+        let base = self.explain_one(finding)?;
         if self.profile != ComplianceProfile::Anssi2026 {
             return Ok(base);
         }
@@ -1744,6 +2109,38 @@ impl ComplianceRuleSet for StaticProfile {
     }
 
     fn explain(&self, finding: &Finding) -> Result<Evaluation, CoreError> {
+        let evaluation = self.explain_candidates(finding)?;
+        Ok(with_assumption(finding, evaluation))
+    }
+
+    fn requirements(&self) -> &[Requirement] {
+        self.requirement_list()
+    }
+}
+
+impl StaticProfile {
+    /// Evaluate the finding, and every other usage it may denote (ADR-037).
+    ///
+    /// When the artefact does not say what a key is for, the verdicts of the
+    /// candidate rows are compared: if they agree the verdict is stated, and if
+    /// they differ it is `undetermined` with each candidate and its reason listed.
+    /// Never a pick of the convenient one.
+    fn explain_candidates(&self, finding: &Finding) -> Result<Evaluation, CoreError> {
+        let primary = self.explain_one(finding)?;
+        if finding.alternatives.is_empty() {
+            return Ok(primary);
+        }
+        let mut candidates = vec![(finding.algorithm.clone(), primary)];
+        for alternative in &finding.alternatives {
+            let mut other = finding.clone();
+            other.algorithm = alternative.clone();
+            other.alternatives = Vec::new();
+            candidates.push((alternative.clone(), self.explain_one(&other)?));
+        }
+        Ok(combine_candidates(candidates))
+    }
+
+    fn explain_one(&self, finding: &Finding) -> Result<Evaluation, CoreError> {
         // A built-in table cannot hold two rows for one primitive: an invariant
         // test rejects that at build time, so ProfileConflict is unreachable
         // here. It stays in the trait signature for profiles loaded from disk.
@@ -1770,7 +2167,7 @@ impl ComplianceRuleSet for StaticProfile {
         })
     }
 
-    fn requirements(&self) -> &[Requirement] {
+    fn requirement_list(&self) -> &[Requirement] {
         self.requirements.get_or_init(|| {
             self.rows
                 .iter()
@@ -1783,6 +2180,101 @@ impl ComplianceRuleSet for StaticProfile {
         })
     }
 }
+
+/// Combine the evaluations of every candidate usage of one finding (ADR-037).
+///
+/// A verdict is stated only when every candidate gives it; otherwise the
+/// result is `undetermined` and lists each candidate with its reason.
+fn combine_candidates(candidates: Vec<(AlgorithmId, Evaluation)>) -> Evaluation {
+    let verdict = candidates.first().map(|(_, e)| e.verdict);
+    let agree = candidates.iter().all(|(_, e)| Some(e.verdict) == verdict);
+    let listed: Vec<String> = candidates
+        .iter()
+        .map(|(id, e)| format!("{id}: {} ({})", e.verdict, e.rationale))
+        .collect();
+    let mut references: Vec<&str> = Vec::new();
+    for (_, evaluation) in &candidates {
+        if !references.contains(&evaluation.reference.as_str()) {
+            references.push(evaluation.reference.as_str());
+        }
+    }
+    let reference = references.join(" ; ");
+    let deadline = candidates.iter().filter_map(|(_, e)| e.deadline).min();
+    if agree {
+        let interpreted = candidates
+            .iter()
+            .any(|(_, e)| e.basis == Basis::Interpretation);
+        let declared = candidates
+            .iter()
+            .any(|(_, e)| e.basis == Basis::DeclaredContext);
+        let declaration_only = candidates.iter().all(|(_, e)| e.declaration_only);
+        return Evaluation {
+            verdict: verdict.unwrap_or(Verdict::Undetermined),
+            reference,
+            rationale: format!(
+                "usage not declared; every candidate usage gives the same verdict - {}",
+                listed.join("; ")
+            ),
+            basis: if interpreted {
+                Basis::Interpretation
+            } else if declared {
+                Basis::DeclaredContext
+            } else {
+                Basis::Literal
+            },
+            deadline,
+            declaration_only,
+        };
+    }
+    Evaluation {
+        verdict: Verdict::Undetermined,
+        reference,
+        rationale: format!(
+            "usage not declared and the candidate usages differ - {}",
+            listed.join("; ")
+        ),
+        basis: Basis::Literal,
+        deadline,
+        // Ambiguous usage is not a declaration-only result: it blocks.
+        declaration_only: false,
+    }
+}
+
+/// Apply a documented default (ADR-037): the verdict then leans on the tool's
+/// reading, whatever the clause says, so the basis becomes `interpretation`.
+fn with_assumption(finding: &Finding, mut evaluation: Evaluation) -> Evaluation {
+    if let Some(assumption) = &finding.assumption {
+        evaluation.basis = Basis::Interpretation;
+        evaluation.rationale = format!("{} [assumption: {assumption}]", evaluation.rationale);
+    }
+    evaluation
+}
+
+/// Candidate usage of an ambiguous finding whose kind matches the declared
+/// hybrid counterpart: the signature usage for ML-DSA, SLH-DSA, LMS or XMSS,
+/// the key-establishment usage for ML-KEM or FrodoKEM. `BNone` when the
+/// counterpart is unknown or no candidate has that kind.
+fn counterpart_usage(finding: &Finding, counterpart: &str) -> Option<AlgorithmId> {
+    let wants_signature = if PQ_SIGNATURE_COUNTERPARTS.contains(&counterpart) {
+        true
+    } else if counterpart.starts_with("ML-KEM") || counterpart.starts_with("FRODOKEM") {
+        false
+    } else {
+        return None;
+    };
+    std::iter::once(&finding.algorithm)
+        .chain(finding.alternatives.iter())
+        .find(|id| {
+            let id = id.as_str();
+            let signature = ANSSI_CLASSICAL_SIGNATURES.contains(&id);
+            let key_establishment = KEY_ESTABLISHMENT_USAGES.contains(&id);
+            (signature || key_establishment) && signature == wants_signature
+        })
+        .cloned()
+}
+
+/// Classical key-establishment usages a declaration may resolve to.
+const KEY_ESTABLISHMENT_USAGES: &[&str] = &["RSA-KEY-TRANSPORT", "ECDH", "DH", "X25519", "X448"];
 
 #[cfg(test)]
 #[allow(clippy::expect_used)]
@@ -1804,6 +2296,8 @@ mod tests {
         Finding {
             id: FindingId::new("TEST-0001"),
             detector: DetectorKind::StaticSource,
+            alternatives: Vec::new(),
+            assumption: None,
             algorithm: AlgorithmId::new(algorithm),
             strength: KeyStrength::Unknown,
             location: Location {
@@ -2246,6 +2740,85 @@ mod tests {
         assert_eq!(verdict(p, "LMS"), Verdict::Undetermined);
     }
 
+    #[test]
+    fn protocol_versions_follow_the_text_that_names_them() {
+        // ADR-038. A verdict only where a primary text covers the version.
+        let anssi = &ComplianceProfile::Anssi2026;
+        let nist = &ComplianceProfile::NistFips203;
+        let bsi = &ComplianceProfile::Bsi2026;
+        let cnsa = &ComplianceProfile::Cnsa2;
+        for id in ["SSL-2.0", "SSL-3.0", "TLS-1.0", "TLS-1.1"] {
+            assert_eq!(verdict(anssi, id), Verdict::NonCompliant, "{id}");
+        }
+        assert_eq!(verdict(anssi, "TLS-1.3"), Verdict::Compliant);
+        // R3: TLS 1.2 is accepted under conditions evaluated by their own findings.
+        assert_eq!(verdict(anssi, "TLS-1.2"), Verdict::Compliant);
+        let tls12 = explain_at(anssi, "TLS-1.2", KeyStrength::Unknown, "2026-12-14");
+        assert_eq!(tls12.basis, Basis::Interpretation);
+        assert!(tls12.rationale.contains("Caveat"));
+        assert!(tls12.rationale.contains("predates"));
+        // SP 800-52r2 section 3.1.
+        assert_eq!(verdict(nist, "SSL-3.0"), Verdict::NonCompliant);
+        assert_eq!(verdict(nist, "TLS-1.0"), Verdict::Undetermined);
+        assert_eq!(verdict(nist, "TLS-1.1"), Verdict::RecommendationNotMet);
+        assert_eq!(verdict(nist, "TLS-1.2"), Verdict::Compliant);
+        // BSI: absence from the table is not a prohibition (ADR-027).
+        assert_eq!(verdict(bsi, "TLS-1.0"), Verdict::RecommendationNotMet);
+        assert_eq!(verdict(bsi, "TLS-1.3"), Verdict::Compliant);
+        assert_eq!(verdict(bsi, "SSH-2"), Verdict::Compliant);
+        assert_eq!(verdict(bsi, "SSH-1"), Verdict::RecommendationNotMet);
+        let now = explain_at(bsi, "TLS-1.2", KeyStrength::Unknown, "2026-12-14");
+        assert_eq!(now.verdict, Verdict::Transitional);
+        assert_eq!(now.deadline, Some(date("2031-12-31")));
+        assert_eq!(
+            explain_at(bsi, "TLS-1.2", KeyStrength::Unknown, "2032-01-01").verdict,
+            Verdict::NonCompliant
+        );
+        // No text read for these: stated as such, never a verdict.
+        for id in ["TLS-1.2", "TLS-1.3", "SSL-3.0", "SSH-1", "SSH-2"] {
+            assert_eq!(verdict(cnsa, id), Verdict::NotApplicable, "{id}");
+        }
+        for id in ["SSH-1", "SSH-2"] {
+            assert_eq!(verdict(anssi, id), Verdict::NotApplicable, "{id}");
+            assert_eq!(verdict(nist, id), Verdict::NotApplicable, "{id}");
+        }
+    }
+
+    #[test]
+    fn ssh_hybrids_are_not_ml_kem_alone() {
+        let anssi = &ComplianceProfile::Anssi2026;
+        // ML-KEM-768 alone is non compliant under ANSSI; the hybrid is not
+        // declared so, and the tool does not invent it: the verdict is open.
+        assert_eq!(verdict(anssi, "ML-KEM-768"), Verdict::NonCompliant);
+        let hybrid = explain_at(
+            anssi,
+            "mlkem768x25519-sha256",
+            KeyStrength::Unknown,
+            "2026-12-14",
+        );
+        assert_eq!(hybrid.verdict, Verdict::Undetermined);
+        assert_eq!(hybrid.basis, Basis::Interpretation);
+        assert_eq!(
+            verdict(anssi, "sntrup761x25519-sha512@openssh.com"),
+            Verdict::Undetermined
+        );
+        assert_eq!(
+            verdict(&ComplianceProfile::Cnsa2, "mlkem768x25519-sha256"),
+            Verdict::NonCompliant
+        );
+        // NIST: the SSH combiner (SHA-256 of the concatenation, then the
+        // SP 800-135 SSH KDF) is not literally an SP 800-56C derivation on Z'.
+        let nist = explain_at(
+            &ComplianceProfile::NistFips203,
+            "mlkem768x25519-sha256",
+            KeyStrength::Unknown,
+            "2026-12-14",
+        );
+        assert_eq!(nist.verdict, Verdict::Undetermined);
+        assert_eq!(nist.basis, Basis::Interpretation);
+        assert!(nist.rationale.contains("SP 800-56C"));
+    }
+
     /// Golden table: every (profile, primitive) pair, its verdict at two
     /// reference dates for a finding that states no size, its basis and its
     /// citation. Any change to a verdict shows up as a reviewed diff of
@@ -2336,6 +2909,93 @@ mod tests {
             assert_eq!(want, got, "context golden table line {}", line + 1);
         }
         assert_eq!(golden.lines().count(), rendered.lines().count());
+    }
+
+    #[test]
+    fn declared_hybrid_applies_adr_037_alternatives_and_assumption() {
+        let rules = StaticProfile::for_profile(&ComplianceProfile::Anssi2026)
+            .expect("built-in")
+            .with_as_of(date("2026-12-13"));
+        // Usage unknown (RSA signature or key transport), with a documented
+        // default: the declared counterpart ML-KEM-768 is a key
+        // establishment, so the usage is resolved as RSA-KEY-TRANSPORT and
+        // the result rests on the declaration (declaration-only, ADR-034).
+        let mut ambiguous = finding("RSA-SIGNATURE");
+        ambiguous.alternatives = vec![AlgorithmId::new("RSA-KEY-TRANSPORT")];
+        ambiguous.assumption = Some("documented provider default".to_owned());
+        let got = rules
+            .explain_declared_hybrid(
+                &ambiguous,
+                Some(true),
+                "pqc.toml (component t)",
+                Some("ML-KEM-768"),
+            )
+            .expect("a built-in table never conflicts");
+        assert_eq!(got.basis, Basis::DeclaredContext, "{got:?}");
+        assert!(
+            got.rationale.contains("resolved as RSA-KEY-TRANSPORT"),
+            "{got:?}"
+        );
+        assert!(
+            got.rationale
+                .contains("[provider default not used: documented provider default]"),
+            "{got:?}"
+        );
+        assert_eq!(got.verdict, Verdict::Undetermined, "{got:?}");
+        assert!(got.declaration_only, "{got:?}");
+
+        // A signature counterpart resolves the same key as a signature: the
+        // declared ML-DSA-65 covers it, again declaration-only.
+        let sig = rules
+            .explain_declared_hybrid(
+                &ambiguous,
+                Some(true),
+                "pqc.toml (component t)",
+                Some("ML-DSA-65"),
+            )
+            .expect("a built-in table never conflicts");
+        assert!(
+            sig.rationale.contains("resolved as RSA-SIGNATURE"),
+            "{sig:?}"
+        );
+        assert_eq!(sig.basis, Basis::DeclaredContext, "{sig:?}");
+        assert!(sig.declaration_only, "{sig:?}");
+
+        // No counterpart declared: ADR-037 combination, nothing is resolved.
+        let no_counterpart = rules
+            .explain_declared_hybrid(&ambiguous, Some(true), "pqc.toml (component t)", None)
+            .expect("a built-in table never conflicts");
+        assert_eq!(
+            no_counterpart.basis,
+            Basis::Interpretation,
+            "{no_counterpart:?}"
+        );
+        assert!(!no_counterpart.declaration_only, "{no_counterpart:?}");
+
+        // ECC key whose usage is undeclared (ECDSA or ECDH): LMS resolves it
+        // as ECDSA.
+        let mut ecc = finding("ECDSA");
+        ecc.alternatives = vec![AlgorithmId::new("ECDH")];
+        let ecc_sig = rules
+            .explain_declared_hybrid(&ecc, Some(true), "pqc.toml (component t)", Some("LMS"))
+            .expect("a built-in table never conflicts");
+        assert!(
+            ecc_sig.rationale.contains("resolved as ECDSA"),
+            "{ecc_sig:?}"
+        );
+        assert!(ecc_sig.declaration_only, "{ecc_sig:?}");
+
+        // Unambiguous usage, no assumption: unchanged behaviour.
+        let plain = rules
+            .explain_declared_hybrid(
+                &finding("RSA-KEY-TRANSPORT"),
+                Some(true),
+                "pqc.toml (component t)",
+                Some("ML-KEM-768"),
+            )
+            .expect("a built-in table never conflicts");
+        assert_eq!(plain.basis, Basis::DeclaredContext, "{plain:?}");
+        assert!(plain.declaration_only, "{plain:?}");
     }
 
     #[test]

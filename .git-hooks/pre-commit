@@ -99,8 +99,15 @@ fi
 
 # cargo audit prend plusieurs secondes et ne depend que du lockfile : inutile de
 # le rejouer sur un commit qui ne touche pas les dependances.
+#
+# GIT_INDEX_FILE, GIT_DIR et GIT_WORK_TREE sont retires pour cet appel. Pendant
+# un `git commit`, git exporte GIT_INDEX_FILE vers l'index du depot ; cargo
+# audit met a jour sa base d'avis (~/.cargo/advisory-db, un autre depot git) et
+# libgit2 respecte cette variable : il ecrivait l'arbre de la base d'avis dans
+# NOTRE index. Le commit echouait ensuite avec « invalid object ... for
+# '.github/actions/install-rustsec-admin/action.yml' » (observe le 2026-12-14).
 if [ -n "$manifest_staged" ] && command -v cargo-audit >/dev/null 2>&1; then
-    if ! cargo audit --deny warnings; then
+    if ! env -u GIT_INDEX_FILE -u GIT_DIR -u GIT_WORK_TREE cargo audit --deny warnings; then
         fail=1
     fi
 fi

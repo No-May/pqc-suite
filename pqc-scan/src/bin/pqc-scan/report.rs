@@ -726,6 +726,8 @@ mod tests {
         Finding {
             id: FindingId::new("PY-SHA-1-app.py-1"),
             detector: DetectorKind::StaticSource,
+            alternatives: Vec::new(),
+            assumption: None,
             strength: KeyStrength::Unknown,
             algorithm: AlgorithmId::new("SHA-1"),
             location: Location {

@@ -68,7 +68,7 @@ const SCHEMA_URL: &str = "http://cyclonedx.org/schema/bom-1.6.schema.json";
 /// Values are the 1.6 enumeration, verbatim. A row absent from this table emits
 /// no `primitive` rather than a guess, and `every_registry_row_has_a_primitive`
 /// fails the build before that can happen silently.
-const PRIMITIVES: [(&str, &str); 35] = [
+const PRIMITIVES: [(&str, &str); 37] = [
     ("RSA-KEY-TRANSPORT", "pke"),
     ("RSA-SIGNATURE", "signature"),
     ("ECDSA", "signature"),
@@ -108,7 +108,33 @@ const PRIMITIVES: [(&str, &str); 35] = [
     ("X25519MLKEM768", "kem"),
     ("SECP256R1MLKEM768", "kem"),
     ("SECP384R1MLKEM1024", "kem"),
+    // Hybrid SSH key exchanges (OpenSSH 9.9): same modelling as the TLS groups.
+    ("MLKEM768X25519-SHA256", "kem"),
+    ("SNTRUP761X25519-SHA512", "kem"),
 ];
+
+/// Protocol versions the registry carries (ADR-038), as CycloneDX 1.6
+/// `protocolProperties`: the registry identifier, the protocol type from
+/// the schema enumeration and the version string. A protocol version is not an
+/// algorithm, so it is emitted with `assetType: protocol` and no
+/// `algorithmProperties`.
+const PROTOCOLS: [(&str, &str, &str); 8] = [
+    ("SSL-2.0", "other", "2.0"),
+    ("SSL-3.0", "other", "3.0"),
+    ("TLS-1.0", "tls", "1.0"),
+    ("TLS-1.1", "tls", "1.1"),
+    ("TLS-1.2", "tls", "1.2"),
+    ("TLS-1.3", "tls", "1.3"),
+    ("SSH-1", "ssh", "1"),
+    ("SSH-2", "ssh", "2"),
+];
+
+fn protocol_of(id: &str) -> Option<(&'static str, &'static str)> {
+    PROTOCOLS
+        .iter()
+        .find(|(known, _, _)| *known == id)
+        .map(|(_, kind, version)| (*kind, *version))
+}
 
 /// NIST PQC security category, where a standard states it.
 ///
@@ -318,7 +344,16 @@ fn write_component(out: &mut Json, asset: &Asset) {
     out.key("type");
     out.string("cryptographic-asset");
     out.key("bom-ref");
-    out.string(&format!("crypto/algorithm/{}", asset.id));
+    let protocol = protocol_of(&asset.id);
+    out.string(&format!(
+        "crypto/{}/{}",
+        if protocol.is_some() {
+            "protocol"
+        } else {
+            "algorithm"
+        },
+        asset.id
+    ));
     out.key("name");
     out.string(&asset.id);
 
@@ -328,9 +363,20 @@ fn write_component(out: &mut Json, asset: &Asset) {
     out.key("cryptoProperties");
     out.begin_object();
     out.key("assetType");
-    out.string("algorithm");
+    if let Some((kind, version)) = protocol {
+        out.string("protocol");
+        out.key("protocolProperties");
+        out.begin_object();
+        out.key("type");
+        out.string(kind);
+        out.key("version");
+        out.string(version);
+        out.end_object();
+    } else {
+        out.string("algorithm");
+    }
 
-    if let Some(primitive) = lookup(&PRIMITIVES, &asset.id) {
+    if let Some(primitive) = lookup(&PRIMITIVES, &asset.id).filter(|_| protocol.is_none()) {
         out.key("algorithmProperties");
         out.begin_object();
         out.key("primitive");
@@ -507,7 +553,7 @@ fn lookup(table: &[(&'static str, &'static str)], id: &str) -> Option<&'static s
 #[cfg(test)]
 #[allow(clippy::expect_used, clippy::panic)]
 mod tests {
-    use super::{lookup, NIST_CATEGORIES, PRIMITIVES, SPEC_VERSION};
+    use super::{lookup, protocol_of, NIST_CATEGORIES, PRIMITIVES, PROTOCOLS, SPEC_VERSION};
 
     /// The 1.6 enumeration, verbatim from `bom-1.6.schema.json`.
     const CYCLONEDX_PRIMITIVES: [&str; 15] = [
@@ -550,10 +596,19 @@ mod tests {
         for identifier in registry.identifiers() {
             let id = identifier.as_str();
             assert!(
-                lookup(&PRIMITIVES, id).is_some(),
+                lookup(&PRIMITIVES, id).is_some() || protocol_of(id).is_some(),
                 "registry row {id} has no CycloneDX primitive"
             );
         }
+    }
+
+    #[test]
+    fn a_protocol_version_is_not_listed_as_an_algorithm() {
+        // The two tables are disjoint: a row is an algorithm or a protocol.
+        for (id, _, _) in PROTOCOLS {
+            assert!(lookup(&PRIMITIVES, id).is_none(), "{id} is in both tables");
+        }
+        assert_eq!(protocol_of("TLS-1.3"), Some(("tls", "1.3")));
     }
 
     #[test]
