@@ -19,6 +19,23 @@ reste stable ; avant 1.0, une version mineure peut la changer.
 
 ### Ajoute
 
+- **Remediations specifiques au profil** (ADR-049) : chaque verdict appelant
+  une action (`non-compliant`, `transitional`, `recommendation-not-met`) porte
+  desormais une remediation structuree (`ProfileRemediation`: recommandation et
+  citation datee du texte primaire) pour les quatre profils (`anssi-2026`,
+  `nist-fips-203`, `bsi-tr-02102-1`, `cnsa-2.0`), omise pour `compliant`,
+  `not-applicable` et `undetermined`. Exposee en texte, JSON et SARIF
+  (`verdictRemediation`, champ optionnel additif), HTML et CSV
+  (`verdict_remediation`, `verdict_remediation_reference`).
+- **Detecteurs IaC cloud** (ADR-049) : Terraform Azure Key Vault
+  (`azurerm_key_vault_key` : `key_type`, `key_size`, `curve`, `key_opts`),
+  Terraform GCP Cloud KMS (`google_kms_crypto_key` : `purpose` et
+  `version_template.algorithm`), Kubernetes `cert-manager.io/v1` `Certificate`
+  (`spec.privateKey.algorithm` et `size`), et annotations TLS `Ingress`
+  (`nginx.ingress.kubernetes.io/ssl-protocols`, `ssl-ecdh-curve` et
+  `alb.ingress.kubernetes.io/ssl-policy` lorsque la version TLS est nommee
+  explicitement), sans jamais deduire de valeur par defaut.
+
 - **Vitrine et exemples** : `README.md` decrit l'ensemble des fonctions depuis
   v0.2.0 (verdicts et bases, quatre profils, dependances et SBOM, Terraform,
   configurations, categorie `protocol`, contexte `pqc.toml`, cliquet, dossier

@@ -586,20 +586,42 @@ fn write_findings(out: &mut String, input: &ReportInput<'_>) {
             }
         }
 
-        match &finding.remediation {
-            Some(remediation) => {
-                let _ = write!(
-                    out,
-                    "<td>{}",
-                    escape(&remediation.target.instruction(&finding.algorithm))
-                );
-                if let Some(caveat) = &remediation.caveat {
-                    let _ = write!(out, "<br><span class=\"label\">{}</span>", escape(caveat));
+        let profile_remediation = input
+            .assessment
+            .and_then(|assessment| assessment.evaluation(&finding.id))
+            .and_then(|e| e.remediation.as_ref());
+        match (&finding.remediation, profile_remediation) {
+            (None, None) => {
+                let _ = writeln!(out, "<td class=\"empty\">none</td>");
+            }
+            (finding_rem, profile_rem) => {
+                let _ = write!(out, "<td>");
+                if let Some(remediation) = finding_rem {
+                    let _ = write!(
+                        out,
+                        "{}",
+                        escape(&remediation.target.instruction(&finding.algorithm))
+                    );
+                    if let Some(caveat) = &remediation.caveat {
+                        let _ = write!(out, "<br><span class=\"label\">{}</span>", escape(caveat));
+                    }
+                }
+                if let Some(remediation) = profile_rem {
+                    if finding_rem.is_some() {
+                        let _ = write!(out, "<br>");
+                    }
+                    let _ = write!(
+                        out,
+                        "<span class=\"label\"><strong>{}:</strong> {}",
+                        escape(&input.profile.to_string()),
+                        escape(&remediation.recommendation)
+                    );
+                    if !remediation.reference.is_empty() {
+                        let _ = write!(out, " ({})", escape(&remediation.reference));
+                    }
+                    let _ = write!(out, "</span>");
                 }
                 let _ = writeln!(out, "</td>");
-            }
-            None => {
-                let _ = writeln!(out, "<td class=\"empty\">none</td>");
             }
         }
 

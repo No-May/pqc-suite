@@ -14,7 +14,9 @@
 //! - OpenSSL `.cnf` (`MinProtocol`, `MaxProtocol`, `Protocol`, `Groups`, `Curves`,
 //!   `CipherString`, `default_md`; SSL_CONF_cmd(3));
 //! - Kubernetes YAML: ingress-nginx ConfigMap keys (`ssl-protocols`, `ssl-ciphers`,
-//!   `ssl-ecdh-curve`), the `ssl-ciphers` and `proxy-ssl-*` annotations, and the
+//!   `ssl-ecdh-curve`), nginx & ALB Ingress annotations (`nginx.ingress.kubernetes.io/*`,
+//!   `alb.ingress.kubernetes.io/ssl-policy` where the TLS version is explicitly named),
+//!   `cert-manager.io/v1` `Certificate` `spec.privateKey` (`algorithm`, `size`), and the
 //!   Traefik TLS option fields `minVersion`, `maxVersion`, `curvePreferences`.
 //!
 //! Only a name the file writes is reported. `SSLProtocol all`, a default list, a
@@ -107,6 +109,9 @@ pub(crate) struct Named {
     /// Registry identifier.
     pub(crate) id: &'static str,
     pub(crate) strength: KeyStrength,
+    /// Candidate usages when the artefact does not state whether a key signs
+    /// or establishes keys (ADR-037, ADR-049).
+    pub(crate) alternatives: &'static [&'static str],
     /// 1-based line of the directive.
     pub(crate) line: usize,
     /// The directive as written, trimmed.
@@ -296,9 +301,21 @@ struct Reader {
 
 impl Reader {
     fn push(&mut self, line: usize, evidence: &str, id: &'static str, strength: KeyStrength) {
+        self.push_with_alternatives(line, evidence, id, strength, &[]);
+    }
+
+    fn push_with_alternatives(
+        &mut self,
+        line: usize,
+        evidence: &str,
+        id: &'static str,
+        strength: KeyStrength,
+        alternatives: &'static [&'static str],
+    ) {
         let named = Named {
             id,
             strength,
+            alternatives,
             line,
             evidence: evidence.chars().take(EVIDENCE_LIMIT).collect(),
         };
@@ -493,8 +510,105 @@ fn read_openssl(text: &str, reader: &mut Reader) {
     }
 }
 
+/// TLS protocol versions explicitly named by an AWS ALB `ssl-policy`
+/// identifier (ADR-049).
+///
+/// Only policies whose name literally states the TLS version are matched
+/// (e.g. `ELBSecurityPolicy-TLS13-1-2-2021-06`, `ELBSecurityPolicy-TLS-1-2-2017-01`,
+/// `ELBSecurityPolicy-FS-1-2-2019-08`). Policies whose name carries no version
+/// (such as `ELBSecurityPolicy-2016-08`) emit nothing: never infer a default.
+fn alb_ssl_policy(policy: &str) -> Vec<&'static str> {
+    let Some(rest) = policy.strip_prefix("ELBSecurityPolicy-") else {
+        return Vec::new();
+    };
+    if let Some(after) = rest.strip_prefix("TLS13-") {
+        let mut versions = Vec::new();
+        if after.starts_with("1-0-") {
+            versions.push("TLS-1.0");
+        } else if after.starts_with("1-1-") {
+            versions.push("TLS-1.1");
+        } else if after.starts_with("1-2-") {
+            versions.push("TLS-1.2");
+        } else if !after.starts_with("1-3-") {
+            return Vec::new();
+        }
+        versions.push("TLS-1.3");
+        return versions;
+    }
+    if let Some(after) = rest
+        .strip_prefix("TLS-")
+        .or_else(|| rest.strip_prefix("FS-"))
+    {
+        if after.starts_with("1-0-") {
+            return vec!["TLS-1.0"];
+        }
+        if after.starts_with("1-1-") {
+            return vec!["TLS-1.1"];
+        }
+        if after.starts_with("1-2-") {
+            return vec!["TLS-1.2"];
+        }
+        if after.starts_with("1-3-") {
+            return vec!["TLS-1.3"];
+        }
+    }
+    Vec::new()
+}
+
+/// Pending `spec.privateKey` fields of a `cert-manager.io/v1` `Certificate`.
+#[derive(Default)]
+struct CertPrivateKey {
+    algorithm: Option<String>,
+    size: Option<u32>,
+    line: usize,
+    evidence: String,
+}
+
+impl CertPrivateKey {
+    fn flush(&mut self, reader: &mut Reader) {
+        let Some(algorithm) = self.algorithm.take() else {
+            self.size = None;
+            return;
+        };
+        let size = self.size.take();
+        let line = self.line;
+        let evidence = std::mem::take(&mut self.evidence);
+        match algorithm.as_str() {
+            "RSA" => {
+                let strength = size.map_or(KeyStrength::Unknown, modulus);
+                reader.push_with_alternatives(
+                    line,
+                    &evidence,
+                    "RSA-SIGNATURE",
+                    strength,
+                    &["RSA-KEY-TRANSPORT"],
+                );
+            }
+            "ECDSA" => {
+                let strength = match size {
+                    Some(256) => curve("P-256", 256),
+                    Some(384) => curve("P-384", 384),
+                    Some(521) => curve("P-521", 521),
+                    _ => KeyStrength::Unknown,
+                };
+                reader.push(line, &evidence, "ECDSA", strength);
+            }
+            "Ed25519" => {
+                reader.push(line, &evidence, "ED25519", KeyStrength::Unknown);
+            }
+            _ => {}
+        }
+    }
+}
+
 fn read_yaml(text: &str, reader: &mut Reader) {
     let mut list_indent: Option<usize> = None;
+    let mut api_version = String::new();
+    let mut kind = String::new();
+    let mut spec_indent: Option<usize> = None;
+    let mut private_key_indent: Option<usize> = None;
+    let mut cert_key = CertPrivateKey::default();
+
     for (index, raw) in text.lines().enumerate() {
         let number = index + 1;
         let content = strip_comment(raw);
@@ -502,7 +616,29 @@ fn read_yaml(text: &str, reader: &mut Reader) {
         if trimmed.is_empty() {
             continue;
         }
+        if trimmed == "---" || trimmed == "..." {
+            cert_key.flush(reader);
+            list_indent = None;
+            api_version.clear();
+            kind.clear();
+            spec_indent = None;
+            private_key_indent = None;
+            continue;
+        }
         let indent = content.len() - content.trim_start().len();
+
+        if let Some(pk_indent) = private_key_indent {
+            if indent <= pk_indent {
+                cert_key.flush(reader);
+                private_key_indent = None;
+            }
+        }
+        if let Some(sp_indent) = spec_indent {
+            if indent <= sp_indent {
+                spec_indent = None;
+            }
+        }
+
         if let Some(parent) = list_indent {
             if let Some(item) = trimmed.strip_prefix("- ") {
                 if indent > parent {
@@ -520,8 +656,58 @@ fn read_yaml(text: &str, reader: &mut Reader) {
         if value.contains("{{") || value == "|" || value == ">" {
             continue;
         }
+
+        if indent == 0 {
+            match key {
+                "apiVersion" => {
+                    api_version = value.to_owned();
+                    continue;
+                }
+                "kind" => {
+                    kind = value.to_owned();
+                    continue;
+                }
+                "spec" if value.is_empty() => {
+                    spec_indent = Some(indent);
+                    continue;
+                }
+                _ => {}
+            }
+        }
+
+        let is_cert_manager_cert = api_version == "cert-manager.io/v1" && kind == "Certificate";
+        if is_cert_manager_cert {
+            if let Some(pk_indent) = private_key_indent {
+                if indent > pk_indent {
+                    match key {
+                        "algorithm" if !value.is_empty() => {
+                            cert_key.algorithm = Some(value.to_owned());
+                            cert_key.line = number;
+                            cert_key.evidence =
+                                format!("cert-manager Certificate privateKey: {trimmed}");
+                        }
+                        "size" => {
+                            if let Ok(parsed) = value.parse::<u32>() {
+                                cert_key.size = Some(parsed);
+                            }
+                        }
+                        _ => {}
+                    }
+                    continue;
+                }
+            }
+            if let Some(sp_indent) = spec_indent {
+                if indent > sp_indent && key == "privateKey" && value.is_empty() {
+                    private_key_indent = Some(indent);
+                    continue;
+                }
+            }
+        }
+
         match key {
-            "ssl-protocols" | "nginx.ingress.kubernetes.io/proxy-ssl-protocols" => {
+            "ssl-protocols"
+            | "nginx.ingress.kubernetes.io/ssl-protocols"
+            | "nginx.ingress.kubernetes.io/proxy-ssl-protocols" => {
                 reader.protocols(number, trimmed, value);
             }
             "ssl-ciphers"
@@ -529,7 +715,14 @@ fn read_yaml(text: &str, reader: &mut Reader) {
             | "nginx.ingress.kubernetes.io/proxy-ssl-ciphers" => {
                 reader.ciphers(number, trimmed, value);
             }
-            "ssl-ecdh-curve" => reader.groups(number, trimmed, value),
+            "ssl-ecdh-curve" | "nginx.ingress.kubernetes.io/ssl-ecdh-curve" => {
+                reader.groups(number, trimmed, value);
+            }
+            "alb.ingress.kubernetes.io/ssl-policy" => {
+                for id in alb_ssl_policy(value) {
+                    reader.push(number, trimmed, id, KeyStrength::Unknown);
+                }
+            }
             // Traefik TLS options: the `VersionTLS1x` spelling is the only one
             // read, so a `minVersion` of another tool is not mistaken for it.
             "minVersion" | "maxVersion" if value.starts_with("VersionTLS") => {
@@ -548,6 +741,7 @@ fn read_yaml(text: &str, reader: &mut Reader) {
             _ => {}
         }
     }
+    cert_key.flush(reader);
 }
 
 /// Every name a configuration file writes.
@@ -630,7 +824,12 @@ impl CryptoDetector for ConfigDetector {
                         named.line
                     )),
                     detector: DetectorKind::Configuration,
-                    alternatives: Vec::new(),
+                    alternatives: named
+                        .alternatives
+                        .iter()
+                        .filter_map(|other| self.registry.resolve(other))
+                        .map(|other| other.id.clone())
+                        .collect(),
                     assumption: None,
                     algorithm: algorithm.id.clone(),
                     strength: named.strength.clone(),

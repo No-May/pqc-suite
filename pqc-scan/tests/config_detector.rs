@@ -175,3 +175,50 @@ fn verdicts_come_from_the_texts_that_cover_each_version() {
         Verdict::NotApplicable
     );
 }
+
+#[test]
+fn cert_manager_certificates_report_explicit_private_key_and_never_infer_defaults() {
+    let findings = scan("tests/config/cert-manager");
+    let mut seen: Vec<(String, String)> = findings
+        .iter()
+        .map(|f| (f.algorithm.to_string(), f.strength.to_string()))
+        .collect();
+    seen.sort();
+    assert_eq!(
+        seen,
+        vec![
+            ("ECDSA".to_owned(), "P-384 (384 bits)".to_owned()),
+            ("ED25519".to_owned(), "unknown".to_owned()),
+            ("RSA-SIGNATURE".to_owned(), "2048 bits".to_owned()),
+        ]
+    );
+    let rsa = findings
+        .iter()
+        .find(|f| f.algorithm.as_str() == "RSA-SIGNATURE")
+        .expect("rsa cert");
+    assert_eq!(rsa.alternatives.len(), 1);
+    assert_eq!(
+        rsa.alternatives
+            .first()
+            .map(pqc_core::algorithm::AlgorithmId::as_str),
+        Some("RSA-KEY-TRANSPORT")
+    );
+}
+
+#[test]
+fn kubernetes_ingress_annotations_report_explicit_tls_versions_and_ciphers_only() {
+    let findings = scan("tests/config/ingress");
+    let mut seen: Vec<String> = findings.iter().map(|f| f.algorithm.to_string()).collect();
+    seen.sort();
+    assert_eq!(
+        seen,
+        vec![
+            "RC4".to_owned(),
+            "TLS-1.1".to_owned(),
+            "TLS-1.2".to_owned(),
+            "TLS-1.2".to_owned(),
+            "TLS-1.3".to_owned(),
+            "TLS-1.3".to_owned(),
+        ]
+    );
+}

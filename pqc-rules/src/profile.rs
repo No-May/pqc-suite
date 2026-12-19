@@ -25,9 +25,10 @@
 
 use crate::registry::normalise;
 use crate::StaticRegistry;
-use pqc_core::algorithm::{AlgorithmId, AlgorithmRegistry};
+use pqc_core::algorithm::{AlgorithmId, AlgorithmRegistry, Primitive};
 use pqc_core::compliance::{
-    Basis, ComplianceProfile, ComplianceRuleSet, Evaluation, ReferenceDate, Requirement, Verdict,
+    Basis, ComplianceProfile, ComplianceRuleSet, Evaluation, ProfileRemediation, ReferenceDate,
+    Requirement, Verdict,
 };
 use pqc_core::error::CoreError;
 use pqc_core::finding::Finding;
@@ -1898,6 +1899,18 @@ impl StaticProfile {
         origin: &str,
         hybrid_with: Option<&str>,
     ) -> Result<Evaluation, CoreError> {
+        let evaluation =
+            self.explain_declared_one_raw(finding, pq_targeted, origin, hybrid_with)?;
+        Ok(self.with_remediation(&finding.algorithm, evaluation))
+    }
+
+    fn explain_declared_one_raw(
+        &self,
+        finding: &Finding,
+        pq_targeted: Option<bool>,
+        origin: &str,
+        hybrid_with: Option<&str>,
+    ) -> Result<Evaluation, CoreError> {
         let base = self.explain_one(finding)?;
         if self.profile != ComplianceProfile::Anssi2026 {
             return Ok(base);
@@ -1925,6 +1938,7 @@ impl StaticProfile {
                 basis: Basis::DeclaredContext,
                 deadline: None,
                 declaration_only: false,
+                remediation: None,
             });
         }
         if !targeted
@@ -1942,6 +1956,7 @@ impl StaticProfile {
                 basis: Basis::DeclaredContext,
                 deadline: None,
                 declaration_only: false,
+                remediation: None,
             });
         }
         Ok(base)
@@ -1974,6 +1989,7 @@ impl StaticProfile {
                 basis: Basis::DeclaredContext,
                 deadline: None,
                 declaration_only: false,
+                remediation: None,
             };
         }
         if base.verdict == Verdict::NonCompliant {
@@ -2006,6 +2022,7 @@ impl StaticProfile {
             basis: Basis::DeclaredContext,
             deadline: None,
             declaration_only: true,
+            remediation: None,
         }
     }
 
@@ -2025,6 +2042,7 @@ impl StaticProfile {
             basis: expiry.basis,
             deadline: Some(expiry.date()),
             declaration_only: false,
+            remediation: None,
         }
     }
 
@@ -2041,6 +2059,7 @@ impl StaticProfile {
             basis: row.basis,
             deadline: graded.global.as_ref().map(Expiry::date),
             declaration_only: false,
+            remediation: None,
         };
         let strength = &finding.strength;
         let bits = match graded.size {
@@ -2061,6 +2080,7 @@ impl StaticProfile {
                                 basis: Basis::Literal,
                                 deadline: unknown.deadline,
                                 declaration_only: false,
+                                remediation: None,
                             };
                         }
                     }
@@ -2081,6 +2101,7 @@ impl StaticProfile {
                 basis: Basis::Literal,
                 deadline: None,
                 declaration_only: false,
+                remediation: None,
             };
         };
         if let Some(until) = &tier.until {
@@ -2095,6 +2116,7 @@ impl StaticProfile {
             basis: tier.basis,
             deadline: tier.until.as_ref().map(Expiry::date),
             declaration_only: false,
+            remediation: None,
         }
     }
 }
@@ -2152,19 +2174,23 @@ impl StaticProfile {
                 basis: Basis::Literal,
                 deadline: None,
                 declaration_only: false,
+                remediation: None,
             });
         };
-        if let Some(graded) = graded_of(&self.profile, row.id) {
-            return Ok(self.grade(row, graded, finding));
-        }
-        Ok(Evaluation {
-            verdict: row.verdict,
-            reference: row.reference.to_owned(),
-            rationale: row.rationale.to_owned(),
-            basis: row.basis,
-            deadline: None,
-            declaration_only: false,
-        })
+        let evaluation = if let Some(graded) = graded_of(&self.profile, row.id) {
+            self.grade(row, graded, finding)
+        } else {
+            Evaluation {
+                verdict: row.verdict,
+                reference: row.reference.to_owned(),
+                rationale: row.rationale.to_owned(),
+                basis: row.basis,
+                deadline: None,
+                declaration_only: false,
+                remediation: None,
+            }
+        };
+        Ok(self.with_remediation(&finding.algorithm, evaluation))
     }
 
     fn requirement_list(&self) -> &[Requirement] {
@@ -2208,6 +2234,7 @@ fn combine_candidates(candidates: Vec<(AlgorithmId, Evaluation)>) -> Evaluation 
             .iter()
             .any(|(_, e)| e.basis == Basis::DeclaredContext);
         let declaration_only = candidates.iter().all(|(_, e)| e.declaration_only);
+        let remediation = combine_remediations(&candidates);
         return Evaluation {
             verdict: verdict.unwrap_or(Verdict::Undetermined),
             reference,
@@ -2224,6 +2251,7 @@ fn combine_candidates(candidates: Vec<(AlgorithmId, Evaluation)>) -> Evaluation 
             },
             deadline,
             declaration_only,
+            remediation,
         };
     }
     Evaluation {
@@ -2237,6 +2265,169 @@ fn combine_candidates(candidates: Vec<(AlgorithmId, Evaluation)>) -> Evaluation 
         deadline,
         // Ambiguous usage is not a declaration-only result: it blocks.
         declaration_only: false,
+        remediation: None,
+    }
+}
+
+/// Combine profile remediations when every candidate usage carries one.
+fn combine_remediations(candidates: &[(AlgorithmId, Evaluation)]) -> Option<ProfileRemediation> {
+    let items: Vec<(&AlgorithmId, &ProfileRemediation)> = candidates
+        .iter()
+        .filter_map(|(id, e)| e.remediation.as_ref().map(|r| (id, r)))
+        .collect();
+    if items.len() != candidates.len() {
+        return None;
+    }
+    let (_, first) = items.first().copied()?;
+    if items
+        .iter()
+        .all(|(_, r)| r.recommendation == first.recommendation && r.reference == first.reference)
+    {
+        return Some(first.clone());
+    }
+    let recommendation = items
+        .iter()
+        .map(|(id, r)| format!("For {id}: {}", r.recommendation))
+        .collect::<Vec<_>>()
+        .join("; ");
+    let mut refs: Vec<&str> = Vec::new();
+    for (_, r) in &items {
+        if !refs.contains(&r.reference.as_str()) {
+            refs.push(r.reference.as_str());
+        }
+    }
+    Some(ProfileRemediation {
+        recommendation,
+        reference: refs.join(" ; "),
+    })
+}
+
+impl StaticProfile {
+    /// Attach profile-specific remediation guidance when the verdict calls for
+    /// action and the profile's primary standard literally states a target
+    /// (ADR-049).
+    fn with_remediation(&self, algorithm: &AlgorithmId, mut evaluation: Evaluation) -> Evaluation {
+        evaluation.remediation = self.remediation_for(algorithm, evaluation.verdict);
+        evaluation
+    }
+
+    fn remediation_for(
+        &self,
+        algorithm: &AlgorithmId,
+        verdict: Verdict,
+    ) -> Option<ProfileRemediation> {
+        if !matches!(
+            verdict,
+            Verdict::NonCompliant | Verdict::Transitional | Verdict::RecommendationNotMet
+        ) {
+            return None;
+        }
+        let resolved = self.registry.resolve(algorithm.as_str())?;
+        let canonical = resolved.id.as_str();
+        let is_tls = matches!(
+            canonical,
+            "SSL-2.0" | "SSL-3.0" | "TLS-1.0" | "TLS-1.1" | "TLS-1.2" | "TLS-1.3"
+        );
+        let is_ssh = matches!(canonical, "SSH-1" | "SSH-2");
+
+        let (recommendation, reference) = match (&self.profile, resolved.primitive) {
+            // ANSSI-PG-083 v3.00 (2026-03-20) & ANSSI-PA-035 (SDE-NT-35) v1.2 (2020-03-26)
+            (ComplianceProfile::Anssi2026, Primitive::KeyExchange) => (
+                "Hybridise ML-KEM-768 (or ML-KEM-512, ML-KEM-768 preferred; or FrodoKEM-976/-640)                  with a conformant classical key-establishment mechanism (ECIES-KEM/ECDHE on a                  conformant curve or RSAES-OAEP/DH meeting factoring/discrete-log rules);                  standalone ML-KEM or FrodoKEM breaches RegleSecuAsym",
+                "ANSSI-PG-083 v3.00 (2026-03-20), sections 2.2 (RegleSecuAsym, ReglePQSecuAsym,                  Modes d hybridation conformes) and 2.2.2",
+            ),
+            (ComplianceProfile::Anssi2026, Primitive::Signature) => (
+                "Hybridise ML-DSA (FIPS 204) with a conformant classical signature (RSA-SSA-PSS                  or ECDSA on FRP256v1/P-256/P-384/P-521), or use standalone SLH-DSA (FIPS 205),                  which conforms to RegleSecuAsym and ReglePQSecuAsym without hybridisation",
+                "ANSSI-PG-083 v3.00 (2026-03-20), sections 2.2 (RegleSecuAsym, ReglePQSecuAsym,                  Modes d hybridation conformes) and 2.2.3",
+            ),
+            (ComplianceProfile::Anssi2026, Primitive::Symmetric) => (
+                "Migrate to AES-256 (meets RegleTailleCleSym and RecoPQTailleCleSym when                  post-quantum security is targeted; AES-128 meets classical rules only)",
+                "ANSSI-PG-083 v3.00 (2026-03-20), sections 2.1.1 (RegleTailleCleSym,                  RecoPQTailleCleSym) and 2.1.2 (ReglePrimChiffBloc, RecoPQPrimChiffBloc)",
+            ),
+            (ComplianceProfile::Anssi2026, Primitive::Hash) => (
+                "Migrate to SHA-384, SHA-512, SHA3-384, or SHA3-512 (384-bit or larger digest                  meets RegleHachage and RecoPQHachage)",
+                "ANSSI-PG-083 v3.00 (2026-03-20), section 2.1.4 (RegleHachage, RecoPQHachage)",
+            ),
+            (ComplianceProfile::Anssi2026, Primitive::Protocol) if is_tls => (
+                "Migrate to TLS 1.3 (preferred per R3; TLS 1.2 is accepted only with conformant                  cipher suites and parameters)",
+                "ANSSI-PA-035 (SDE-NT-35) v1.2 (2020-03-26), section 2.1, R3 et R4",
+            ),
+
+            // NIST FIPS 203/204/205, NIST IR 8547 (2026-10), NIST SP 800-52 Rev. 2 (2019-08)
+            (ComplianceProfile::NistFips203, Primitive::KeyExchange) => (
+                "Migrate to ML-KEM (FIPS 203: ML-KEM-768 or ML-KEM-1024; ML-KEM-512 for                  category 1), standalone or in an approved hybrid key establishment",
+                "FIPS 203 (2024-08-13); NIST IR 8547 (2026-10), sections 3.2.1 and 4.1.2, table 5",
+            ),
+            (ComplianceProfile::NistFips203, Primitive::Signature) => (
+                "Migrate to ML-DSA (FIPS 204: ML-DSA-44, ML-DSA-65, or ML-DSA-87), SLH-DSA                  (FIPS 205), or stateful hash-based LMS/XMSS (NIST SP 800-208)",
+                "FIPS 204 (2024-08-13); FIPS 205 (2024-08-13); NIST SP 800-208 (2020-10);                  NIST IR 8547 (2026-10), section 4.1.1, table 3",
+            ),
+            (ComplianceProfile::NistFips203, Primitive::Symmetric) => (
+                "Migrate to AES-128, AES-192, or AES-256 (FIPS 197)",
+                "FIPS 197 (2023-05-09, updated edition); NIST IR 8547 (2026-10), section 4.1.3,                  table 6",
+            ),
+            (ComplianceProfile::NistFips203, Primitive::Hash) => (
+                "Migrate to SHA-256, SHA-384, SHA-512, or SHA-3 (FIPS 180-4 / FIPS 202)",
+                "NIST IR 8547 (2026-10), section 4.1.3, table 8",
+            ),
+            (ComplianceProfile::NistFips203, Primitive::Protocol) if is_tls => (
+                "Migrate to TLS 1.3 (or TLS 1.2 with approved cipher suites)",
+                "NIST SP 800-52 Rev. 2 (2019-08), section 3.1",
+            ),
+
+            // BSI TR-02102-1 / -2 / -4 (2026-01)
+            (ComplianceProfile::Bsi2026, Primitive::KeyExchange) => (
+                "Hybridise ML-KEM-768 or ML-KEM-1024 (or FrodoKEM-976/-1344, Classic McEliece                  460896/6688128/8192128) with a recommended classical key-agreement mechanism                  using a combiner from table 2.1",
+                "BSI TR-02102-1 (2026-01), sections 2.1, 2.2 and 2.4, tables 2.1, 2.2 and 2.5-2.7",
+            ),
+            (ComplianceProfile::Bsi2026, Primitive::Signature) => (
+                "Combine ML-DSA-65 or ML-DSA-87 with a recommended classical signature, or use                  SLH-DSA (192 or 256 parameter sets) or stateful LMS/XMSS where safe state                  management is guaranteed",
+                "BSI TR-02102-1 (2026-01), sections 5.3.4 and 5.3.4.1-5.3.4.3, tables 5.6-5.8",
+            ),
+            (ComplianceProfile::Bsi2026, Primitive::Symmetric) => (
+                "Migrate to AES-128, AES-192, or AES-256 (AES-256 recommended for long-term                  post-quantum security)",
+                "BSI TR-02102-1 (2026-01), section 3.1, table 3.1",
+            ),
+            (ComplianceProfile::Bsi2026, Primitive::Hash) => (
+                "Migrate to SHA-256, SHA-384, SHA-512, SHA3-256, SHA3-384, or SHA3-512                  (384-bit or larger digest advised for long-term collision resistance)",
+                "BSI TR-02102-1 (2026-01), section 4, table 4.1",
+            ),
+            (ComplianceProfile::Bsi2026, Primitive::Protocol) if is_tls => (
+                "Migrate to TLS 1.3 (preferred and recommended up to 2032+; TLS 1.2 is                  recommended only until the end of 2031)",
+                "BSI TR-02102-2 (2026-01), section 3.2, table 2",
+            ),
+            (ComplianceProfile::Bsi2026, Primitive::Protocol) if is_ssh => (
+                "Migrate to SSH-2 with recommended key-exchange and host-key algorithms",
+                "BSI TR-02102-4 (2026-01), section 3.2",
+            ),
+
+            // NSA CNSA 2.0 FAQ v2.2 (2026-10)
+            (ComplianceProfile::Cnsa2, Primitive::KeyExchange) => (
+                "Migrate to ML-KEM-1024 (required for all classification levels)",
+                "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Background », algorithm table",
+            ),
+            (ComplianceProfile::Cnsa2, Primitive::Signature) => (
+                "Migrate to ML-DSA-87 for general-purpose signatures, or LMS/XMSS per NIST \
+                 SP 800-208 for firmware and software signing only",
+                "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Background », algorithm table; \
+                 section « CNSA 2.0 »",
+            ),
+            (ComplianceProfile::Cnsa2, Primitive::Symmetric) => (
+                "Migrate to AES-256 (256-bit keys required for all classification levels)",
+                "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Background », algorithm table",
+            ),
+            (ComplianceProfile::Cnsa2, Primitive::Hash) => (
+                "Migrate to SHA-384 or SHA-512 (required for all classification levels)",
+                "NSA CNSA 2.0 FAQ v2.2 (2026-10), section « Background », algorithm table",
+            ),
+
+            _ => return None,
+        };
+
+        Some(ProfileRemediation {
+            recommendation: recommendation.to_owned(),
+            reference: reference.to_owned(),
+        })
     }
 }
 
@@ -3036,5 +3227,192 @@ mod tests {
         assert_eq!(resolved.verdict, Verdict::NonCompliant);
         assert_eq!(resolved.basis, Basis::DeclaredContext);
         assert!(resolved.reference.contains("section 2.2"));
+    }
+
+    #[test]
+    fn remediation_is_profile_specific_and_omitted_when_compliant_or_not_applicable() {
+        let as_of = ReferenceDate::parse("2026-12-20").expect("date");
+        let check = |profile: ComplianceProfile, id: &str, strength: KeyStrength| {
+            let engine = StaticProfile::for_profile(&profile)
+                .expect("built-in")
+                .with_as_of(as_of);
+            let mut f = finding(id);
+            f.strength = strength;
+            engine.explain(&f).expect("explain")
+        };
+
+        // ANSSI: recommends hybrid ML-KEM / ML-DSA and allows standalone SLH-DSA
+        let anssi_kex = check(
+            ComplianceProfile::Anssi2026,
+            "RSA-KEY-TRANSPORT",
+            KeyStrength::Bits(std::num::NonZeroU32::new(2048).expect("bits")),
+        );
+        let rem = anssi_kex.remediation.as_ref().expect("anssi kex rem");
+        assert!(
+            rem.recommendation.contains("Hybridise ML-KEM-768"),
+            "{rem:?}"
+        );
+        assert!(rem.reference.contains("ANSSI-PG-083 v3.00"), "{rem:?}");
+
+        let anssi_sig = check(
+            ComplianceProfile::Anssi2026,
+            "RSA-SIGNATURE",
+            KeyStrength::Bits(std::num::NonZeroU32::new(2048).expect("bits")),
+        );
+        let rem = anssi_sig.remediation.as_ref().expect("anssi sig rem");
+        assert!(rem.recommendation.contains("Hybridise ML-DSA"), "{rem:?}");
+        assert!(rem.recommendation.contains("standalone SLH-DSA"), "{rem:?}");
+        assert!(rem.reference.contains("2.2.3"), "{rem:?}");
+
+        // ANSSI compliant / not-applicable / undetermined -> None
+        assert!(check(
+            ComplianceProfile::Anssi2026,
+            "SLH-DSA",
+            KeyStrength::Unknown
+        )
+        .remediation
+        .is_none());
+        assert!(check(
+            ComplianceProfile::Anssi2026,
+            "AES-256-GCM",
+            KeyStrength::Unknown
+        )
+        .remediation
+        .is_none());
+        assert!(
+            check(ComplianceProfile::Anssi2026, "SSH-1", KeyStrength::Unknown)
+                .remediation
+                .is_none()
+        );
+        assert!(check(
+            ComplianceProfile::Anssi2026,
+            "RSA-SIGNATURE",
+            KeyStrength::Unknown
+        )
+        .remediation
+        .is_none());
+
+        // ANSSI TLS non-compliant -> SDE-NT-35 remediation
+        let anssi_tls = check(
+            ComplianceProfile::Anssi2026,
+            "TLS-1.0",
+            KeyStrength::Unknown,
+        );
+        let rem = anssi_tls.remediation.as_ref().expect("anssi tls rem");
+        assert!(rem.recommendation.contains("TLS 1.3"), "{rem:?}");
+        assert!(rem.reference.contains("ANSSI-PA-035"), "{rem:?}");
+
+        // ANSSI pq_targeted = false turns SHA-256 compliant -> remediation cleared
+        let anssi_engine = StaticProfile::for_profile(&ComplianceProfile::Anssi2026)
+            .expect("anssi")
+            .with_as_of(as_of);
+        let sha256_default = anssi_engine.explain(&finding("SHA-256")).expect("sha256");
+        assert!(sha256_default.remediation.is_some());
+        let sha256_no_pq = anssi_engine
+            .explain_declared(&finding("SHA-256"), Some(false), "pqc.toml")
+            .expect("sha256 declared");
+        assert_eq!(sha256_no_pq.verdict, Verdict::Compliant);
+        assert!(sha256_no_pq.remediation.is_none());
+
+        // CNSA 2.0: strictly ML-KEM-1024, ML-DSA-87, AES-256, SHA-384/512;
+        // NEVER recommends SLH-DSA or 128-bit parameters; omits protocols (NotApplicable).
+        let cnsa_kex = check(ComplianceProfile::Cnsa2, "ML-KEM-768", KeyStrength::Unknown);
+        let rem = cnsa_kex.remediation.as_ref().expect("cnsa kex rem");
+        assert!(rem.recommendation.contains("ML-KEM-1024"), "{rem:?}");
+        assert!(!rem.recommendation.contains("ML-KEM-512"), "{rem:?}");
+        assert!(!rem.recommendation.contains("ML-KEM-768"), "{rem:?}");
+        assert!(rem.reference.contains("CNSA 2.0 FAQ v2.2"), "{rem:?}");
+
+        let cnsa_sig = check(ComplianceProfile::Cnsa2, "SLH-DSA", KeyStrength::Unknown);
+        let rem = cnsa_sig.remediation.as_ref().expect("cnsa sig rem");
+        assert!(rem.recommendation.contains("ML-DSA-87"), "{rem:?}");
+        assert!(!rem.recommendation.contains("SLH-DSA"), "{rem:?}");
+        assert!(!rem.recommendation.contains("ML-DSA-44"), "{rem:?}");
+        assert!(!rem.recommendation.contains("ML-DSA-65"), "{rem:?}");
+
+        let cnsa_sym = check(
+            ComplianceProfile::Cnsa2,
+            "AES-128-GCM",
+            KeyStrength::Unknown,
+        );
+        let rem = cnsa_sym.remediation.as_ref().expect("cnsa sym rem");
+        assert!(rem.recommendation.contains("AES-256"), "{rem:?}");
+        assert!(!rem.recommendation.contains("128"), "{rem:?}");
+
+        let cnsa_hash = check(ComplianceProfile::Cnsa2, "SHA-256", KeyStrength::Unknown);
+        let rem = cnsa_hash.remediation.as_ref().expect("cnsa hash rem");
+        assert!(rem.recommendation.contains("SHA-384 or SHA-512"), "{rem:?}");
+        assert!(!rem.recommendation.contains("SHA-256"), "{rem:?}");
+
+        assert!(
+            check(ComplianceProfile::Cnsa2, "TLS-1.0", KeyStrength::Unknown)
+                .remediation
+                .is_none()
+        );
+        assert!(check(
+            ComplianceProfile::Cnsa2,
+            "ML-KEM-1024",
+            KeyStrength::Unknown
+        )
+        .remediation
+        .is_none());
+
+        // NIST FIPS 203: approves standalone ML-KEM / ML-DSA / SLH-DSA; omits on Compliant/SSH
+        let nist_kex = check(
+            ComplianceProfile::NistFips203,
+            "RSA-KEY-TRANSPORT",
+            KeyStrength::Bits(std::num::NonZeroU32::new(2048).expect("bits")),
+        );
+        assert_eq!(nist_kex.verdict, Verdict::Transitional);
+        let rem = nist_kex.remediation.as_ref().expect("nist kex rem");
+        assert!(rem.recommendation.contains("FIPS 203"), "{rem:?}");
+        assert!(rem.reference.contains("NIST IR 8547"), "{rem:?}");
+
+        let nist_sig = check(
+            ComplianceProfile::NistFips203,
+            "ED25519",
+            KeyStrength::Unknown,
+        );
+        let rem = nist_sig.remediation.as_ref().expect("nist sig rem");
+        assert!(rem.recommendation.contains("ML-DSA"), "{rem:?}");
+        assert!(rem.recommendation.contains("SLH-DSA"), "{rem:?}");
+        assert!(check(
+            ComplianceProfile::NistFips203,
+            "ML-KEM-768",
+            KeyStrength::Unknown
+        )
+        .remediation
+        .is_none());
+        assert!(check(
+            ComplianceProfile::NistFips203,
+            "SSH-1",
+            KeyStrength::Unknown
+        )
+        .remediation
+        .is_none());
+
+        // BSI TR-02102: hybrid ML-KEM-768/1024, combined ML-DSA-65/87, TLS 1.3 (on transitional TLS 1.2), SSH-2 (on SSH-1)
+        let bsi_tls12 = check(ComplianceProfile::Bsi2026, "TLS-1.2", KeyStrength::Unknown);
+        assert_eq!(bsi_tls12.verdict, Verdict::Transitional);
+        let rem = bsi_tls12.remediation.as_ref().expect("bsi tls 1.2 rem");
+        assert!(rem.recommendation.contains("TLS 1.3"), "{rem:?}");
+        assert!(rem.reference.contains("BSI TR-02102-2"), "{rem:?}");
+
+        let bsi_ssh1 = check(ComplianceProfile::Bsi2026, "SSH-1", KeyStrength::Unknown);
+        let rem = bsi_ssh1.remediation.as_ref().expect("bsi ssh 1 rem");
+        assert!(rem.recommendation.contains("SSH-2"), "{rem:?}");
+        assert!(rem.reference.contains("BSI TR-02102-4"), "{rem:?}");
+
+        let bsi_kem = check(
+            ComplianceProfile::Bsi2026,
+            "ML-KEM-768",
+            KeyStrength::Unknown,
+        );
+        let rem = bsi_kem.remediation.as_ref().expect("bsi kem rem");
+        assert!(
+            rem.recommendation.contains("Hybridise ML-KEM-768"),
+            "{rem:?}"
+        );
+        assert!(rem.reference.contains("BSI TR-02102-1"), "{rem:?}");
     }
 }
