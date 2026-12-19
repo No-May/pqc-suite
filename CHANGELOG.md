@@ -19,6 +19,16 @@ reste stable ; avant 1.0, une version mineure peut la changer.
 
 ### Ajoute
 
+- **Agregation multi-depots (`pqc-scan aggregate`)** (ADR-047) :
+  consolide plusieurs `report.json` et/ou dossiers `evidence/` en une vue
+  unifiee (`text`, `json` au schema `pqc-scan-aggregate/1`, `html` autonome
+  avec `@media print`, `csv` avec colonne `source`, et `cbom` CycloneDX 1.6
+  unifie). Attribution par depot avec desambiguisation deterministe,
+  inventaire des bibliotheques deduplique avec liste `sources`, avertissements
+  explicites en cas de profils ou dates `--as-of` heterogenes, et calcul de
+  tendance `--previous <AGGREGATED_JSON>` (nouveaux / resolus par verdict et
+  par depot).
+
 - **Vitrine et exemples** : `README.md` decrit l'ensemble des fonctions depuis
   v0.2.0 (verdicts et bases, quatre profils, dependances et SBOM, Terraform,
   configurations, categorie `protocol`, contexte `pqc.toml`, cliquet, dossier

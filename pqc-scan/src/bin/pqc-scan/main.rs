@@ -14,6 +14,7 @@
 // is evaluated per target and only sees the names this file uses directly.
 #![allow(unused_crate_dependencies)]
 
+mod aggregate;
 mod baseline;
 mod cbom;
 mod cli;
