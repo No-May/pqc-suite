@@ -12,10 +12,17 @@ use pqc_scan::probe::tls::{
     GROUP_SECP256R1, GROUP_SECP256R1MLKEM768, GROUP_X25519MLKEM768, HELLO_RETRY_REQUEST_RANDOM,
 };
 use std::io::{Read, Write};
-use std::net::TcpListener;
+use std::net::{Shutdown, TcpListener, TcpStream};
 use std::path::PathBuf;
 use std::process::Command;
 use std::thread;
+
+fn finish_mock_stream(mut stream: TcpStream) {
+    let _ = stream.flush();
+    let _ = stream.shutdown(Shutdown::Write);
+    let mut drain = [0u8; 512];
+    while matches!(stream.read(&mut drain), Ok(n) if n > 0) {}
+}
 
 fn binary() -> PathBuf {
     PathBuf::from(env!("CARGO_BIN_EXE_pqc-scan"))
@@ -154,7 +161,7 @@ fn probe_tls13_hybrid_endpoint_over_loopback() {
             // Encrypted TLS 1.3 handshake record (ApplicationData)
             resp.extend_from_slice(&[23, 0x03, 0x03, 0x00, 0x04, 0xde, 0xad, 0xbe, 0xef]);
             let _ = stream.write_all(&resp);
-            let _ = stream.flush();
+            finish_mock_stream(stream);
         }
         // Second connection: TLS 1.2 fallback probe -> reject with protocol_version alert
         if let Ok((mut stream, _)) = listener.accept() {
@@ -162,7 +169,7 @@ fn probe_tls13_hybrid_endpoint_over_loopback() {
             let _ = stream.read(&mut buf);
             let alert = [21u8, 0x03, 0x03, 0x00, 0x02, 2, 70];
             let _ = stream.write_all(&alert);
-            let _ = stream.flush();
+            finish_mock_stream(stream);
         }
     });
 
@@ -218,7 +225,7 @@ fn probe_tls12_with_real_x509_certificate_over_loopback() {
             resp.extend_from_slice(&build_ske_ecdhe_record(GROUP_SECP256R1));
             resp.extend_from_slice(&build_server_hello_done_record());
             let _ = stream.write_all(&resp);
-            let _ = stream.flush();
+            finish_mock_stream(stream);
         }
     });
 
@@ -282,7 +289,7 @@ fn probe_tls13_retrieves_leaf_cert_via_tls12_fallback() {
             );
             resp.extend_from_slice(&[23, 0x03, 0x03, 0x00, 0x02, 0x01, 0x02]);
             let _ = stream.write_all(&resp);
-            let _ = stream.flush();
+            finish_mock_stream(stream);
         }
         // Fallback probe: TLS 1.2 with plaintext Certificate
         if let Ok((mut stream, _)) = listener.accept() {
@@ -292,7 +299,7 @@ fn probe_tls13_retrieves_leaf_cert_via_tls12_fallback() {
             resp.extend_from_slice(&build_certificate_record(&cert_der));
             resp.extend_from_slice(&build_server_hello_done_record());
             let _ = stream.write_all(&resp);
-            let _ = stream.flush();
+            finish_mock_stream(stream);
         }
     });
 
@@ -344,7 +351,7 @@ fn probe_tls_hello_retry_request_over_loopback() {
                 true,
             );
             let _ = stream.write_all(&resp);
-            let _ = stream.flush();
+            finish_mock_stream(stream);
         }
     });
 
@@ -391,7 +398,7 @@ fn probe_ssh_hybrid_pqc_endpoint_over_loopback() {
                 "aes256-gcm@openssh.com",
             );
             let _ = stream.write_all(&pkt);
-            let _ = stream.flush();
+            finish_mock_stream(stream);
         }
     });
 
@@ -438,7 +445,7 @@ fn probe_handles_malformed_peer_and_usage_errors_cleanly() {
             let mut buf = [0u8; 2048];
             let _ = stream.read(&mut buf);
             let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
-            let _ = stream.flush();
+            finish_mock_stream(stream);
         }
     });
 

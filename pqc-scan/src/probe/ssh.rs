@@ -80,13 +80,13 @@ pub fn run_ssh_exchange<RW: Read + Write>(
         });
     }
 
-    stream
-        .write_all(CLIENT_BANNER)
-        .map_err(|error| ProbeError::Io(format!("failed to send SSH client banner: {error}")))?;
     let kex_packet = build_client_kexinit(cookie);
+    let mut outbound = Vec::with_capacity(CLIENT_BANNER.len().saturating_add(kex_packet.len()));
+    outbound.extend_from_slice(CLIENT_BANNER);
+    outbound.extend_from_slice(&kex_packet);
     stream
-        .write_all(&kex_packet)
-        .map_err(|error| ProbeError::Io(format!("failed to send SSH_MSG_KEXINIT: {error}")))?;
+        .write_all(&outbound)
+        .map_err(|error| ProbeError::Io(format!("failed to send SSH banner/KEXINIT: {error}")))?;
     let _ = stream.flush();
 
     let payload = read_ssh_packet(stream)?;
