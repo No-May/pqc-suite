@@ -19,6 +19,19 @@ reste stable ; avant 1.0, une version mineure peut la changer.
 
 ### Ajoute
 
+- **Rapport HTML interactif et impression PDF** (ADR-046) : `--format html` et
+  `report.html` dans `pqc-scan evidence` produisent un tableau de bord autonome
+  en un seul fichier sans serveur ni ressource externe (CSP stricte
+  `default-src 'none'`, script vanilla JS statique sans interpolation ni
+  `innerHTML`). En-tete KPI dirigeant (profil, `--as-of`, verdicts, priorites
+  P1-P4, exposition Mosca, nombre de bibliotheques), barre de filtres et puces
+  interactives (verdict, priorite, severite, menace quantique, categorie,
+  recherche libre), compteur en direct, reinitialisation, colonnes triables,
+  details depliables (justification, citation primaire, `basis`, echeance,
+  Mosca, extrait), inventaire des bibliotheques repliable avec filtre, bouton
+  « Imprimer / PDF » et feuille `@media print` optimisee pour l'export PDF.
+  Correction au passage d'un doublon de la section Conformite dans le HTML.
+
 - **Vitrine et exemples** : `README.md` decrit l'ensemble des fonctions depuis
   v0.2.0 (verdicts et bases, quatre profils, dependances et SBOM, Terraform,
   configurations, categorie `protocol`, contexte `pqc.toml`, cliquet, dossier
