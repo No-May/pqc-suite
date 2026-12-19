@@ -55,6 +55,7 @@ mod certificate;
 mod config;
 mod dependency;
 mod lang;
+pub mod probe;
 mod rating;
 mod source;
 mod terraform;

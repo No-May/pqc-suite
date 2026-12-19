@@ -26,6 +26,7 @@ mod html;
 #[cfg(feature = "hybrid-signing")]
 mod hybrid;
 mod json;
+mod probe_cmd;
 mod report;
 mod sarif;
 mod sign;
@@ -238,26 +239,7 @@ fn run(options: &Options, excluded: Vec<PathBuf>) -> Result<ExitCode, CoreError>
     };
     let input = scanned.input(options);
 
-    let rendered = match options.format {
-        Format::Text => TextReport.render(&input)?,
-        Format::Json => {
-            let mut document = JsonReport.render(&input)?;
-            document.push('\n');
-            document
-        }
-        Format::Sarif => {
-            let mut document = SarifReport.render(&input)?;
-            document.push('\n');
-            document
-        }
-        Format::Csv => CsvReport.render(&input)?,
-        Format::Html => HtmlReport.render(&input)?,
-        Format::Cbom => {
-            let mut document = CbomReport.render(&input)?;
-            document.push('\n');
-            document
-        }
-    };
+    let rendered = render_format(options.format, &input)?;
     emit(&rendered);
 
     Ok(if fails_gate(options, &scanned) {
@@ -265,6 +247,30 @@ fn run(options: &Options, excluded: Vec<PathBuf>) -> Result<ExitCode, CoreError>
     } else {
         ExitCode::SUCCESS
     })
+}
+
+/// Render a report in the requested output format.
+pub(crate) fn render_format(format: Format, input: &ReportInput<'_>) -> Result<String, CoreError> {
+    match format {
+        Format::Text => TextReport.render(input),
+        Format::Json => {
+            let mut document = JsonReport.render(input)?;
+            document.push('\n');
+            Ok(document)
+        }
+        Format::Sarif => {
+            let mut document = SarifReport.render(input)?;
+            document.push('\n');
+            Ok(document)
+        }
+        Format::Csv => CsvReport.render(input),
+        Format::Html => HtmlReport.render(input),
+        Format::Cbom => {
+            let mut document = CbomReport.render(input)?;
+            document.push('\n');
+            Ok(document)
+        }
+    }
 }
 
 /// Whether a completed scan fails the run (exit code 1).
@@ -350,7 +356,7 @@ pub(crate) fn fails_gate(options: &Options, scanned: &Scanned) -> bool {
 /// A `Custom` profile lands here: the scan still runs and still reports its
 /// inventory, and the report states that no conformity was evaluated. Refusing
 /// to scan would be worse, and inventing verdicts far worse than that.
-fn assess(
+pub(crate) fn assess(
     findings: &[pqc_core::finding::Finding],
     profile: &pqc_core::compliance::ComplianceProfile,
     as_of: ReferenceDate,
