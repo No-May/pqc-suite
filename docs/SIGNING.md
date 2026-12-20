@@ -127,10 +127,15 @@ referentiels. Comparer le `key-id` affiche avec ceux ci-dessous.
 
 ## Cles publiques de publication
 
-- ML-DSA-87 : **pas encore generee.** `key-id` : *a completer* - fichier
-  `docs/release-signing-mldsa87.pub` (absent).
-- SLH-DSA-SHA2-192s : **pas encore generee.** `key-id` : *a completer* -
-  fichier `docs/release-signing-slhdsa192s.pub` (absent).
+Les deux cles publiques de signature des releases sont publiees dans ce depot :
+
+- ML-DSA-87 (FIPS 204, CNSA 2.0) : `key-id` `7e4e499086aad216` - fichier
+  `docs/release-signing-mldsa87.pub`.
+- SLH-DSA-SHA2-192s (FIPS 205, ANSSI/BSI) : `key-id` `192401f231b5829d` -
+  fichier `docs/release-signing-slhdsa192s.pub`.
+
+Le `key-id` correspond aux 16 premiers caracteres hexadecimaux du SHA-256
+des octets de la cle publique. Les cles privees ne sont jamais commitees.
 
 ## SLH-DSA (FIPS 205) et signature hybride : quel algorithme selon le referentiel
 
