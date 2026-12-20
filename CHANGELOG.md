@@ -6,16 +6,7 @@ reste stable ; avant 1.0, une version mineure peut la changer.
 
 ## [Non publie]
 
-### Modifie
-
-- **README** : mentions devenues fausses corrigees (deux referentiels au lieu
-  de quatre, regles datees ANSSI « non modelisees », taille de cle lue seulement
-  dans les certificats, configurations et manifestes « non couverts », depot
-  « prive », absence de signature presentee sans la procedure de
-  [docs/SIGNING.md](docs/SIGNING.md)).
-- **Dependabot** : `exclude-paths: pqc-scan/tests/**` sur les entrees cargo et
-  github-actions de la racine de `dependabot.yml`, pour que les mises a jour de
-  version ignorent les fixtures de test volontairement obsoletes.
+## [0.3.0] - 2026-12-20
 
 ### Ajoute
 
@@ -212,6 +203,22 @@ reste stable ; avant 1.0, une version mineure peut la changer.
   justification et citation dans `properties` de chaque composant ; profil et
   date de reference dans `metadata.properties`. Verdicts differents selon les
   sites d'un meme primitif : `varies` et liste des verdicts distincts.
+
+### Modifie
+
+- **README** : mentions devenues fausses corrigees (deux referentiels au lieu
+  de quatre, regles datees ANSSI « non modelisees », taille de cle lue seulement
+  dans les certificats, configurations et manifestes « non couverts », depot
+  « prive », absence de signature presentee sans la procedure de
+  [docs/SIGNING.md](docs/SIGNING.md)).
+- **Dependabot** : `exclude-paths: pqc-scan/tests/**` sur les entrees cargo et
+  github-actions de la racine de `dependabot.yml`, pour que les mises a jour de
+  version ignorent les fixtures de test volontairement obsoletes.
+- **Documentation (`README.md` et `docs/SECURITY.md`)** : documentation des
+  quatre nouveautes de la v0.3.0 (HTML interactif/PDF, remediations par profil
+  et IaC cloud, `pqc-scan probe`, `pqc-scan aggregate`), mention de la base
+  `declared-context` dans la section `--profile`, et mise a jour de
+  `docs/SECURITY.md` pour refleter le statut public du depot.
 
 ### Corrige
 

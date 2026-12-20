@@ -126,10 +126,13 @@ fn a_missing_out_is_a_usage_error() {
 /// the cross-check with a second run of the manifest writer.
 fn sha256_hex(bytes: &[u8]) -> String {
     use sha2::{Digest, Sha256};
-    Sha256::digest(bytes)
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
+    use std::fmt::Write;
+    let digest = Sha256::digest(bytes);
+    let mut out = String::with_capacity(digest.len() * 2);
+    for b in digest {
+        let _ = write!(out, "{b:02x}");
+    }
+    out
 }
 
 /// The bundle honours pqc.toml exactly like a plain run (ADR-034, ADR-040):
