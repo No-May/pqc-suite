@@ -909,6 +909,7 @@ impl AggregatedReport {
             "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n\
              <meta charset=\"utf-8\">\n\
              <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n\
+             <meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:;\">\n\
              <title>{TOOL_NAME} aggregated report</title>\n\
              <style>\n{HTML_STYLE}\n</style>\n\
              </head>\n<body>"
@@ -2167,16 +2168,28 @@ fn write_csv_record<'a>(out: &mut String, cells: impl Iterator<Item = &'a str>) 
     out.push_str("\r\n");
 }
 
+/// Characters that make Excel or LibreOffice treat a CSV cell as a formula.
+/// Matches csv.rs so aggregated exports share the same spreadsheet safety guarantee.
+const CSV_FORMULA_INTRODUCERS: [char; 6] = ['=', '+', '-', '@', '\t', '\r'];
+
 fn write_csv_cell(out: &mut String, value: &str) {
-    let needs_quotes = value
+    let neutralised: std::borrow::Cow<'_, str> = match value.chars().next() {
+        Some(first) if CSV_FORMULA_INTRODUCERS.contains(&first) => {
+            std::borrow::Cow::Owned(format!("'{value}"))
+        }
+        _ => std::borrow::Cow::Borrowed(value),
+    };
+    let needs_quotes = neutralised
         .bytes()
-        .any(|b| matches!(b, b',' | b'"' | b'\r' | b'\n'));
+        .any(|b| matches!(b, b',' | b'"' | b'\r' | b'\n'))
+        || neutralised.starts_with(' ')
+        || neutralised.ends_with(' ');
     if !needs_quotes {
-        out.push_str(value);
+        out.push_str(&neutralised);
         return;
     }
     out.push('"');
-    for ch in value.chars() {
+    for ch in neutralised.chars() {
         if ch == '"' {
             out.push('"');
         }
@@ -2340,6 +2353,21 @@ mod tests {
         let mut out = String::new();
         write_csv_cell(&mut out, "a, \"b\"");
         assert_eq!(out, "\"a, \"\"b\"\"\"");
+    }
+
+    #[test]
+    fn csv_cell_neutralizes_formula_introducers_and_quotes_edge_spaces() {
+        for raw in ["=CMD()", "+1+1", "-2+3", "@SUM(A1)", "\t=1+1"] {
+            let mut out = String::new();
+            write_csv_cell(&mut out, raw);
+            assert!(
+                out.starts_with('\''),
+                "formula cell {raw:?} should be prefixed with apostrophe, got {out:?}"
+            );
+        }
+        let mut spaced = String::new();
+        write_csv_cell(&mut spaced, " padded ");
+        assert_eq!(spaced, "\" padded \"");
     }
 
     #[test]

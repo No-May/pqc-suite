@@ -1,4 +1,4 @@
-//! Subcommands: `aggregate`, `evidence`, `keygen`, `sign`, `verify`.
+//! Subcommands: `aggregate`, `evidence`, `keygen`, `probe`, `sign`, `verify`.
 //!
 //! A subcommand is recognised only as the first argument, so a directory named
 //! `evidence` is still scanned with `pqc-scan ./evidence`.

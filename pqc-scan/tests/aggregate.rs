@@ -174,6 +174,9 @@ fn aggregates_json_and_evidence_in_all_formats() {
     let html = String::from_utf8(html_out.stdout).unwrap();
     assert!(html.starts_with("<!DOCTYPE html>"));
     assert!(html.contains("@media print"));
+    assert!(html.contains("Content-Security-Policy"));
+    assert!(html.contains("default-src 'none'"));
+    assert!(!html.contains("<script"));
     assert!(html.contains("repo-alpha"));
     assert!(html.contains("repo-beta"));
     assert!(html.contains("Consolidated cryptographic libraries"));
@@ -465,6 +468,149 @@ fn aggregation_is_byte_identical_across_replays() {
         assert_eq!(
             first.stdout, second.stdout,
             "format {fmt} is not deterministic"
+        );
+    }
+}
+
+#[test]
+fn ingests_verdict_remediation_and_probe_reports_and_neutralizes_csv_formulas() {
+    use pqc_scan::probe::ssh::wrap_ssh_packet;
+    use std::io::{Read, Write};
+    use std::net::{Shutdown, TcpListener};
+    use std::thread;
+
+    let work = temp_dir("compat-remediation-and-probe");
+    let alpha = work.join("repo-alpha");
+    create_repo_alpha(&alpha);
+
+    // 1. Static report with profile-specific verdictRemediation (ADR-049 / #14)
+    let static_json = work.join("static.json");
+    generate_json_report(&alpha, &static_json, &["--profile", "anssi-2026"]);
+    let static_text = std::fs::read_to_string(&static_json).unwrap();
+    assert!(
+        static_text.contains("verdictRemediation"),
+        "expected static report to carry verdictRemediation from ADR-049"
+    );
+
+    // 2. Live loopback SSH probe JSON report (ADR-048 / #16)
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind loopback");
+    let port = listener.local_addr().unwrap().port();
+    let server = thread::spawn(move || {
+        if let Ok((mut stream, _)) = listener.accept() {
+            let _ = stream.write_all(b"SSH-2.0-OpenSSH_9.9\r\n");
+            let mut payload = Vec::new();
+            payload.push(20); // SSH_MSG_KEXINIT
+            payload.extend_from_slice(&[0u8; 16]);
+            for list in [
+                "mlkem768x25519-sha256",
+                "ssh-ed25519",
+                "aes256-gcm@openssh.com",
+                "aes256-gcm@openssh.com",
+                "hmac-sha2-256",
+                "hmac-sha2-256",
+                "none",
+                "none",
+                "",
+                "",
+            ] {
+                let bytes = list.as_bytes();
+                payload.extend_from_slice(&u32::try_from(bytes.len()).unwrap().to_be_bytes());
+                payload.extend_from_slice(bytes);
+            }
+            payload.push(0);
+            payload.extend_from_slice(&0u32.to_be_bytes());
+            let _ = stream.write_all(&wrap_ssh_packet(&payload));
+            let _ = stream.flush();
+            let _ = stream.shutdown(Shutdown::Write);
+            let mut drain = [0u8; 256];
+            while matches!(stream.read(&mut drain), Ok(n) if n > 0) {}
+        }
+    });
+
+    let target = format!("ssh://127.0.0.1:{port}");
+    let probe_out = run_pqc(&[
+        "probe",
+        "--protocol",
+        "ssh",
+        "--format",
+        "json",
+        "--profile",
+        "anssi-2026",
+        "--as-of",
+        "2026-06-01",
+        &target,
+    ]);
+    server.join().unwrap();
+    assert!(
+        matches!(probe_out.status.code(), Some(0 | 1)),
+        "probe failed: {}",
+        String::from_utf8_lossy(&probe_out.stderr)
+    );
+    let probe_json = work.join("probe.json");
+    std::fs::write(&probe_json, &probe_out.stdout).unwrap();
+
+    // 3. Synthetic report with a formula-like path to verify CSV neutralization
+    let formula_json = work.join("formula.json");
+    std::fs::write(
+        &formula_json,
+        r#"{
+  "tool": "pqc-scan",
+  "version": "0.2.0",
+  "profile": "anssi-2026",
+  "root": "=HYPERLINK(\"https://evil.example\",\"x\")",
+  "compliance": { "profile": "anssi-2026", "asOf": "2026-06-01" },
+  "findings": [
+    {
+      "id": "F-1",
+      "detector": "static",
+      "algorithm": "RSA",
+      "severity": "high",
+      "score": 80,
+      "path": "=CMD|' /C calc'!A0",
+      "verdict": "non-compliant"
+    }
+  ]
+}"#,
+    )
+    .unwrap();
+
+    let s_arg = static_json.to_str().unwrap();
+    let p_arg = probe_json.to_str().unwrap();
+    let f_arg = formula_json.to_str().unwrap();
+
+    // JSON aggregation must ingest all three cleanly
+    let agg_json = run_pqc(&["aggregate", "--format", "json", s_arg, p_arg, f_arg]);
+    assert_eq!(
+        agg_json.status.code(),
+        Some(0),
+        "aggregate json failed: {}",
+        String::from_utf8_lossy(&agg_json.stderr)
+    );
+    let parsed: serde_json::Value = serde_json::from_slice(&agg_json.stdout).unwrap();
+    assert_eq!(parsed["sources"].as_array().unwrap().len(), 3);
+    assert!(parsed["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|f| f["detector"] == "runtime"));
+
+    // CSV aggregation must neutralize formula introducers
+    let agg_csv = run_pqc(&["aggregate", "--format", "csv", f_arg]);
+    assert_eq!(agg_csv.status.code(), Some(0));
+    let csv_text = String::from_utf8(agg_csv.stdout).unwrap();
+    assert!(
+        csv_text.contains("'=CMD|' /C calc'!A0"),
+        "expected formula path to be neutralized with apostrophe in CSV: {csv_text}"
+    );
+
+    // HTML & CBOM must succeed cleanly on mixed static + probe inputs
+    for fmt in ["text", "html", "cbom"] {
+        let out = run_pqc(&["aggregate", "--format", fmt, s_arg, p_arg]);
+        assert_eq!(
+            out.status.code(),
+            Some(0),
+            "aggregate {fmt} failed: {}",
+            String::from_utf8_lossy(&out.stderr)
         );
     }
 }
