@@ -19,6 +19,16 @@ reste stable ; avant 1.0, une version mineure peut la changer.
 
 ### Ajoute
 
+- **Sonde reseau optionnelle `pqc-scan probe`** (ADR-048) : sous-commande
+  strictement opt-in pour interroger des points d'acces TLS 1.3/1.2 et SSH en
+  Rust pur (`std::net::TcpStream`, zero dependance reseau ajoutee, scan
+  statique 100 % hors ligne preserve). Detecte la version negociee, le groupe
+  `key_share` (dont les hybrides `X25519MLKEM768`, `SecP256r1MLKEM768`,
+  `SecP384r1MLKEM1024` et HelloRetryRequest), le certificat X.509 feuille via
+  `CertificateDetector`, ainsi que les algorithmes `kex_algorithms` (dont
+  `mlkem768x25519-sha256` et `sntrup761x25519-sha512@openssh.com`) et
+  `server_host_key_algorithms` SSH, evalues par les memes profils et formats
+  (`text`, `json`, `sarif`, `csv`, `html`, `cbom`).
 - **Remediations specifiques au profil** (ADR-049) : chaque verdict appelant
   une action (`non-compliant`, `transitional`, `recommendation-not-met`) porte
   desormais une remediation structuree (`ProfileRemediation`: recommandation et

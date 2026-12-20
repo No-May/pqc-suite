@@ -2539,6 +2539,44 @@ bouton « Imprimer / PDF » (`window.print()`) deplie automatiquement tous les
 details avant impression puis restaure leur etat ensuite. Le rendu reste
 deterministe a l'octet pres (aucun horodatage).
 
+
+## ADR-048 - Sonde TLS/SSH optionnelle (`pqc-scan probe`)
+
+**Contexte.** L'analyse statique de fichiers de configuration (ADR-039) ne lit
+que ce que la configuration nomme explicitement : elle ne voit ni les defauts
+compiles dans OpenSSL/OpenSSH, ni le certificat effectivement servi derriere un
+repartiteur de charge ou un proxy inverse, ni le groupe `key_share` reellement
+negocie en production.
+
+**Decision.** Ajouter une sous-commande strictement optionnelle
+`pqc-scan probe <TARGET>...` (`--protocol auto|tls|ssh`, `--timeout`,
+`--sni`, `--profile`, `--as-of`, `--format`).
+
+**Garantie hors ligne par defaut.** Le scan statique (`pqc-scan <PATH>`) et
+`--help` n'appellent jamais ce module et n'ouvrent aucune socket : le job CI
+`no-network` (`scripts/verify-offline.sh` sous `strace`) et la garde de
+compilation `network` sans `allow-network` restent intacts et verts. Une
+connexion TCP n'est ouverte que lorsque l'operateur invoque explicitement
+`pqc-scan probe`.
+
+**Zero dependance reseau externe.** L'echange TLS (ClientHello TLS 1.3/1.2 avec
+SNI et `key_share` hybrides `X25519MLKEM768` / `SecP256r1MLKEM768` /
+`SecP384r1MLKEM1024` + groupes classiques, parsing ServerHello /
+HelloRetryRequest / ServerKeyExchange / Certificate, et repli TLS 1.2 au mieux
+pour recuperer le certificat feuille lorsque TLS 1.3 le chiffre) et l'echange
+SSH (banniere RFC 4253 + `SSH_MSG_KEXINIT`) sont ecrits en Rust pur au-dessus
+de `std::net::TcpStream`, avec delais d'expiration et bornes strictes de
+lecture. Aucune crate reseau n'est ajoutee au workspace : `deny.toml`,
+`cargo audit` et la MSRV Rust 1.85 restent inchanges. Les certificats X.509
+feuilles recuperes passent directement par `CertificateDetector::scan_der`
+(`x509-cert`).
+
+**Rigueur des verdicts.** Aucun verdict ni aucune citation n'est invente :
+chaque version de protocole, groupe d'echange de cles, suite chiffree,
+algorithme de cle d'hote SSH et certificat observe est projete sur les
+identifiants existants de `pqc-rules` (`StaticRegistry`) et evalue par le
+meme moteur de profils (`StaticProfile`) que le scan statique.
+
 ## ADR-049 - Remediations par profil et detecteurs IaC cloud (Azure, GCP, cert-manager, Ingress)
 
 **Contexte.** La remediation portee par `Finding::remediation` vient de la table
