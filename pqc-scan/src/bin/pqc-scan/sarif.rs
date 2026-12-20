@@ -78,15 +78,23 @@ impl ReportGenerator for SarifReport {
         }
         json.end_array();
 
-        // Run-level description of the context file (ADR-030), only when one
-        // was loaded.
+        // Run-level property bag, the place the standard reserves for
+        // tool-specific data: the library inventory (ADR-035: a library carries
+        // no verdict and is not a result), the context file (ADR-030), the
+        // baseline comparison and the declaration-only count (ADR-034). Only
+        // written when one of them is present.
         let diff = input.progress.and_then(|p| p.baseline.as_ref());
         let declared = input
             .assessment
             .map_or(0, |a| declaration_only_count(input, a));
-        if input.context.is_some() || diff.is_some() || declared > 0 {
+        if !input.components.is_empty() || input.context.is_some() || diff.is_some() || declared > 0
+        {
             json.key("properties");
             json.begin_object();
+            if !input.components.is_empty() {
+                json.key("pqc-scan:components");
+                crate::components::write_json(&mut json, input.components);
+            }
             if let Some(context) = input.context {
                 json.key("context");
                 write_context_summary(&mut json, context, input.findings);
@@ -306,6 +314,15 @@ fn write_result(json: &mut Json, finding: &Finding, input: &ReportInput<'_>) {
             .map(|d| d.to_string())
             .as_deref(),
     );
+    if let Some(remediation) = evaluation.and_then(|e| e.remediation.as_ref()) {
+        json.key("verdictRemediation");
+        json.begin_object();
+        json.key("recommendation");
+        json.string(&remediation.recommendation);
+        json.key("reference");
+        json.string(&remediation.reference);
+        json.end_object();
+    }
     json.key("asOf");
     json.optional_string(
         input
@@ -475,6 +492,8 @@ mod tests {
         Finding {
             id: FindingId::new(format!("PY-{algorithm}-0001")),
             detector: DetectorKind::StaticSource,
+            alternatives: Vec::new(),
+            assumption: None,
             algorithm: AlgorithmId::new(algorithm),
             strength: KeyStrength::Unknown,
             location: Location {

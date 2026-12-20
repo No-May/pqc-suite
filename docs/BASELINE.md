@@ -54,6 +54,11 @@ pqc-scan --baseline base.json --fail-on new .   # cliquet pour la CI
   verdict `non-compliant` ou `undetermined`. Les constats inchanges ne font
   plus echouer le run : c'est le principe du cliquet, la dette existante est
   suivie par la serie de progression.
+- **Convention de l'outil** : un constat nouveau casse par Shor bloque meme
+  si son verdict est `transitional`. Ce n'est pas une exigence du
+  referentiel, qui tolere l'algorithme jusqu'a son echeance, mais un choix de
+  l'outil pour ne pas laisser grossir la dette (ADR-033). Le run le signale
+  sur la sortie d'erreur.
 
 ## Sites hybrides declares
 

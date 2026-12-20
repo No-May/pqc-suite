@@ -27,6 +27,6 @@ body:
     id: plateforme
     attributes:
       label: Plateforme et version
-      placeholder: "Windows 11, pqc-scan 0.2.0"
+      placeholder: "Windows 11, pqc-scan 0.3.0"
     validations:
       required: true

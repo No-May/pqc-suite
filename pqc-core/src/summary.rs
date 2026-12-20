@@ -135,6 +135,8 @@ mod tests {
         Finding {
             id: FindingId::new(id),
             detector: DetectorKind::StaticSource,
+            alternatives: Vec::new(),
+            assumption: None,
             algorithm: AlgorithmId::new(algorithm),
             strength: KeyStrength::Unknown,
             location: Location {

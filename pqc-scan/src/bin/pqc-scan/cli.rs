@@ -37,7 +37,10 @@ OPTIONS:
                                   quantum-vulnerable, non-compliant or
                                   undetermined; `new-including-grover`
                                   also fails on new findings weakened by
-                                  Grover
+                                  Grover. A new Shor-broken finding fails
+                                  even when its verdict is transitional:
+                                  a tool convention (ADR-033), not a
+                                  requirement of the profile
         --baseline <FILE>         Compare with a previous --format json report
                                   (new / unchanged / fixed)
         --context <FILE>          Read declared context from FILE
@@ -302,7 +305,7 @@ where
     })))
 }
 
-fn value_of(parser: &mut lexopt::Parser, flag: &str) -> Result<String, UsageError> {
+pub(crate) fn value_of(parser: &mut lexopt::Parser, flag: &str) -> Result<String, UsageError> {
     parser
         .value()
         .map_err(|_| UsageError(format!("{flag} expects a value")))?
@@ -314,7 +317,7 @@ fn value_of(parser: &mut lexopt::Parser, flag: &str) -> Result<String, UsageErro
         })
 }
 
-fn parse_format(value: &str) -> Result<Format, UsageError> {
+pub(crate) fn parse_format(value: &str) -> Result<Format, UsageError> {
     Format::ACCEPTED
         .into_iter()
         .find(|(name, _)| *name == value)
@@ -327,7 +330,7 @@ fn parse_format(value: &str) -> Result<Format, UsageError> {
         })
 }
 
-fn parse_severity(value: &str, flag: &str) -> Result<Severity, UsageError> {
+pub(crate) fn parse_severity(value: &str, flag: &str) -> Result<Severity, UsageError> {
     Severity::parse(value).ok_or_else(|| {
         let accepted: Vec<&str> = Severity::ALL.into_iter().map(Severity::as_str).collect();
         UsageError(format!(
@@ -343,7 +346,7 @@ fn parse_severity(value: &str, flag: &str) -> Result<Severity, UsageError> {
 /// `custom:` is accepted as an explicit prefix, and stripped, so that
 /// `--profile custom:acme` and `--profile acme` name the same profile. The
 /// former is what the report prints back.
-fn parse_profile(value: &str) -> ComplianceProfile {
+pub(crate) fn parse_profile(value: &str) -> ComplianceProfile {
     match value {
         "anssi-2026" => ComplianceProfile::Anssi2026,
         "nist-fips-203" => ComplianceProfile::NistFips203,

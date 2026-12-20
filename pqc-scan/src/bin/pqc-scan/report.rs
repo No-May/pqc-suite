@@ -198,6 +198,15 @@ fn write_finding(json: &mut Json, finding: &Finding, input: &ReportInput<'_>) {
             .map(|d| d.to_string())
             .as_deref(),
     );
+    if let Some(remediation) = evaluation.and_then(|e| e.remediation.as_ref()) {
+        json.key("verdictRemediation");
+        json.begin_object();
+        json.key("recommendation");
+        json.string(&remediation.recommendation);
+        json.key("reference");
+        json.string(&remediation.reference);
+        json.end_object();
+    }
 
     if let Some(context) = context {
         write_finding_context(json, finding, context);
@@ -539,6 +548,17 @@ impl ReportGenerator for TextReport {
                     if !e.reference.is_empty() {
                         let _ = writeln!(out, "  source: {}", e.reference);
                     }
+                    if let Some(remediation) = &e.remediation {
+                        let _ = writeln!(
+                            out,
+                            "  profile remediation ({}): {}",
+                            input.profile, remediation.recommendation
+                        );
+                        if !remediation.reference.is_empty() {
+                            let _ =
+                                writeln!(out, "  remediation source: {}", remediation.reference);
+                        }
+                    }
                 }
             }
             if let Some(line) = input
@@ -726,6 +746,8 @@ mod tests {
         Finding {
             id: FindingId::new("PY-SHA-1-app.py-1"),
             detector: DetectorKind::StaticSource,
+            alternatives: Vec::new(),
+            assumption: None,
             strength: KeyStrength::Unknown,
             algorithm: AlgorithmId::new("SHA-1"),
             location: Location {

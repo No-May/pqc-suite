@@ -1,0 +1,16 @@
+openssl_conf = default_conf
+
+[default_conf]
+ssl_conf = ssl_sect
+
+[ssl_sect]
+system_default = system_default_sect
+
+[system_default_sect]
+MinProtocol = TLSv1
+CipherString = DEFAULT:@SECLEVEL=1
+Groups = X25519MLKEM768:x25519
+
+[req]
+default_md = sha1
+default_bits = 2048

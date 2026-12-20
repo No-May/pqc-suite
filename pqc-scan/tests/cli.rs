@@ -642,6 +642,27 @@ fn a_custom_profile_writes_no_verdict_property_in_the_cbom() {
     }
 }
 
+#[test]
+fn sarif_carries_the_library_inventory_in_the_run_property_bag() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/dependencies");
+    let output = run(&["--format", "sarif", root.to_str().expect("UTF-8")]);
+    let document: Value = serde_json::from_str(&stdout(&output)).expect("valid SARIF");
+    let items = document["runs"][0]["properties"]["pqc-scan:components"]["items"]
+        .as_array()
+        .expect("the inventory is an array");
+    assert!(!items.is_empty());
+    // A library is not a result: it carries no level, no rule, no verdict.
+    let results = document["runs"][0]["results"].as_array().expect("results");
+    assert!(results
+        .iter()
+        .all(|result| result["ruleId"] != "cryptography"));
+    // A tree without libraries adds no property bag.
+    let fixtures = fixtures();
+    let output = run(&["--format", "sarif", fixtures.to_str().expect("UTF-8")]);
+    let plain: Value = serde_json::from_str(&stdout(&output)).expect("valid SARIF");
+    assert!(plain["runs"][0]["properties"].is_null());
+}
+
 // ---- Contexte declare (pqc.toml, ADR-030) ----
 
 fn context_file(name: &str) -> String {
@@ -1118,4 +1139,48 @@ fn a_new_declared_hybrid_blocks_the_ratchet_only_when_strict() {
         &root,
     ]);
     assert_eq!(strict.status.code(), Some(1));
+}
+
+/// A tls_private_key RSA key does not say what it is for (signature or key
+/// transport). With hybrid_with declared, the counterpart's kind resolves
+/// the usage and the site is a declaration-only undetermined: exit 0 by
+/// default, exit 1 under --strict-declarations (ADR-034, ADR-037).
+#[test]
+fn declared_hybrid_resolves_an_ambiguous_rsa_usage_from_the_counterpart() {
+    for (counterpart, usage) in [
+        ("ML-KEM-768", "RSA-KEY-TRANSPORT"),
+        ("ML-DSA-65", "RSA-SIGNATURE"),
+    ] {
+        let dir = std::env::temp_dir().join(format!(
+            "pqc-declared-ambiguous-{}-{counterpart}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        std::fs::write(
+            dir.join("main.tf"),
+            "resource \"tls_private_key\" \"ca\" {\n  algorithm = \"RSA\"\n  rsa_bits  = 4096\n}\n",
+        )
+        .expect("terraform written");
+        std::fs::write(
+            dir.join("pqc.toml"),
+            format!(
+                "version = 1\n\n[[component]]\nname = \"ca\"\npaths = [\"*.tf\"]\npq_targeted = true\nhybrid_with = \"{counterpart}\"\n"
+            ),
+        )
+        .expect("context written");
+        let root = dir.to_str().expect("UTF-8");
+        let lenient = run(&["--format", "json", root]);
+        assert_eq!(lenient.status.code(), Some(0), "{}", stdout(&lenient));
+        let document: Value = serde_json::from_str(&stdout(&lenient)).expect("JSON");
+        assert_eq!(
+            document["declarationOnlyUndetermined"]["count"], 1,
+            "{document}"
+        );
+        let text = document.to_string();
+        assert!(text.contains(&format!("resolved as {usage}")), "{text}");
+        let strict = run(&["--strict-declarations", root]);
+        assert_eq!(strict.status.code(), Some(1));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

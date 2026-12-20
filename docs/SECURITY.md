@@ -2,9 +2,12 @@
 
 ## Perimetre
 
-PQC-Suite s'execute integralement sur le poste de l'utilisateur. Aucun flux
-sortant, aucun compte, aucune telemetrie. Les rapports produits appartiennent a
-l'utilisateur et ne sont ecrits que dans le repertoire qu'il designe.
+PQC-Suite s'execute integralement sur le poste de l'utilisateur. Le scan
+statique par defaut n'emet aucun flux sortant, sans compte ni telemetrie (seule
+la sous-commande explicitement opt-in `pqc-scan probe`, ADR-048, ouvre des
+connexions TCP vers les points d'acces TLS/SSH nommes par l'operateur). Les
+rapports produits appartiennent a l'utilisateur et ne sont ecrits que dans le
+repertoire qu'il designe.
 
 Quatre proprietes sont verifiees a chaque niveau de la chaine :
 
@@ -31,14 +34,10 @@ personne le remarque.
 
 ## Signalement d'une vulnerabilite
 
-**Il n'y a pas de canal de signalement ouvert a ce jour.** Le depot est prive :
-personne d'exterieur ne peut ni le lire ni y ouvrir quoi que ce soit. Cette
-section decrit le canal qui sera en place a la publication, pas un canal
-disponible maintenant.
-
-A la publication : **signalement prive de GitHub**, onglet Security du depot,
-bouton « Report a vulnerability ». Le rapport n'est visible que du mainteneur, et
-la discussion se tient dans un espace prive jusqu'a ce qu'un correctif existe.
+Le depot est public. Le canal de signalement prevu est le **signalement prive
+de GitHub** : onglet Security du depot, bouton « Report a vulnerability ». Le
+rapport n'est visible que du mainteneur, et la discussion se tient dans un
+espace prive jusqu'a ce qu'un correctif existe.
 
 Pas d'adresse de courriel. Ce projet ne publie pas de contact nominatif : une
 adresse dediee serait un point de collecte de plus a proteger, et une adresse
@@ -58,12 +57,11 @@ de correction contractuel : c'est un projet a un seul mainteneur, et annoncer un
 engagement de service qu'il ne peut pas tenir vaudrait moins que de ne rien
 annoncer.
 
-**Prerequis de configuration.** Le signalement prive n'est pas un reglage qu'on
-oublie d'activer : GitHub ne le propose **que sur les depots publics**. Sur un
-depot prive, la section n'apparait pas dans Settings > Advanced Security, et
-aucun contournement ne la fait apparaitre. Le geste est donc a faire au moment du
-passage en public, dans le meme lot : Settings > Advanced Security > Private
-vulnerability reporting > Enable.
+**Activation cote mainteneur.** GitHub ne propose le signalement prive que sur
+les depots publics, ou il s'active dans Settings > Advanced Security > Private
+vulnerability reporting > Enable. Si le bouton « Report a vulnerability » n'est
+pas encore visible dans l'onglet Security, le signalement prive n'a pas encore
+ete active par le mainteneur.
 
 ## Gestion des secrets
 
@@ -88,8 +86,9 @@ d'environnement et n'a aucun fichier de configuration.
 
 ### Controles
 
-Tant que le depot est prive sur un compte Free, ni secret scanning, ni push
-protection, ni CodeQL ne sont disponibles. Les equivalents sont locaux.
+Le depot etant public, GitHub y rend disponibles gratuitement secret scanning,
+push protection et CodeQL. Les equivalents locaux ci-dessous restent en place
+et ne dependent d'aucun reglage du depot.
 
 | Fonction GitHub | Remplacement | Ou |
 |---|---|---|
