@@ -77,7 +77,7 @@ fn path_column(finding: &Finding) -> String {
 /// Named separately from the row writer so that a column added to one and not
 /// the other fails a test rather than shifting every value one cell to the
 /// left.
-const COLUMNS: [&str; 17] = [
+const COLUMNS: [&str; 19] = [
     "finding_id",
     "detector",
     "path",
@@ -95,6 +95,8 @@ const COLUMNS: [&str; 17] = [
     "verdict_deadline",
     "verdict_rationale",
     "verdict_reference",
+    "verdict_remediation",
+    "verdict_remediation_reference",
 ];
 
 /// Columns appended when a context file was loaded (ADR-030).
@@ -224,18 +226,33 @@ impl ReportGenerator for CsvReport {
 /// The four citation columns, appended after the original thirteen so that a
 /// consumer reading columns by position keeps working.
 fn citation(evaluation: Option<&Evaluation>) -> impl Iterator<Item = String> {
-    let (basis, deadline, rationale, reference) = evaluation.map_or_else(
-        || (String::new(), String::new(), String::new(), String::new()),
+    let (basis, deadline, rationale, reference, rem, rem_ref) = evaluation.map_or_else(
+        || {
+            (
+                String::new(),
+                String::new(),
+                String::new(),
+                String::new(),
+                String::new(),
+                String::new(),
+            )
+        },
         |e| {
+            let (rem, rem_ref) = e.remediation.as_ref().map_or_else(
+                || (String::new(), String::new()),
+                |r| (r.recommendation.clone(), r.reference.clone()),
+            );
             (
                 e.basis.as_str().to_owned(),
                 e.deadline.map(|d| d.to_string()).unwrap_or_default(),
                 e.rationale.clone(),
                 e.reference.clone(),
+                rem,
+                rem_ref,
             )
         },
     );
-    [basis, deadline, rationale, reference].into_iter()
+    [basis, deadline, rationale, reference, rem, rem_ref].into_iter()
 }
 
 /// Values of one row, in [`COLUMNS`] order.
@@ -354,6 +371,8 @@ mod tests {
         Finding {
             id: FindingId::new("PY-SHA-1-0001"),
             detector: DetectorKind::StaticSource,
+            alternatives: Vec::new(),
+            assumption: None,
             algorithm: AlgorithmId::new("SHA-1"),
             strength: KeyStrength::Unknown,
             location: Location {

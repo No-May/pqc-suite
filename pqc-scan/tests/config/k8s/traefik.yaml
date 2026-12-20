@@ -1,0 +1,12 @@
+tls:
+  options:
+    legacy:
+      minVersion: VersionTLS10
+      curvePreferences:
+        - CurveP256
+        - X25519MLKEM768
+    modern:
+      minVersion: VersionTLS13
+      curvePreferences: [X25519, SecP384r1MLKEM1024]
+    other-tool:
+      minVersion: 1.2

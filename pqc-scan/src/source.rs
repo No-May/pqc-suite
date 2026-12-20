@@ -256,6 +256,8 @@ impl SourceDetector {
                 sanitise(&display_path.display().to_string())
             )),
             detector: DetectorKind::StaticSource,
+            alternatives: Vec::new(),
+            assumption: None,
             // Read only where the table says the call states it, and only as
             // an integer literal (ADR-018).
             strength,

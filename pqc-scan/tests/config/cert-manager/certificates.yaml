@@ -1,0 +1,35 @@
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: web-rsa
+spec:
+  secretName: web-rsa-tls
+  privateKey:
+    algorithm: RSA
+    size: 2048
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: api-ecdsa
+spec:
+  secretName: api-ecdsa-tls
+  privateKey:
+    algorithm: ECDSA
+    size: 384
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: edge-ed25519
+spec:
+  secretName: edge-ed25519-tls
+  privateKey:
+    algorithm: Ed25519
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: omitted-private-key
+spec:
+  secretName: default-tls

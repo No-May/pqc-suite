@@ -1,7 +1,7 @@
 [package]
 name = "pqc-sign-hybrid"
 description = "Hybrid ML-DSA + ECDSA P-384 signatures for pqc-scan (Rust 1.87+)"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
 rust-version = "1.87"
 license = "AGPL-3.0-only"

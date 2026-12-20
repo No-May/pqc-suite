@@ -257,7 +257,7 @@ fn set_component(component: &mut ComponentContext, key: &str, value: Value) -> R
         ("hybrid_with", Value::Str(found)) => {
             let canonical = canonical_counterpart(&found).ok_or_else(|| {
                 format!(
-                    "hybrid_with must name a post-quantum key exchange or signature                      mechanism ANSSI-PG-083 section 2.2 recognises ({}), found {found:?}",
+                    "hybrid_with must name a post-quantum key exchange or signature mechanism ANSSI-PG-083 section 2.2 recognises ({}), found {found:?}",
                     PQ_COUNTERPARTS.join(", ")
                 )
             })?;

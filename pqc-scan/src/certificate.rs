@@ -272,6 +272,16 @@ impl CertificateDetector {
         }
     }
 
+    /// Parse one DER- or PEM-encoded certificate buffer into findings.
+    ///
+    /// Used by the opt-in TLS probe to feed server leaf certificates through
+    /// the exact same X.509 parser and rating logic as on-disk certificates.
+    #[must_use]
+    pub fn scan_der(&self, bytes: &[u8], display_path: &Path) -> Option<Vec<Finding>> {
+        let mut occurrences = BTreeMap::new();
+        self.scan_bytes(bytes, display_path, &mut occurrences)
+    }
+
     fn scan_file(
         &self,
         path: &Path,
@@ -282,7 +292,16 @@ impl CertificateDetector {
             return None;
         }
         let bytes = std::fs::read(path).ok()?;
-        let certificates = decode(&bytes)?;
+        self.scan_bytes(&bytes, display_path, occurrences)
+    }
+
+    fn scan_bytes(
+        &self,
+        bytes: &[u8],
+        display_path: &Path,
+        occurrences: &mut BTreeMap<String, u32>,
+    ) -> Option<Vec<Finding>> {
+        let certificates = decode(bytes)?;
 
         let mut findings = Vec::new();
         for certificate in &certificates {
@@ -356,6 +375,8 @@ impl CertificateDetector {
                 sanitise(&display_path.display().to_string())
             )),
             detector: DetectorKind::Certificate,
+            alternatives: Vec::new(),
+            assumption: None,
             algorithm: algorithm.id.clone(),
             strength,
             location: Location {

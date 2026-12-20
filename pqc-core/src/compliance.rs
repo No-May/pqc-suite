@@ -268,6 +268,23 @@ impl fmt::Display for ReferenceDate {
     }
 }
 
+/// Profile-specific remediation guidance grounded in a cited clause of the
+/// evaluated primary standard (ADR-049).
+///
+/// Present only when the verdict calls for action (`NonCompliant`,
+/// `Transitional`, or `RecommendationNotMet`) and the profile's primary
+/// standard literally states a replacement or migration target. Omitted for
+/// `Compliant`, `NotApplicable`, `Undetermined`, or when the standard names
+/// no target.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProfileRemediation {
+    /// Target replacement or migration action as stated by the profile's
+    /// primary standard.
+    pub recommendation: String,
+    /// Dated citation of the primary standard clause stating the target.
+    pub reference: String,
+}
+
 /// A verdict with the clause it comes from.
 ///
 /// Every verdict a report prints travels with its citation, a one-line reason,
@@ -290,6 +307,10 @@ pub struct Evaluation {
     /// user wrote (a declared hybrid, ADR-034). Such a verdict does not fail
     /// the exit code unless `--strict-declarations` is given.
     pub declaration_only: bool,
+    /// Profile-specific remediation target and citation, when the verdict is
+    /// actionable and the profile's standard states a literal replacement
+    /// (ADR-049).
+    pub remediation: Option<ProfileRemediation>,
 }
 
 impl Evaluation {
@@ -461,6 +482,7 @@ pub trait ComplianceRuleSet {
             basis: Basis::Interpretation,
             deadline: None,
             declaration_only: false,
+            remediation: None,
         })
     }
 

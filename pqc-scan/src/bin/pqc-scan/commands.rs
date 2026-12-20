@@ -1,4 +1,4 @@
-//! Subcommands: `evidence`, `keygen`, `sign`, `verify`.
+//! Subcommands: `aggregate`, `evidence`, `keygen`, `probe`, `sign`, `verify`.
 //!
 //! A subcommand is recognised only as the first argument, so a directory named
 //! `evidence` is still scanned with `pqc-scan ./evidence`.
@@ -14,6 +14,10 @@ use std::process::ExitCode;
 /// Subcommand section of `--help`.
 pub(crate) const USAGE: &str = "\
 SUBCOMMANDS:
+    pqc-scan aggregate <INPUT>... [-f|--format text|json|html|csv|cbom]
+                       [--out <PATH>] [--previous <AGGREGATED_JSON>]
+                                  Consolidate multiple report.json files and/or
+                                  evidence/ bundles into one multi-repo view.
     pqc-scan evidence --out <DIR> [--file-hashes all|none] [OPTIONS] <PATH>
                                   Write a reproducible evidence bundle: JSON,
                                   SARIF, HTML and CBOM reports plus
@@ -27,6 +31,8 @@ SUBCOMMANDS:
                                   Write FILE.sig (ML-DSA, FIPS 204)
     pqc-scan verify --pub <STEM.pub> <FILE>...
                                   Check FILE.sig; exit 1 if any is invalid
+    pqc-scan probe [OPTIONS] <TARGET>...
+                                  Opt-in live TLS/SSH endpoint probe (ADR-048)
 ";
 
 /// Run a subcommand when the first argument names one.
@@ -34,10 +40,12 @@ pub(crate) fn dispatch(arguments: &[OsString]) -> Option<ExitCode> {
     let first = arguments.first()?.to_str()?;
     let rest = arguments.get(1..).unwrap_or_default();
     let result = match first {
+        "aggregate" => run_aggregate(rest),
         "evidence" => run_evidence(rest),
         "keygen" => run_keygen(rest),
         "sign" => run_sign(rest),
         "verify" => run_verify(rest),
+        "probe" => crate::probe_cmd::run(rest),
         _ => return None,
     };
     Some(match result {
@@ -527,4 +535,83 @@ fn verify_hybrid(public_text: &str, files: &[PathBuf]) -> Result<ExitCode, Failu
     } else {
         ExitCode::SUCCESS
     })
+}
+
+/// Usage text for `pqc-scan aggregate --help`.
+const AGGREGATE_USAGE: &str = "\
+pqc-scan aggregate - consolidate reports and evidence bundles across repositories
+
+USAGE:
+    pqc-scan aggregate [OPTIONS] <INPUT>...
+
+ARGUMENTS:
+    <INPUT>...                    One or more report.json files (from
+                                  `pqc-scan --format json`) or evidence/
+                                  directories (from `pqc-scan evidence`)
+
+OPTIONS:
+    -f, --format <FORMAT>         Output format: text, json, html, csv, cbom
+                                  (default: text)
+        --out <PATH>              Write output to PATH instead of stdout
+        --previous <FILE>         Previous `pqc-scan aggregate --format json`
+                                  output to compute new/resolved deltas
+    -h, --help                    Print this help
+";
+
+fn run_aggregate(rest: &[OsString]) -> Result<ExitCode, Failure> {
+    if rest.iter().any(|arg| arg == "-h" || arg == "--help") {
+        emit(AGGREGATE_USAGE);
+        return Ok(ExitCode::SUCCESS);
+    }
+
+    let mut arguments: Vec<OsString> = rest.to_vec();
+    let format_raw = take_value(&mut arguments, &["-f", "--format"])?;
+    let out_path = take_value(&mut arguments, &["--out"])?;
+    let previous_raw = take_value(&mut arguments, &["--previous"])?;
+
+    let format = match format_raw.as_deref() {
+        Some(value) => crate::aggregate::AggregateFormat::parse(value).map_err(Failure::Usage)?,
+        None => crate::aggregate::AggregateFormat::Text,
+    };
+
+    let mut inputs: Vec<PathBuf> = Vec::new();
+    let mut after_double_dash = false;
+    for arg in arguments {
+        let text = arg.to_string_lossy();
+        if !after_double_dash && text == "--" {
+            after_double_dash = true;
+            continue;
+        }
+        if !after_double_dash && text.starts_with('-') {
+            return Err(Failure::Usage(format!(
+                "unknown option `{text}` for aggregate (try `pqc-scan aggregate --help`)"
+            )));
+        }
+        inputs.push(PathBuf::from(arg));
+    }
+
+    if inputs.is_empty() {
+        return Err(Failure::Usage(
+            "aggregate expects at least one <INPUT> (report.json file or evidence/ directory)"
+                .to_owned(),
+        ));
+    }
+
+    let previous = previous_raw.map(PathBuf::from);
+    let report =
+        crate::aggregate::AggregatedReport::load_and_aggregate(&inputs, previous.as_deref())
+            .map_err(Failure::Usage)?;
+
+    for warning in &report.warnings {
+        report_error(&format!("warning: {warning}"));
+    }
+
+    let rendered = report.render(format);
+    if let Some(target) = out_path {
+        write_requested_output(Path::new(&target), rendered.as_bytes())?;
+    } else {
+        emit(&rendered);
+    }
+
+    Ok(ExitCode::SUCCESS)
 }

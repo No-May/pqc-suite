@@ -1,0 +1,59 @@
+# pqc.toml - contexte declare (voir docs/CONTEXT.md)
+#
+# A copier a la racine du projet scanne, ou a designer avec --context FICHIER.
+# Le scanner ne peut pas lire dans le code la duree de vie des donnees, la duree
+# de migration, l'exposition reseau ni la visee post-quantique : ce fichier les
+# declare. Une cle inconnue ou mal orthographiee est une erreur (code 2), jamais
+# une valeur ignoree en silence.
+#
+# Les motifs de `paths` sont relatifs a la racine du scan. Cet exemple correspond
+# a l'arborescence examples/demo, scannee avec :
+#   pqc-scan --context examples/pqc.toml examples/demo
+
+version = 1
+
+# Facultatif. Sans [risk], aucun resultat de Mosca n'est calcule.
+# z = crqc_horizon_years, en annees a partir de la date du scan. Il n'y a pas de
+# valeur par defaut : le choix de z appartient a l'equipe, et sa source est
+# imprimee dans chaque rapport.
+[risk]
+crqc_horizon_years = 15
+crqc_horizon_source = "Choix de l'equipe, appuye sur Mosca et Piani, Quantum Threat Timeline Report 2025 (Global Risk Institute)"
+
+# Un constat est rattache au PREMIER composant dont un motif correspond.
+[[component]]
+name = "paiements"
+paths = ["payments/**"]
+confidentiality_years = 10       # x : duree pendant laquelle les donnees doivent rester secretes
+migration_years = 7              # y : duree estimee de la migration
+pq_targeted = true               # une securite post-quantique est visee (ANSSI-PG-083, ReglePQSecuAsym)
+exposure = "internet"            # internet | internal | none
+sensitivity = "donnees de paiement"   # vocabulaire libre de l'equipe
+sensitivity_level = "restricted"      # public | internal | confidential | restricted
+
+# Contrepartie post-quantique declaree de la moitie classique : ML-KEM-512,
+# ML-KEM-768, ML-KEM-1024, FRODOKEM, ML-DSA-44, ML-DSA-65, ML-DSA-87, SLH-DSA,
+# LMS ou XMSS. Le scanner ne voit que la moitie classique : le site n'est jamais
+# rendu compliant, il devient undetermined (base declared-context), non bloquant
+# par defaut (--strict-declarations le rend bloquant).
+hybrid_with = "ML-DSA-65"
+# hybrid_paths = ["payments/signing.py"]   # facultatif : restreint hybrid_with a ces motifs
+
+[[component]]
+name = "portail-client"
+paths = ["portal/**"]
+confidentiality_years = 2
+migration_years = 3
+pq_targeted = false
+exposure = "internet"
+sensitivity = "comptes clients"
+sensitivity_level = "confidential"
+
+[[component]]
+name = "infrastructure"
+paths = ["infra/**"]
+confidentiality_years = 5
+migration_years = 4
+exposure = "internal"
+sensitivity = "administration"
+sensitivity_level = "internal"

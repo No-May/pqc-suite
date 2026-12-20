@@ -6,7 +6,88 @@ reste stable ; avant 1.0, une version mineure peut la changer.
 
 ## [Non publie]
 
+## [0.3.0] - 2026-12-20
+
 ### Ajoute
+
+- **Agregation multi-depots (`pqc-scan aggregate`)** (ADR-047) :
+  consolide plusieurs `report.json` et/ou dossiers `evidence/` en une vue
+  unifiee (`text`, `json` au schema `pqc-scan-aggregate/1`, `html` autonome
+  avec `@media print`, `csv` avec colonne `source`, et `cbom` CycloneDX 1.6
+  unifie). Attribution par depot avec desambiguisation deterministe,
+  inventaire des bibliotheques deduplique avec liste `sources`, avertissements
+  explicites en cas de profils ou dates `--as-of` heterogenes, et calcul de
+  tendance `--previous <AGGREGATED_JSON>` (nouveaux / resolus par verdict et
+  par depot).
+- **Sonde reseau optionnelle `pqc-scan probe`** (ADR-048) : sous-commande
+  strictement opt-in pour interroger des points d'acces TLS 1.3/1.2 et SSH en
+  Rust pur (`std::net::TcpStream`, zero dependance reseau ajoutee, scan
+  statique 100 % hors ligne preserve). Detecte la version negociee, le groupe
+  `key_share` (dont les hybrides `X25519MLKEM768`, `SecP256r1MLKEM768`,
+  `SecP384r1MLKEM1024` et HelloRetryRequest), le certificat X.509 feuille via
+  `CertificateDetector`, ainsi que les algorithmes `kex_algorithms` (dont
+  `mlkem768x25519-sha256` et `sntrup761x25519-sha512@openssh.com`) et
+  `server_host_key_algorithms` SSH, evalues par les memes profils et formats
+  (`text`, `json`, `sarif`, `csv`, `html`, `cbom`).
+- **Remediations specifiques au profil** (ADR-049) : chaque verdict appelant
+  une action (`non-compliant`, `transitional`, `recommendation-not-met`) porte
+  desormais une remediation structuree (`ProfileRemediation`: recommandation et
+  citation datee du texte primaire) pour les quatre profils (`anssi-2026`,
+  `nist-fips-203`, `bsi-tr-02102-1`, `cnsa-2.0`), omise pour `compliant`,
+  `not-applicable` et `undetermined`. Exposee en texte, JSON et SARIF
+  (`verdictRemediation`, champ optionnel additif), HTML et CSV
+  (`verdict_remediation`, `verdict_remediation_reference`).
+- **Detecteurs IaC cloud** (ADR-049) : Terraform Azure Key Vault
+  (`azurerm_key_vault_key` : `key_type`, `key_size`, `curve`, `key_opts`),
+  Terraform GCP Cloud KMS (`google_kms_crypto_key` : `purpose` et
+  `version_template.algorithm`), Kubernetes `cert-manager.io/v1` `Certificate`
+  (`spec.privateKey.algorithm` et `size`), et annotations TLS `Ingress`
+  (`nginx.ingress.kubernetes.io/ssl-protocols`, `ssl-ecdh-curve` et
+  `alb.ingress.kubernetes.io/ssl-policy` lorsque la version TLS est nommee
+  explicitement), sans jamais deduire de valeur par defaut.
+- **Rapport HTML interactif et impression PDF** (ADR-046) : `--format html` et
+  `report.html` dans `pqc-scan evidence` produisent un tableau de bord autonome
+  en un seul fichier sans serveur ni ressource externe (CSP stricte
+  `default-src 'none'`, script vanilla JS statique sans interpolation ni
+  `innerHTML`). En-tete KPI dirigeant (profil, `--as-of`, verdicts, priorites
+  P1-P4, exposition Mosca, nombre de bibliotheques), barre de filtres et puces
+  interactives (verdict, priorite, severite, menace quantique, categorie,
+  recherche libre), compteur en direct, reinitialisation, colonnes triables,
+  details depliables (justification, citation primaire, `basis`, echeance,
+  Mosca, extrait), inventaire des bibliotheques repliable avec filtre, bouton
+  « Imprimer / PDF » et feuille `@media print` optimisee pour l'export PDF.
+  Correction au passage d'un doublon de la section Conformite dans le HTML.
+
+- **Vitrine et exemples** : `README.md` decrit l'ensemble des fonctions depuis
+  v0.2.0 (verdicts et bases, quatre profils, dependances et SBOM, Terraform,
+  configurations, categorie `protocol`, contexte `pqc.toml`, cliquet, dossier
+  de preuve, signatures ML-DSA, SLH-DSA et hybride) avec une sortie reelle
+  commentee. `examples/pqc.toml` (contexte declare commente),
+  `examples/demo/` (arborescence d'exemple scannee par le README) et
+  `examples/ci/` (workflows GitHub Actions et GitLab CI en mode cliquet, avec
+  SARIF et dossier de preuve ; actions GitHub epinglees par SHA).
+
+- **Fichiers de configuration** (ADR-039) : nginx, Apache mod_ssl,
+  sshd_config/ssh_config, OpenSSL `.cnf`, ConfigMap/annotations ingress-nginx et
+  options TLS Traefik. Versions de protocole, groupes d'echange de cles (dont
+  hybrides ML-KEM), algorithmes de cle d'hote et noms de chiffrement RC4/3DES/DES
+  litteraux. Aucun defaut du serveur n'est deduit. `java.security` n'est pas lu
+  (listes de restriction).
+- **SARIF** : l'inventaire des bibliotheques est porte par la `properties` du
+  run (`pqc-scan:components`).
+
+- **Versions de protocole** (ADR-038) : categorie de registre `protocol`
+  (SSL 2.0 a TLS 1.3, SSH-1, SSH-2), verdicts par profil seulement quand un
+  texte primaire les couvre (ANSSI-SDE-NT-35 v1.2, NIST SP 800-52r2, BSI
+  TR-02102-2 et -4) ; sinon `not-applicable`, sans effet sur le code de sortie.
+  Lignes d'echange de cles hybride SSH `mlkem768x25519-sha256` et
+  `sntrup761x25519-sha512`. CBOM : `assetType: protocol`.
+
+- **Terraform** (ADR-037) : `aws_kms_key` (specification et usage de cle) et
+  `tls_private_key` (algorithme, taille, courbe), valeurs litterales seulement.
+  Usage de cle non declare : defaut documente du fournisseur applique en
+  interpretation pour KMS/RSA, sinon verdict commun des usages candidats ou
+  `undetermined` (`Finding::alternatives`, `Finding::assumption`).
 
 - **Inventaire des dependances** (ADR-035, ADR-036) : `Cargo.lock`,
   `package-lock.json`, `yarn.lock`, `pnpm-lock.yaml`, `go.mod`/`go.sum`,
@@ -123,7 +204,28 @@ reste stable ; avant 1.0, une version mineure peut la changer.
   date de reference dans `metadata.properties`. Verdicts differents selon les
   sites d'un meme primitif : `varies` et liste des verdicts distincts.
 
+### Modifie
+
+- **README** : mentions devenues fausses corrigees (deux referentiels au lieu
+  de quatre, regles datees ANSSI « non modelisees », taille de cle lue seulement
+  dans les certificats, configurations et manifestes « non couverts », depot
+  « prive », absence de signature presentee sans la procedure de
+  [docs/SIGNING.md](docs/SIGNING.md)).
+- **Dependabot** : `exclude-paths: pqc-scan/tests/**` sur les entrees cargo et
+  github-actions de la racine de `dependabot.yml`, pour que les mises a jour de
+  version ignorent les fixtures de test volontairement obsoletes.
+- **Documentation (`README.md` et `docs/SECURITY.md`)** : documentation des
+  quatre nouveautes de la v0.3.0 (HTML interactif/PDF, remediations par profil
+  et IaC cloud, `pqc-scan probe`, `pqc-scan aggregate`), mention de la base
+  `declared-context` dans la section `--profile`, et mise a jour de
+  `docs/SECURITY.md` pour refleter le statut public du depot.
+
 ### Corrige
+
+- Hook `pre-commit` : `cargo audit` ecrivait l'arbre de sa base d'avis dans
+  l'index du depot (GIT_INDEX_FILE herite pendant `git commit`), ce qui faisait
+  echouer le commit avec « invalid object ». Les variables GIT_* sont retirees
+  pour cet appel.
 
 - **OID du CBOM** : le champ `oid` etait deduit du premier alias numerique de la
   ligne. Il donnait `ecdsa-with-SHA256` pour ECDSA, `sha1WithRSAEncryption` pour
@@ -147,3 +249,4 @@ reste stable ; avant 1.0, une version mineure peut la changer.
 Premiere version publiee : detecteurs Python, JavaScript, TypeScript, Go et Rust,
 inventaire de certificats X.509, profils `anssi-2026` et `nist-fips-203`,
 formats texte, JSON, SARIF, CSV et HTML, mesure de couverture.
+
