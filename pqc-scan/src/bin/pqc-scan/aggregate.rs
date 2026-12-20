@@ -1357,18 +1357,22 @@ impl AggregatedReport {
             out.begin_array();
             write_cbom_prop(&mut out, "pqc-scan:sources", &sources_joined);
             write_cbom_prop(&mut out, "pqc-scan:sites", &asset.sites.to_string());
-            if asset.verdicts.len() == 1 {
-                if let Some(verdict) = asset.verdicts.iter().next() {
-                    write_cbom_prop(&mut out, "pqc-scan:verdict", verdict);
+            match asset.verdicts.len() {
+                0 => {}
+                1 => {
+                    if let Some(verdict) = asset.verdicts.iter().next() {
+                        write_cbom_prop(&mut out, "pqc-scan:verdict", verdict);
+                    }
                 }
-            } else if asset.verdicts.len() > 1 {
-                write_cbom_prop(&mut out, "pqc-scan:verdict", "varies");
-                for (index, verdict) in asset.verdicts.iter().enumerate() {
-                    write_cbom_prop(
-                        &mut out,
-                        &format!("pqc-scan:verdict-{}", index.saturating_add(1)),
-                        verdict,
-                    );
+                _ => {
+                    write_cbom_prop(&mut out, "pqc-scan:verdict", "varies");
+                    for (index, verdict) in asset.verdicts.iter().enumerate() {
+                        write_cbom_prop(
+                            &mut out,
+                            &format!("pqc-scan:verdict-{}", index.saturating_add(1)),
+                            verdict,
+                        );
+                    }
                 }
             }
             out.end_array();

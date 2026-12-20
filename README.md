@@ -4,11 +4,13 @@ Inventaire cryptographique et evaluation de conformite post-quantique, pour du
 code source, des certificats X.509 et des cles, des fichiers de dependances et
 des SBOM, du Terraform et des configurations de serveurs et d'infrastructure.
 
-**Hors ligne par construction** : aucun appel reseau, aucune telemetrie, aucun
-compte, aucune donnee envoyee nulle part. La feature `network` refuse de
-compiler seule, et un job de CI trace un scan complet pour verifier qu'aucune
-socket ne s'ouvre - parce qu'une affirmation de ce genre qui n'est pas testee
-devient fausse tot ou tard sans que personne le remarque.
+**Hors ligne par construction** : le scan statique n'emet aucun appel reseau,
+aucune telemetrie, aucun compte, aucune donnee envoyee nulle part. La feature
+`network` refuse de compiler seule, et un job de CI trace un scan complet pour
+verifier qu'aucune socket ne s'ouvre - parce qu'une affirmation de ce genre qui
+n'est pas testee devient fausse tot ou tard sans que personne le remarque. Seule
+la sous-commande explicitement opt-in `pqc-scan probe` (ADR-048) ouvre des
+connexions TCP vers les points d'acces TLS/SSH nommes par l'operateur.
 
 Sortie reelle sur l'exemple [`examples/demo`](examples/demo), avec le contexte
 declare [`examples/pqc.toml`](examples/pqc.toml), reproductible telle quelle
@@ -95,18 +97,24 @@ migration que le code contredit coute plus cher qu'une ligne a verifier.
   officielle le dit, la version depuis laquelle la bibliotheque prend en charge
   un mecanisme post-quantique (ADR-035, ADR-036). Aucun verdict, aucun effet
   sur le code de sortie.
-- **Terraform** : `aws_kms_key` (specification et usage de cle) et
-  `tls_private_key` (algorithme, taille, courbe), valeurs litterales seulement
-  (ADR-037). Seules les valeurs ecrites sont lues.
-- **Fichiers de configuration** : nginx, Apache mod_ssl, `sshd_config` et
-  `ssh_config`, OpenSSL `.cnf`, ConfigMap et annotations ingress-nginx,
-  options TLS Traefik (ADR-039). Aucun defaut du serveur n'est deduit.
+- **Terraform** : `aws_kms_key` (specification et usage de cle),
+  `tls_private_key` (algorithme, taille, courbe), Azure Key Vault
+  (`azurerm_key_vault_key`) et GCP Cloud KMS (`google_kms_crypto_key`),
+  valeurs litterales seulement (ADR-037, ADR-049). Seules les valeurs ecrites
+  sont lues.
+- **Fichiers de configuration et Kubernetes** : nginx, Apache mod_ssl,
+  `sshd_config` et `ssh_config`, OpenSSL `.cnf`, ConfigMap et annotations
+  ingress-nginx, options TLS Traefik, certificats `cert-manager.io/v1`
+  `Certificate` et annotations TLS `Ingress` (`nginx` / `alb`) (ADR-039,
+  ADR-049). Aucun defaut du serveur n'est deduit.
 - **Categorie `protocol`** : versions SSL/TLS et SSH nommees par ces fichiers,
   et echanges de cles hybrides SSH `mlkem768x25519-sha256` et
   `sntrup761x25519-sha512` (ADR-038).
 - **Quatre profils de conformite** - `anssi-2026` (ANSSI-PG-083),
   `nist-fips-203`, `bsi-tr-02102-1` et `cnsa-2.0` - qui ne disent pas la meme
-  chose du meme code, et un verdict par constat sur une echelle de six valeurs.
+  chose du meme code, un verdict par constat sur une echelle de six valeurs, et
+  des **remediations specifiques au profil** avec citation datee du texte
+  primaire sur les verdicts appelant une action (ADR-049).
 - **Un contexte declare `pqc.toml`** : exposition, sensibilite, durees de
   Mosca, visee post-quantique, hybridation declaree, priorites P1-P4
   (ADR-030, ADR-031, ADR-034).
@@ -114,10 +122,17 @@ migration que le code contredit coute plus cher qu'une ligne a verifier.
   `--fail-on new` (ADR-032, ADR-033).
 - **Un dossier de preuve** rejouable (`pqc-scan evidence`) et des **signatures
   detachees post-quantiques** (`keygen`, `sign`, `verify`).
-- **Six valeurs de `--format`** : texte, JSON, SARIF 2.1.0, CSV, un rapport
-  HTML autonome imprimable, et un CBOM CycloneDX 1.6 (ADR-026). `ReportFormat`
-  en declare sept : `anssi-xml` est dans le modele, pas encore dans la ligne de
-  commande.
+- **Sonde reseau optionnelle (`pqc-scan probe`)** : interrogation opt-in de
+  points d'acces TLS 1.3/1.2 (dont groupes hybrides ML-KEM et certificat
+  feuille) et SSH en Rust pur, evaluee par les memes profils et formats
+  (ADR-048).
+- **Agregation multi-depots (`pqc-scan aggregate`)** : consolidation de
+  plusieurs `report.json` et/ou dossiers `evidence/` en `text`, `json`,
+  `html`, `csv` ou `cbom`, avec suivi de tendance `--previous` (ADR-047).
+- **Six valeurs de `--format`** : texte, JSON, SARIF 2.1.0, CSV, un **rapport
+  HTML interactif** autonome sans serveur avec feuille d'impression PDF
+  (ADR-046), et un CBOM CycloneDX 1.6 (ADR-026). `ReportFormat` en declare
+  sept : `anssi-xml` est dans le modele, pas encore dans la ligne de commande.
 - **Un code de sortie qui est un contrat de CI** : `0` ne veut pas dire « rien
   ne s'est mal passe ».
 
@@ -225,9 +240,14 @@ part de non-conformes ecrite sur son denominateur. Suit une repartition par
 primitif a remplacer, qui est ce a partir de quoi une migration se chiffre. Voir
 ADR-022, y compris pour ce que ces chiffres ne disent pas.
 
-`--format html` produit un fichier autonome : CSS inline, aucune police
-distante, aucun script, une feuille `@media print` qui bascule en encre sur
-blanc pour l'impression ou l'export PDF. C'est le format qui se transmet ;
+`--format html` (et `report.html` dans `pqc-scan evidence`) produit un tableau
+de bord interactif autonome en un seul fichier, sans serveur ni ressource
+externe (CSP stricte `default-src 'none'`, script vanilla JS statique sans
+interpolation ni `innerHTML`, CSS inline) : en-tete KPI dirigeant, filtres et
+recherche en direct, colonnes triables, details depliables (justification,
+citation primaire, remediation par profil, Mosca, extrait), inventaire des
+bibliotheques repliable, bouton « Imprimer / PDF » et feuille `@media print`
+optimisee pour l'export PDF (ADR-046). C'est le format qui se transmet ;
 `--anonymize` s'y applique comme aux autres.
 
 `--format cbom` sort un CBOM CycloneDX 1.6 : un composant
@@ -242,8 +262,11 @@ leur index : c'est ce qui rend un rapport transmissible a un tiers.
 
 `--profile` evalue chaque constat contre un referentiel et rend un verdict :
 `non-compliant`, `undetermined`, `recommendation-not-met`, `transitional`,
-`not-applicable` ou `compliant`, avec sa citation, sa base (`literal` ou
-`interpretation`) et son echeance (voir [docs/VERDICTS.md](docs/VERDICTS.md)).
+`not-applicable` ou `compliant`, avec sa citation, sa base (`literal`,
+`interpretation` ou `declared-context`), son echeance et, pour les verdicts
+appelant une action (`non-compliant`, `transitional`,
+`recommendation-not-met`), une remediation specifique au profil avec citation
+datee du texte primaire (voir [docs/VERDICTS.md](docs/VERDICTS.md), ADR-049).
 `--as-of` fixe la date d evaluation des clauses datees. Les quatre profils integres ne disent pas la meme chose du meme
 code - PG-083 refuse un ML-KEM-768 seul, FIPS 203 le normalise tel quel :
 
@@ -329,6 +352,35 @@ signature hybride, valide seulement si les deux moities le sont. Formats,
 choix d'algorithme par referentiel et limites :
 [docs/SIGNING.md](docs/SIGNING.md).
 
+### Sonde reseau optionnelle (TLS / SSH)
+
+```bash
+pqc-scan probe tls://example.com:443 ssh://bastion.example.com:22 --profile anssi-2026
+pqc-scan probe --format html tls://example.com:443 > probe.html
+```
+
+Sous-commande strictement opt-in (ADR-048) en Rust pur (`std::net::TcpStream`,
+zero dependance reseau ajoutee) : detecte la version TLS 1.3/1.2 negociee, le
+groupe `key_share` (dont les hybrides `X25519MLKEM768`,
+`SecP256r1MLKEM768`, `SecP384r1MLKEM1024` et HelloRetryRequest), le certificat
+X.509 feuille, ainsi que `kex_algorithms` (dont `mlkem768x25519-sha256` et
+`sntrup761x25519-sha512@openssh.com`) et `server_host_key_algorithms` SSH. Le
+scan statique par defaut reste 100 % hors ligne.
+
+### Agregation multi-depots
+
+```bash
+pqc-scan aggregate --format html repo-a/report.json repo-b/evidence/ > synthese.html
+pqc-scan aggregate --format json --previous hier.json repo-a/report.json repo-b/evidence/ > aujourd-hui.json
+```
+
+Consolide plusieurs `report.json` et/ou dossiers `evidence/` en une vue
+unifiee (`text`, `json` au schema `pqc-scan-aggregate/1`, `html`, `csv` avec
+colonne `source`, `cbom` CycloneDX 1.6), avec inventaire des bibliotheques
+deduplique, avertissements si les profils ou dates `--as-of` divergent, et
+suivi de tendance `--previous` (nouveaux / resolus par verdict et par depot ;
+ADR-047).
+
 ## Controles locaux
 
 ```bash
@@ -385,9 +437,10 @@ dans `docs/ARCHITECTURE.md`.
   aux objets non compresses y met des milliers de fichiers sans extension, et
   la ligne de couverture, qui est justement celle qui doit rester lisible,
   devient illisible. Les nommer comme racine du scan reste possible.
-- **Non couverts** : inspection memoire, trafic reseau, `java.security`,
-  Azure Key Vault, GCP KMS et CloudFormation, et tout langage autre que les six
-  listes plus haut. Les fichiers de dependances ne donnent que les
+- **Non couverts** : inspection memoire, capture passive de trafic reseau
+  (seule la sonde active opt-in `pqc-scan probe` interroge un point d'acces
+  TLS/SSH designe), `java.security`, CloudFormation, et tout langage autre que
+  les six listes plus haut. Les fichiers de dependances ne donnent que les
   bibliotheques nommees, pas ce que l'application negocie reellement.
 
 ## Comment ce projet est tenu

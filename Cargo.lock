@@ -433,18 +433,18 @@ dependencies = [
 
 [[package]]
 name = "pqc-core"
-version = "0.2.0"
+version = "0.3.0"
 
 [[package]]
 name = "pqc-rules"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "pqc-core",
 ]
 
 [[package]]
 name = "pqc-scan"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "der",
  "fips204",
@@ -469,7 +469,7 @@ dependencies = [
 
 [[package]]
 name = "pqc-sign-hybrid"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "getrandom 0.4.4",
  "p384",
