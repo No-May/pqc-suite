@@ -2539,6 +2539,38 @@ bouton « Imprimer / PDF » (`window.print()`) deplie automatiquement tous les
 details avant impression puis restaure leur etat ensuite. Le rendu reste
 deterministe a l'octet pres (aucun horodatage).
 
+## ADR-047 - Agregation multi-depots (pqc-scan aggregate)
+
+**Probleme.** Une organisation n'audite pas un seul depot mais des dizaines ou
+des centaines de services. Consolider a la main les rapports JSON ou dossiers
+de preuve `evidence/` pour obtenir un tableau de bord global, un CBOM unifie
+et une tendance dans le temps est fastidieux et source d'erreurs.
+
+**Decision.** Ajout de la sous-commande `pqc-scan aggregate <INPUT>...`
+(`--format text|json|html|csv|cbom`, `--out <PATH>`,
+`--previous <AGGREGATED_JSON>`). Chaque `<INPUT>` est soit un `report.json`
+produit par `pqc-scan --format json`, soit un repertoire `evidence/` produit
+par `pqc-scan evidence` (lecture de `report.json` et des metadonnees de
+`manifest.json` : `rulesSha256`, `fileCount`, `profile`, `asOf`).
+
+**Rigueur et non-confusion des profils.** Une entree illisible, mal formee ou
+non produite par `pqc-scan` echoue avec le code de sortie 2. Les libelles de
+source sont derives de `root` / `manifest.json` / nom de fichier et
+desambigues de maniere deterministe (`#1`, `#2`) en cas de collision. Si des
+entrees utilisent des profils de conformite ou des dates `--as-of` differents,
+chaque source conserve ses propres metadonnees et un avertissement explicite
+est emis (stderr et champ `warnings`) afin de ne jamais melanger silencieusement
+des referentiels incompatibles.
+
+**Schema et tendance.** Le format JSON publie le schema versionne
+`pqc-scan-aggregate/1`, reutilisable tel quel en entree de `--previous` pour
+calculer les ecarts (nouveaux, resolus, inchanges) par verdict et par depot via
+une difference de multi-ensembles sur `(source, fingerprint)`. L'inventaire
+des bibliotheques est deduplique par `(ecosystem, name, version)` avec la liste
+des `sources`. Le format `cbom` produit un CycloneDX 1.6 unifie (actifs
+cryptographiques et bibliotheques avec propriete `pqc-scan:sources`), et le
+format `html` reste autonome, hors ligne, echappe et imprimable (`@media print`).
+Toutes les sorties sont deterministes (aucun horodatage ni UUID aleatoire).
 
 ## ADR-048 - Sonde TLS/SSH optionnelle (`pqc-scan probe`)
 

@@ -51,8 +51,8 @@ use pqc_core::report::{ReportFormat, ReportGenerator, ReportInput};
 use std::collections::BTreeMap;
 
 /// Schema this writer targets.
-const SPEC_VERSION: &str = "1.6";
-const SCHEMA_URL: &str = "http://cyclonedx.org/schema/bom-1.6.schema.json";
+pub(crate) const SPEC_VERSION: &str = "1.6";
+pub(crate) const SCHEMA_URL: &str = "http://cyclonedx.org/schema/bom-1.6.schema.json";
 
 /// CycloneDX `primitive` for each registry identifier.
 ///
@@ -129,7 +129,18 @@ const PROTOCOLS: [(&str, &str, &str); 8] = [
     ("SSH-2", "ssh", "2"),
 ];
 
-fn protocol_of(id: &str) -> Option<(&'static str, &'static str)> {
+pub(crate) fn primitive_of(id: &str) -> Option<&'static str> {
+    lookup(&PRIMITIVES, id)
+}
+
+pub(crate) fn nist_category_of(id: &str) -> Option<u64> {
+    NIST_CATEGORIES
+        .iter()
+        .find(|(known, _)| *known == id)
+        .map(|(_, category)| *category)
+}
+
+pub(crate) fn protocol_of(id: &str) -> Option<(&'static str, &'static str)> {
     PROTOCOLS
         .iter()
         .find(|(known, _, _)| *known == id)

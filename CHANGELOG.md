@@ -19,6 +19,15 @@ reste stable ; avant 1.0, une version mineure peut la changer.
 
 ### Ajoute
 
+- **Agregation multi-depots (`pqc-scan aggregate`)** (ADR-047) :
+  consolide plusieurs `report.json` et/ou dossiers `evidence/` en une vue
+  unifiee (`text`, `json` au schema `pqc-scan-aggregate/1`, `html` autonome
+  avec `@media print`, `csv` avec colonne `source`, et `cbom` CycloneDX 1.6
+  unifie). Attribution par depot avec desambiguisation deterministe,
+  inventaire des bibliotheques deduplique avec liste `sources`, avertissements
+  explicites en cas de profils ou dates `--as-of` heterogenes, et calcul de
+  tendance `--previous <AGGREGATED_JSON>` (nouveaux / resolus par verdict et
+  par depot).
 - **Sonde reseau optionnelle `pqc-scan probe`** (ADR-048) : sous-commande
   strictement opt-in pour interroger des points d'acces TLS 1.3/1.2 et SSH en
   Rust pur (`std::net::TcpStream`, zero dependance reseau ajoutee, scan
