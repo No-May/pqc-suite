@@ -28,6 +28,44 @@ reste stable ; avant 1.0, une version mineure peut la changer.
   explicites en cas de profils ou dates `--as-of` heterogenes, et calcul de
   tendance `--previous <AGGREGATED_JSON>` (nouveaux / resolus par verdict et
   par depot).
+- **Sonde reseau optionnelle `pqc-scan probe`** (ADR-048) : sous-commande
+  strictement opt-in pour interroger des points d'acces TLS 1.3/1.2 et SSH en
+  Rust pur (`std::net::TcpStream`, zero dependance reseau ajoutee, scan
+  statique 100 % hors ligne preserve). Detecte la version negociee, le groupe
+  `key_share` (dont les hybrides `X25519MLKEM768`, `SecP256r1MLKEM768`,
+  `SecP384r1MLKEM1024` et HelloRetryRequest), le certificat X.509 feuille via
+  `CertificateDetector`, ainsi que les algorithmes `kex_algorithms` (dont
+  `mlkem768x25519-sha256` et `sntrup761x25519-sha512@openssh.com`) et
+  `server_host_key_algorithms` SSH, evalues par les memes profils et formats
+  (`text`, `json`, `sarif`, `csv`, `html`, `cbom`).
+- **Remediations specifiques au profil** (ADR-049) : chaque verdict appelant
+  une action (`non-compliant`, `transitional`, `recommendation-not-met`) porte
+  desormais une remediation structuree (`ProfileRemediation`: recommandation et
+  citation datee du texte primaire) pour les quatre profils (`anssi-2026`,
+  `nist-fips-203`, `bsi-tr-02102-1`, `cnsa-2.0`), omise pour `compliant`,
+  `not-applicable` et `undetermined`. Exposee en texte, JSON et SARIF
+  (`verdictRemediation`, champ optionnel additif), HTML et CSV
+  (`verdict_remediation`, `verdict_remediation_reference`).
+- **Detecteurs IaC cloud** (ADR-049) : Terraform Azure Key Vault
+  (`azurerm_key_vault_key` : `key_type`, `key_size`, `curve`, `key_opts`),
+  Terraform GCP Cloud KMS (`google_kms_crypto_key` : `purpose` et
+  `version_template.algorithm`), Kubernetes `cert-manager.io/v1` `Certificate`
+  (`spec.privateKey.algorithm` et `size`), et annotations TLS `Ingress`
+  (`nginx.ingress.kubernetes.io/ssl-protocols`, `ssl-ecdh-curve` et
+  `alb.ingress.kubernetes.io/ssl-policy` lorsque la version TLS est nommee
+  explicitement), sans jamais deduire de valeur par defaut.
+- **Rapport HTML interactif et impression PDF** (ADR-046) : `--format html` et
+  `report.html` dans `pqc-scan evidence` produisent un tableau de bord autonome
+  en un seul fichier sans serveur ni ressource externe (CSP stricte
+  `default-src 'none'`, script vanilla JS statique sans interpolation ni
+  `innerHTML`). En-tete KPI dirigeant (profil, `--as-of`, verdicts, priorites
+  P1-P4, exposition Mosca, nombre de bibliotheques), barre de filtres et puces
+  interactives (verdict, priorite, severite, menace quantique, categorie,
+  recherche libre), compteur en direct, reinitialisation, colonnes triables,
+  details depliables (justification, citation primaire, `basis`, echeance,
+  Mosca, extrait), inventaire des bibliotheques repliable avec filtre, bouton
+  « Imprimer / PDF » et feuille `@media print` optimisee pour l'export PDF.
+  Correction au passage d'un doublon de la section Conformite dans le HTML.
 
 - **Vitrine et exemples** : `README.md` decrit l'ensemble des fonctions depuis
   v0.2.0 (verdicts et bases, quatre profils, dependances et SBOM, Terraform,
@@ -204,3 +242,4 @@ reste stable ; avant 1.0, une version mineure peut la changer.
 Premiere version publiee : detecteurs Python, JavaScript, TypeScript, Go et Rust,
 inventaire de certificats X.509, profils `anssi-2026` et `nist-fips-203`,
 formats texte, JSON, SARIF, CSV et HTML, mesure de couverture.
+

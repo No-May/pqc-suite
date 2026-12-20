@@ -2504,6 +2504,41 @@ Variantes SHAKE de SLH-DSA : non proposees pour l'instant. Travail futur
 possible si un utilisateur en a besoin ; le format v1 les accueillerait par
 le champ `algorithm`.
 
+## ADR-046 - Rapport HTML interactif autonome et impression PDF sans serveur
+
+**Contexte.** `pqc-scan` reste un outil hors ligne sans serveur : une Web UI
+hebergee casserait le modele d'audit en environnement isole et ajouterait une
+surface reseau. Pourtant, les auditeurs et RSSI ouvrent `report.html` (produit
+par `--format html` et dans `pqc-scan evidence`) dans un navigateur pour
+filtrer les constats par verdict, priorite P1-P4, menace quantique ou fichier,
+puis l'impriment en PDF pour le dossier COMEX / conformite.
+
+**Decision.** Enrichir `HtmlReport` en tableau de bord interactif en un seul
+fichier HTML autonome, sans aucune ressource externe (zero CDN, zero police
+distante, zero appel reseau) et muni d'une politique CSP stricte en balise
+`<meta>` (`default-src 'none'; style-src 'unsafe-inline'; script-src
+'unsafe-inline'; img-src 'self' data:;`).
+
+**Surface de securite XSS.** Les ressources statiques (`CSP`, `STYLE`, `SCRIPT`)
+vivent dans `html_assets.rs` sous forme de constantes compilees sans aucune
+interpolation. Toutes les metadonnees par constat sont emises dans des attributs
+HTML `data-*` echappes par `escape()`, et le script vanilla JS ne passe jamais
+par `innerHTML` (uniquement `textContent`, `classList`, `setAttribute`,
+`details.open` et deplacement de noeuds `<tr>`). Un fichier malveillant
+contenant `</script><script>...` ne peut ni injecter de balise ni sortir du
+bloc `<script>`.
+
+**Degradation gracieuse et impression PDF.** Sans JavaScript, tous les constats
+restent visibles et les details (`<details class="finding-details">`) ainsi
+que l'inventaire des bibliotheques (`<details open>`) restent utilisables
+nativement. La feuille `@media print` bascule en noir sur blanc, definit
+`@page`, masque la barre de filtres et les boutons (`.no-print`), repete les
+en-tetes de tableau (`thead { display: table-header-group; }`), evite les
+coupures de lignes/cartes (`break-inside: avoid`), et un hook `beforeprint` /
+bouton « Imprimer / PDF » (`window.print()`) deplie automatiquement tous les
+details avant impression puis restaure leur etat ensuite. Le rendu reste
+deterministe a l'octet pres (aucun horodatage).
+
 ## ADR-047 - Agregation multi-depots (pqc-scan aggregate)
 
 **Probleme.** Une organisation n'audite pas un seul depot mais des dizaines ou
@@ -2536,3 +2571,95 @@ des `sources`. Le format `cbom` produit un CycloneDX 1.6 unifie (actifs
 cryptographiques et bibliotheques avec propriete `pqc-scan:sources`), et le
 format `html` reste autonome, hors ligne, echappe et imprimable (`@media print`).
 Toutes les sorties sont deterministes (aucun horodatage ni UUID aleatoire).
+
+## ADR-048 - Sonde TLS/SSH optionnelle (`pqc-scan probe`)
+
+**Contexte.** L'analyse statique de fichiers de configuration (ADR-039) ne lit
+que ce que la configuration nomme explicitement : elle ne voit ni les defauts
+compiles dans OpenSSL/OpenSSH, ni le certificat effectivement servi derriere un
+repartiteur de charge ou un proxy inverse, ni le groupe `key_share` reellement
+negocie en production.
+
+**Decision.** Ajouter une sous-commande strictement optionnelle
+`pqc-scan probe <TARGET>...` (`--protocol auto|tls|ssh`, `--timeout`,
+`--sni`, `--profile`, `--as-of`, `--format`).
+
+**Garantie hors ligne par defaut.** Le scan statique (`pqc-scan <PATH>`) et
+`--help` n'appellent jamais ce module et n'ouvrent aucune socket : le job CI
+`no-network` (`scripts/verify-offline.sh` sous `strace`) et la garde de
+compilation `network` sans `allow-network` restent intacts et verts. Une
+connexion TCP n'est ouverte que lorsque l'operateur invoque explicitement
+`pqc-scan probe`.
+
+**Zero dependance reseau externe.** L'echange TLS (ClientHello TLS 1.3/1.2 avec
+SNI et `key_share` hybrides `X25519MLKEM768` / `SecP256r1MLKEM768` /
+`SecP384r1MLKEM1024` + groupes classiques, parsing ServerHello /
+HelloRetryRequest / ServerKeyExchange / Certificate, et repli TLS 1.2 au mieux
+pour recuperer le certificat feuille lorsque TLS 1.3 le chiffre) et l'echange
+SSH (banniere RFC 4253 + `SSH_MSG_KEXINIT`) sont ecrits en Rust pur au-dessus
+de `std::net::TcpStream`, avec delais d'expiration et bornes strictes de
+lecture. Aucune crate reseau n'est ajoutee au workspace : `deny.toml`,
+`cargo audit` et la MSRV Rust 1.85 restent inchanges. Les certificats X.509
+feuilles recuperes passent directement par `CertificateDetector::scan_der`
+(`x509-cert`).
+
+**Rigueur des verdicts.** Aucun verdict ni aucune citation n'est invente :
+chaque version de protocole, groupe d'echange de cles, suite chiffree,
+algorithme de cle d'hote SSH et certificat observe est projete sur les
+identifiants existants de `pqc-rules` (`StaticRegistry`) et evalue par le
+meme moteur de profils (`StaticProfile`) que le scan statique.
+
+## ADR-049 - Remediations par profil et detecteurs IaC cloud (Azure, GCP, cert-manager, Ingress)
+
+**Contexte.** La remediation portee par `Finding::remediation` vient de la table
+d'algorithmes : elle est independante du profil choisi, alors que les quatre
+referentiels divergent sur la cible (l'ANSSI exige l'hybridation de ML-KEM et
+ML-DSA mais accepte SLH-DSA seul ; CNSA 2.0 impose ML-KEM-1024, ML-DSA-87,
+AES-256 et SHA-384/512 sans SLH-DSA ni jeux 128 bits ; NIST FIPS 203/204/205
+approuve ML-KEM, ML-DSA et SLH-DSA seuls ; BSI TR-02102 recommande l'hybridation
+aux categories 3 et 5). Cote IaC, `TerraformDetector` ne couvrait que AWS KMS
+et `tls_private_key`, et `ConfigDetector` ignorait `cert-manager.io/v1`
+`Certificate` ainsi que `nginx.ingress.kubernetes.io/ssl-protocols` et
+`alb.ingress.kubernetes.io/ssl-policy`.
+
+**Decision.**
+- `Evaluation` porte un champ optionnel `remediation: Option<ProfileRemediation>`
+  (`recommendation` + `reference` datee), rempli par `StaticProfile` uniquement
+  pour les verdicts appelant une action (`non-compliant`, `transitional`,
+  `recommendation-not-met`) et uniquement quand le texte primaire du profil
+  nomme litteralement une cible. Il est omis pour `compliant`,
+  `not-applicable`, `undetermined` ou quand le texte est muet (ex. protocoles
+  TLS/SSH sous CNSA 2.0, SSH sous ANSSI et NIST).
+- Les formats de sortie exposent ce champ de maniere additive sans casser la
+  compatibilite : `verdictRemediation` (objet optionnel omis si absent) en JSON
+  et dans `properties` SARIF, `profile remediation (<profil>)` en texte,
+  annotation par profil dans la colonne Remediation HTML, et colonnes
+  `verdict_remediation` / `verdict_remediation_reference` ajoutees en fin de
+  CSV.
+- `TerraformDetector` ajoute :
+  - `azurerm_key_vault_key` : `key_type` (`RSA`, `RSA-HSM`, `EC`, `EC-HSM`),
+    `key_size`, `curve` (`P-256`, `P-384`, `P-521`, `P-256K`) et `key_opts`
+    (listes HCL sur une ou plusieurs lignes) pour deduire l'usage signature vs
+    transport de cle, en appliquant la regle d'usage non declare (ADR-037) si
+    `key_opts` est absent ou mixte. Aucune taille ni courbe par defaut n'est
+    deduite.
+  - `google_kms_crypto_key` : `purpose` et bloc imbrique
+    `version_template { algorithm = "..." }`. `GOOGLE_SYMMETRIC_ENCRYPTION` est
+    mappe sur `AES-256-GCM` avec une hypothese explicite (`basis=interpretation`).
+    L'absence d'`algorithm` ou `purpose = "MAC"` ne produit aucun constat.
+- `ConfigDetector` ajoute dans `read_yaml` (avec gestion des manifestes
+  multi-documents `---`) :
+  - `cert-manager.io/v1` `Certificate` : `spec.privateKey.algorithm` (`RSA`,
+    `ECDSA`, `Ed25519`) et `spec.privateKey.size`. Aucun defaut si `privateKey`
+    ou `algorithm` est omis.
+  - `networking.k8s.io/v1` `Ingress` : `nginx.ingress.kubernetes.io/ssl-protocols`,
+    `nginx.ingress.kubernetes.io/ssl-ecdh-curve` et
+    `alb.ingress.kubernetes.io/ssl-policy` uniquement lorsque le nom de
+    politique nomme explicitement une version TLS (ex.
+    `ELBSecurityPolicy-TLS13-1-2-2021-06`, `ELBSecurityPolicy-TLS-1-2-2017-01`).
+    Les politiques sans version explicite (ex. `ELBSecurityPolicy-2016-08`) sont
+    ignorees.
+
+**Consequences.** Tous les nouveaux constats passent par `scan()` -> `Scanned`
+-> `input()`, donc le dossier de preuve `pqc-scan evidence` et tous les
+formats de rapport les integrent automatiquement.

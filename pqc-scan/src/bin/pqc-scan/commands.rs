@@ -31,6 +31,8 @@ SUBCOMMANDS:
                                   Write FILE.sig (ML-DSA, FIPS 204)
     pqc-scan verify --pub <STEM.pub> <FILE>...
                                   Check FILE.sig; exit 1 if any is invalid
+    pqc-scan probe [OPTIONS] <TARGET>...
+                                  Opt-in live TLS/SSH endpoint probe (ADR-048)
 ";
 
 /// Run a subcommand when the first argument names one.
@@ -43,6 +45,7 @@ pub(crate) fn dispatch(arguments: &[OsString]) -> Option<ExitCode> {
         "keygen" => run_keygen(rest),
         "sign" => run_sign(rest),
         "verify" => run_verify(rest),
+        "probe" => crate::probe_cmd::run(rest),
         _ => return None,
     };
     Some(match result {

@@ -117,3 +117,66 @@ fn an_undeclared_usage_gives_the_shared_verdict_or_undetermined() {
     let early = explain(&ComplianceProfile::Bsi2026, &finding, "2026-12-14");
     assert_ne!(early.verdict, Verdict::Undetermined, "{}", early.rationale);
 }
+
+#[test]
+fn azure_key_vault_and_gcp_cloud_kms_report_literal_specifications_only() {
+    use pqc_core::compliance::Basis;
+
+    let findings = scan("tests/terraform-cloud");
+    let mut seen: Vec<(String, String)> = findings
+        .iter()
+        .map(|f| (f.algorithm.to_string(), f.strength.to_string()))
+        .collect();
+    seen.sort();
+    assert_eq!(
+        seen,
+        vec![
+            ("AES-256-GCM".to_owned(), "256 bits".to_owned()),
+            ("ECDSA".to_owned(), "P-256 (256 bits)".to_owned()),
+            ("ECDSA".to_owned(), "P-384 (384 bits)".to_owned()),
+            ("ECDSA".to_owned(), "unknown".to_owned()),
+            ("RSA-KEY-TRANSPORT".to_owned(), "2048 bits".to_owned()),
+            ("RSA-KEY-TRANSPORT".to_owned(), "3072 bits".to_owned()),
+            ("RSA-SIGNATURE".to_owned(), "2048 bits".to_owned()),
+            ("RSA-SIGNATURE".to_owned(), "3072 bits".to_owned()),
+            ("RSA-SIGNATURE".to_owned(), "4096 bits".to_owned()),
+        ]
+    );
+
+    // Azure mixed key_opts (["sign", "encrypt"]) carries RSA-KEY-TRANSPORT as alternative.
+    let mixed = findings
+        .iter()
+        .find(|f| f.algorithm.as_str() == "RSA-SIGNATURE" && f.strength.to_string() == "4096 bits")
+        .expect("mixed RSA 4096");
+    assert_eq!(mixed.alternatives.len(), 1);
+    assert_eq!(
+        mixed
+            .alternatives
+            .first()
+            .map(pqc_core::algorithm::AlgorithmId::as_str),
+        Some("RSA-KEY-TRANSPORT")
+    );
+
+    // Azure EC without curve/key_opts infers no curve and carries ECDH alternative.
+    let ec_min = findings
+        .iter()
+        .find(|f| f.algorithm.as_str() == "ECDSA" && !f.strength.is_known())
+        .expect("minimal EC");
+    assert_eq!(ec_min.alternatives.len(), 1);
+    assert_eq!(
+        ec_min
+            .alternatives
+            .first()
+            .map(pqc_core::algorithm::AlgorithmId::as_str),
+        Some("ECDH")
+    );
+
+    // GCP GOOGLE_SYMMETRIC_ENCRYPTION carries an explicit assumption -> Basis::Interpretation.
+    let sym = findings
+        .iter()
+        .find(|f| f.algorithm.as_str() == "AES-256-GCM")
+        .expect("gcp symmetric");
+    assert!(sym.assumption.is_some());
+    let eval = explain(&ComplianceProfile::Anssi2026, sym, "2026-12-20");
+    assert_eq!(eval.basis, Basis::Interpretation);
+}
