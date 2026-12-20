@@ -360,3 +360,76 @@ fn evidence_captures_cloud_iac_and_profile_remediations() {
     let _ = std::fs::remove_dir_all(&root);
     let _ = std::fs::remove_dir_all(&out);
 }
+
+/// Both `--format html` and `evidence` (`report.html`) emit the same
+/// self-contained interactive HTML report with strict CSP, filter attributes,
+/// collapsible library inventory, and print-ready PDF rules (ADR-046).
+#[test]
+fn evidence_html_matches_standalone_format_and_is_interactive_and_printable() {
+    let tests = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
+    let root = temp("interactive-html-root");
+    std::fs::create_dir_all(&root).expect("root");
+    std::fs::copy(tests.join("terraform/main.tf"), root.join("main.tf")).expect("main.tf");
+    std::fs::copy(
+        tests.join("dependencies/Cargo.lock"),
+        root.join("Cargo.lock"),
+    )
+    .expect("Cargo.lock");
+
+    let standalone = Command::new(env!("CARGO_BIN_EXE_pqc-scan"))
+        .args(["--format", "html", "--as-of", "2026-12-20", "--no-context"])
+        .arg(&root)
+        .output()
+        .expect("pqc-scan --format html runs");
+    assert!(
+        matches!(standalone.status.code(), Some(0 | 1)),
+        "status {:?}",
+        standalone.status
+    );
+    let standalone_html = String::from_utf8(standalone.stdout).expect("utf-8 html");
+
+    let out = temp("interactive-html-out");
+    let ev_status = Command::new(env!("CARGO_BIN_EXE_pqc-scan"))
+        .arg("evidence")
+        .arg("--out")
+        .arg(&out)
+        .args([
+            "--as-of",
+            "2026-12-20",
+            "--file-hashes",
+            "none",
+            "--no-context",
+        ])
+        .arg(&root)
+        .status()
+        .expect("pqc-scan evidence runs");
+    assert!(
+        matches!(ev_status.code(), Some(0 | 1)),
+        "status {ev_status:?}"
+    );
+
+    let bundle_html = std::fs::read_to_string(out.join("report.html")).expect("report.html");
+    assert_eq!(
+        standalone_html, bundle_html,
+        "--format html and evidence report.html must be byte-identical"
+    );
+
+    assert!(bundle_html.contains("Content-Security-Policy"));
+    assert!(bundle_html.contains("default-src 'none'"));
+    assert!(bundle_html.contains("id=\"pqc-toolbar\""));
+    assert!(bundle_html.contains("id=\"pqc-print-btn\""));
+    assert!(bundle_html.contains("Imprimer / PDF"));
+    assert!(bundle_html.contains("@media print"));
+    assert!(bundle_html.contains("@page"));
+    assert!(bundle_html.contains("data-verdict=\""));
+    assert!(bundle_html.contains("data-quantum=\""));
+    assert!(bundle_html.contains("id=\"pqc-components\""));
+    assert_eq!(bundle_html.matches("<script>").count(), 1);
+    assert_eq!(bundle_html.matches("</script>").count(), 1);
+    for forbidden in ["<script src=", "<link", "@import", "<img "] {
+        assert!(!bundle_html.contains(forbidden), "unexpected {forbidden}");
+    }
+
+    let _ = std::fs::remove_dir_all(&root);
+    let _ = std::fs::remove_dir_all(&out);
+}

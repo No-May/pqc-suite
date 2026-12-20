@@ -2333,38 +2333,38 @@ impl StaticProfile {
         let (recommendation, reference) = match (&self.profile, resolved.primitive) {
             // ANSSI-PG-083 v3.00 (2026-03-20) & ANSSI-PA-035 (SDE-NT-35) v1.2 (2020-03-26)
             (ComplianceProfile::Anssi2026, Primitive::KeyExchange) => (
-                "Hybridise ML-KEM-768 (or ML-KEM-512, ML-KEM-768 preferred; or FrodoKEM-976/-640)                  with a conformant classical key-establishment mechanism (ECIES-KEM/ECDHE on a                  conformant curve or RSAES-OAEP/DH meeting factoring/discrete-log rules);                  standalone ML-KEM or FrodoKEM breaches RegleSecuAsym",
-                "ANSSI-PG-083 v3.00 (2026-03-20), sections 2.2 (RegleSecuAsym, ReglePQSecuAsym,                  Modes d hybridation conformes) and 2.2.2",
+                "Hybridise ML-KEM-768 (or ML-KEM-512, ML-KEM-768 preferred; or FrodoKEM-976/-640) with a conformant classical key-establishment mechanism (ECIES-KEM/ECDHE on a conformant curve or RSAES-OAEP/DH meeting factoring/discrete-log rules); standalone ML-KEM or FrodoKEM breaches RegleSecuAsym",
+                "ANSSI-PG-083 v3.00 (2026-03-20), sections 2.2 (RegleSecuAsym, ReglePQSecuAsym, Modes d hybridation conformes) and 2.2.2",
             ),
             (ComplianceProfile::Anssi2026, Primitive::Signature) => (
-                "Hybridise ML-DSA (FIPS 204) with a conformant classical signature (RSA-SSA-PSS                  or ECDSA on FRP256v1/P-256/P-384/P-521), or use standalone SLH-DSA (FIPS 205),                  which conforms to RegleSecuAsym and ReglePQSecuAsym without hybridisation",
-                "ANSSI-PG-083 v3.00 (2026-03-20), sections 2.2 (RegleSecuAsym, ReglePQSecuAsym,                  Modes d hybridation conformes) and 2.2.3",
+                "Hybridise ML-DSA (FIPS 204) with a conformant classical signature (RSA-SSA-PSS or ECDSA on FRP256v1/P-256/P-384/P-521), or use standalone SLH-DSA (FIPS 205), which conforms to RegleSecuAsym and ReglePQSecuAsym without hybridisation",
+                "ANSSI-PG-083 v3.00 (2026-03-20), sections 2.2 (RegleSecuAsym, ReglePQSecuAsym, Modes d hybridation conformes) and 2.2.3",
             ),
             (ComplianceProfile::Anssi2026, Primitive::Symmetric) => (
-                "Migrate to AES-256 (meets RegleTailleCleSym and RecoPQTailleCleSym when                  post-quantum security is targeted; AES-128 meets classical rules only)",
-                "ANSSI-PG-083 v3.00 (2026-03-20), sections 2.1.1 (RegleTailleCleSym,                  RecoPQTailleCleSym) and 2.1.2 (ReglePrimChiffBloc, RecoPQPrimChiffBloc)",
+                "Migrate to AES-256 (meets RegleTailleCleSym and RecoPQTailleCleSym when post-quantum security is targeted; AES-128 meets classical rules only)",
+                "ANSSI-PG-083 v3.00 (2026-03-20), sections 2.1.1 (RegleTailleCleSym, RecoPQTailleCleSym) and 2.1.2 (ReglePrimChiffBloc, RecoPQPrimChiffBloc)",
             ),
             (ComplianceProfile::Anssi2026, Primitive::Hash) => (
-                "Migrate to SHA-384, SHA-512, SHA3-384, or SHA3-512 (384-bit or larger digest                  meets RegleHachage and RecoPQHachage)",
+                "Migrate to SHA-384, SHA-512, SHA3-384, or SHA3-512 (384-bit or larger digest meets RegleHachage and RecoPQHachage)",
                 "ANSSI-PG-083 v3.00 (2026-03-20), section 2.1.4 (RegleHachage, RecoPQHachage)",
             ),
             (ComplianceProfile::Anssi2026, Primitive::Protocol) if is_tls => (
-                "Migrate to TLS 1.3 (preferred per R3; TLS 1.2 is accepted only with conformant                  cipher suites and parameters)",
+                "Migrate to TLS 1.3 (preferred per R3; TLS 1.2 is accepted only with conformant cipher suites and parameters)",
                 "ANSSI-PA-035 (SDE-NT-35) v1.2 (2020-03-26), section 2.1, R3 et R4",
             ),
 
             // NIST FIPS 203/204/205, NIST IR 8547 (2026-10), NIST SP 800-52 Rev. 2 (2019-08)
             (ComplianceProfile::NistFips203, Primitive::KeyExchange) => (
-                "Migrate to ML-KEM (FIPS 203: ML-KEM-768 or ML-KEM-1024; ML-KEM-512 for                  category 1), standalone or in an approved hybrid key establishment",
+                "Migrate to ML-KEM (FIPS 203: ML-KEM-768 or ML-KEM-1024; ML-KEM-512 for category 1), standalone or in an approved hybrid key establishment",
                 "FIPS 203 (2024-08-13); NIST IR 8547 (2026-10), sections 3.2.1 and 4.1.2, table 5",
             ),
             (ComplianceProfile::NistFips203, Primitive::Signature) => (
-                "Migrate to ML-DSA (FIPS 204: ML-DSA-44, ML-DSA-65, or ML-DSA-87), SLH-DSA                  (FIPS 205), or stateful hash-based LMS/XMSS (NIST SP 800-208)",
-                "FIPS 204 (2024-08-13); FIPS 205 (2024-08-13); NIST SP 800-208 (2020-10);                  NIST IR 8547 (2026-10), section 4.1.1, table 3",
+                "Migrate to ML-DSA (FIPS 204: ML-DSA-44, ML-DSA-65, or ML-DSA-87), SLH-DSA (FIPS 205), or stateful hash-based LMS/XMSS (NIST SP 800-208)",
+                "FIPS 204 (2024-08-13); FIPS 205 (2024-08-13); NIST SP 800-208 (2020-10); NIST IR 8547 (2026-10), section 4.1.1, table 3",
             ),
             (ComplianceProfile::NistFips203, Primitive::Symmetric) => (
                 "Migrate to AES-128, AES-192, or AES-256 (FIPS 197)",
-                "FIPS 197 (2023-05-09, updated edition); NIST IR 8547 (2026-10), section 4.1.3,                  table 6",
+                "FIPS 197 (2023-05-09, updated edition); NIST IR 8547 (2026-10), section 4.1.3, table 6",
             ),
             (ComplianceProfile::NistFips203, Primitive::Hash) => (
                 "Migrate to SHA-256, SHA-384, SHA-512, or SHA-3 (FIPS 180-4 / FIPS 202)",
@@ -2377,23 +2377,23 @@ impl StaticProfile {
 
             // BSI TR-02102-1 / -2 / -4 (2026-01)
             (ComplianceProfile::Bsi2026, Primitive::KeyExchange) => (
-                "Hybridise ML-KEM-768 or ML-KEM-1024 (or FrodoKEM-976/-1344, Classic McEliece                  460896/6688128/8192128) with a recommended classical key-agreement mechanism                  using a combiner from table 2.1",
+                "Hybridise ML-KEM-768 or ML-KEM-1024 (or FrodoKEM-976/-1344, Classic McEliece 460896/6688128/8192128) with a recommended classical key-agreement mechanism using a combiner from table 2.1",
                 "BSI TR-02102-1 (2026-01), sections 2.1, 2.2 and 2.4, tables 2.1, 2.2 and 2.5-2.7",
             ),
             (ComplianceProfile::Bsi2026, Primitive::Signature) => (
-                "Combine ML-DSA-65 or ML-DSA-87 with a recommended classical signature, or use                  SLH-DSA (192 or 256 parameter sets) or stateful LMS/XMSS where safe state                  management is guaranteed",
+                "Combine ML-DSA-65 or ML-DSA-87 with a recommended classical signature, or use SLH-DSA (192 or 256 parameter sets) or stateful LMS/XMSS where safe state management is guaranteed",
                 "BSI TR-02102-1 (2026-01), sections 5.3.4 and 5.3.4.1-5.3.4.3, tables 5.6-5.8",
             ),
             (ComplianceProfile::Bsi2026, Primitive::Symmetric) => (
-                "Migrate to AES-128, AES-192, or AES-256 (AES-256 recommended for long-term                  post-quantum security)",
+                "Migrate to AES-128, AES-192, or AES-256 (AES-256 recommended for long-term post-quantum security)",
                 "BSI TR-02102-1 (2026-01), section 3.1, table 3.1",
             ),
             (ComplianceProfile::Bsi2026, Primitive::Hash) => (
-                "Migrate to SHA-256, SHA-384, SHA-512, SHA3-256, SHA3-384, or SHA3-512                  (384-bit or larger digest advised for long-term collision resistance)",
+                "Migrate to SHA-256, SHA-384, SHA-512, SHA3-256, SHA3-384, or SHA3-512 (384-bit or larger digest advised for long-term collision resistance)",
                 "BSI TR-02102-1 (2026-01), section 4, table 4.1",
             ),
             (ComplianceProfile::Bsi2026, Primitive::Protocol) if is_tls => (
-                "Migrate to TLS 1.3 (preferred and recommended up to 2032+; TLS 1.2 is                  recommended only until the end of 2031)",
+                "Migrate to TLS 1.3 (preferred and recommended up to 2032+; TLS 1.2 is recommended only until the end of 2031)",
                 "BSI TR-02102-2 (2026-01), section 3.2, table 2",
             ),
             (ComplianceProfile::Bsi2026, Primitive::Protocol) if is_ssh => (

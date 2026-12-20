@@ -2504,6 +2504,41 @@ Variantes SHAKE de SLH-DSA : non proposees pour l'instant. Travail futur
 possible si un utilisateur en a besoin ; le format v1 les accueillerait par
 le champ `algorithm`.
 
+## ADR-046 - Rapport HTML interactif autonome et impression PDF sans serveur
+
+**Contexte.** `pqc-scan` reste un outil hors ligne sans serveur : une Web UI
+hebergee casserait le modele d'audit en environnement isole et ajouterait une
+surface reseau. Pourtant, les auditeurs et RSSI ouvrent `report.html` (produit
+par `--format html` et dans `pqc-scan evidence`) dans un navigateur pour
+filtrer les constats par verdict, priorite P1-P4, menace quantique ou fichier,
+puis l'impriment en PDF pour le dossier COMEX / conformite.
+
+**Decision.** Enrichir `HtmlReport` en tableau de bord interactif en un seul
+fichier HTML autonome, sans aucune ressource externe (zero CDN, zero police
+distante, zero appel reseau) et muni d'une politique CSP stricte en balise
+`<meta>` (`default-src 'none'; style-src 'unsafe-inline'; script-src
+'unsafe-inline'; img-src 'self' data:;`).
+
+**Surface de securite XSS.** Les ressources statiques (`CSP`, `STYLE`, `SCRIPT`)
+vivent dans `html_assets.rs` sous forme de constantes compilees sans aucune
+interpolation. Toutes les metadonnees par constat sont emises dans des attributs
+HTML `data-*` echappes par `escape()`, et le script vanilla JS ne passe jamais
+par `innerHTML` (uniquement `textContent`, `classList`, `setAttribute`,
+`details.open` et deplacement de noeuds `<tr>`). Un fichier malveillant
+contenant `</script><script>...` ne peut ni injecter de balise ni sortir du
+bloc `<script>`.
+
+**Degradation gracieuse et impression PDF.** Sans JavaScript, tous les constats
+restent visibles et les details (`<details class="finding-details">`) ainsi
+que l'inventaire des bibliotheques (`<details open>`) restent utilisables
+nativement. La feuille `@media print` bascule en noir sur blanc, definit
+`@page`, masque la barre de filtres et les boutons (`.no-print`), repete les
+en-tetes de tableau (`thead { display: table-header-group; }`), evite les
+coupures de lignes/cartes (`break-inside: avoid`), et un hook `beforeprint` /
+bouton « Imprimer / PDF » (`window.print()`) deplie automatiquement tous les
+details avant impression puis restaure leur etat ensuite. Le rendu reste
+deterministe a l'octet pres (aucun horodatage).
+
 ## ADR-049 - Remediations par profil et detecteurs IaC cloud (Azure, GCP, cert-manager, Ingress)
 
 **Contexte.** La remediation portee par `Finding::remediation` vient de la table
