@@ -722,6 +722,14 @@ fn write_finding_row(
         .remediation
         .as_ref()
         .map_or_else(String::new, |r| r.target.instruction(&finding.algorithm));
+    let profile_remediation = evaluation.and_then(|e| e.remediation.as_ref());
+    let remediation_sort_str = if !remediation_str.is_empty() {
+        remediation_str.as_str()
+    } else if let Some(rem) = profile_remediation {
+        rem.recommendation.as_str()
+    } else {
+        ""
+    };
 
     let ctx_line = input
         .context
@@ -742,6 +750,13 @@ fn write_finding_row(
     );
     if let Some(e) = evaluation {
         let _ = write!(hay, " {} {} {}", e.basis.as_str(), e.rationale, e.reference);
+        if let Some(rem) = &e.remediation {
+            let _ = write!(
+                hay,
+                " {} {} {}",
+                input.profile, rem.recommendation, rem.reference
+            );
+        }
     }
     if let Some(line) = &ctx_line {
         let _ = write!(hay, " {line}");
@@ -768,7 +783,7 @@ fn write_finding_row(
         escape(category_str),
         escape(&location_str.to_lowercase()),
         escape(&finding.algorithm.as_str().to_lowercase()),
-        escape(&remediation_str.to_lowercase()),
+        escape(&remediation_sort_str.to_lowercase()),
         escape(&hay.to_lowercase()),
     );
 
@@ -833,7 +848,7 @@ fn write_finding_row(
                     );
                 }
             }
-            write_finding_details(out, finding, evaluation, ctx_line.as_deref());
+            write_finding_details(out, finding, input.profile, evaluation, ctx_line.as_deref());
             let _ = writeln!(out, "</td>");
         }
         None => {
@@ -842,7 +857,7 @@ fn write_finding_row(
                 || finding.assumption.is_some()
                 || !finding.alternatives.is_empty()
             {
-                write_finding_details(out, finding, None, ctx_line.as_deref());
+                write_finding_details(out, finding, input.profile, None, ctx_line.as_deref());
             }
             let _ = writeln!(out, "</td>");
         }
@@ -867,16 +882,34 @@ fn write_finding_row(
     }
 
     // Remediation column
-    match &finding.remediation {
-        Some(remediation) => {
-            let _ = write!(out, "<td>{}", escape(&remediation_str));
-            if let Some(caveat) = &remediation.caveat {
-                let _ = write!(out, "<br><span class=\"label\">{}</span>", escape(caveat));
+    match (&finding.remediation, profile_remediation) {
+        (None, None) => {
+            let _ = writeln!(out, "<td class=\"empty\">none</td>");
+        }
+        (finding_rem, profile_rem) => {
+            let _ = write!(out, "<td>");
+            if let Some(remediation) = finding_rem {
+                let _ = write!(out, "{}", escape(&remediation_str));
+                if let Some(caveat) = &remediation.caveat {
+                    let _ = write!(out, "<br><span class=\"label\">{}</span>", escape(caveat));
+                }
+            }
+            if let Some(remediation) = profile_rem {
+                if finding_rem.is_some() {
+                    let _ = write!(out, "<br>");
+                }
+                let _ = write!(
+                    out,
+                    "<span class=\"label\"><strong>{}:</strong> {}",
+                    escape(&input.profile.to_string()),
+                    escape(&remediation.recommendation)
+                );
+                if !remediation.reference.is_empty() {
+                    let _ = write!(out, " ({})", escape(&remediation.reference));
+                }
+                let _ = write!(out, "</span>");
             }
             let _ = writeln!(out, "</td>");
-        }
-        None => {
-            let _ = writeln!(out, "<td class=\"empty\">none</td>");
         }
     }
 
@@ -886,6 +919,7 @@ fn write_finding_row(
 fn write_finding_details(
     out: &mut String,
     finding: &Finding,
+    profile: &pqc_core::compliance::ComplianceProfile,
     evaluation: Option<&pqc_core::compliance::Evaluation>,
     ctx_line: Option<&str>,
 ) {
@@ -910,6 +944,21 @@ fn write_finding_details(
         }
         let _ = writeln!(out, "<dt>Rationale</dt><dd>{}</dd>", escape(&e.rationale));
         let _ = writeln!(out, "<dt>Citation</dt><dd>{}</dd>", escape(&e.reference));
+        if let Some(rem) = &e.remediation {
+            let _ = writeln!(
+                out,
+                "<dt>Profile remediation ({})</dt><dd>{}</dd>",
+                escape(&profile.to_string()),
+                escape(&rem.recommendation)
+            );
+            if !rem.reference.is_empty() {
+                let _ = writeln!(
+                    out,
+                    "<dt>Remediation source</dt><dd>{}</dd>",
+                    escape(&rem.reference)
+                );
+            }
+        }
     }
     if let Some(assumption) = &finding.assumption {
         let _ = writeln!(out, "<dt>Assumption</dt><dd>{}</dd>", escape(assumption));
@@ -1525,5 +1574,45 @@ mod tests {
                 severity.as_str()
             );
         }
+    }
+    #[test]
+    fn profile_remediation_is_rendered_in_details_and_escaped_against_xss() {
+        let f = finding(Some("hashlib.sha1(x)"));
+        let profile = ComplianceProfile::Anssi2026;
+        let mut evaluation = StaticProfile::for_profile(&profile)
+            .expect("built-in profile")
+            .explain(&f)
+            .expect("built-in table never conflicts");
+        evaluation.remediation = Some(pqc_core::compliance::ProfileRemediation {
+            recommendation: "Migrate to SHA-256 <script>alert(1)</script> & \"quotes\"".to_owned(),
+            reference: "ANSSI-PG-083 </script><img src=x onerror=alert(1)>".to_owned(),
+        });
+        let mut assessment = Assessment::new(profile.clone());
+        assessment.record_evaluation(f.id.clone(), evaluation);
+
+        let document = HtmlReport
+            .render(&ReportInput {
+                findings: &[f],
+                profile: &profile,
+                assessment: Some(&assessment),
+                coverage: None,
+                components: &[],
+                scanned_root: "/srv/app",
+                context: None,
+                progress: None,
+                strict_declarations: false,
+            })
+            .expect("html rendering cannot fail");
+
+        assert!(document.contains("<dt>Profile remediation (anssi-2026)</dt>"));
+        assert!(document.contains("<dt>Remediation source</dt>"));
+        assert!(document.contains("<strong>anssi-2026:</strong>"));
+        assert!(document.contains("&lt;script&gt;alert(1)&lt;/script&gt;"));
+        assert!(document.contains("&lt;/script&gt;&lt;img src=x onerror=alert(1)&gt;"));
+        assert!(!document.contains("<script>alert(1)</script>"));
+        assert!(!document.contains("<img src=x"));
+        assert_eq!(document.matches("<script>").count(), 1);
+        assert_eq!(document.matches("</script>").count(), 1);
+        assert!(document.contains("default-src 'none'"));
     }
 }

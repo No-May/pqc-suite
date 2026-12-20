@@ -314,6 +314,15 @@ fn write_result(json: &mut Json, finding: &Finding, input: &ReportInput<'_>) {
             .map(|d| d.to_string())
             .as_deref(),
     );
+    if let Some(remediation) = evaluation.and_then(|e| e.remediation.as_ref()) {
+        json.key("verdictRemediation");
+        json.begin_object();
+        json.key("recommendation");
+        json.string(&remediation.recommendation);
+        json.key("reference");
+        json.string(&remediation.reference);
+        json.end_object();
+    }
     json.key("asOf");
     json.optional_string(
         input

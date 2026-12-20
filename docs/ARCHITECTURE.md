@@ -2538,3 +2538,58 @@ coupures de lignes/cartes (`break-inside: avoid`), et un hook `beforeprint` /
 bouton « Imprimer / PDF » (`window.print()`) deplie automatiquement tous les
 details avant impression puis restaure leur etat ensuite. Le rendu reste
 deterministe a l'octet pres (aucun horodatage).
+
+## ADR-049 - Remediations par profil et detecteurs IaC cloud (Azure, GCP, cert-manager, Ingress)
+
+**Contexte.** La remediation portee par `Finding::remediation` vient de la table
+d'algorithmes : elle est independante du profil choisi, alors que les quatre
+referentiels divergent sur la cible (l'ANSSI exige l'hybridation de ML-KEM et
+ML-DSA mais accepte SLH-DSA seul ; CNSA 2.0 impose ML-KEM-1024, ML-DSA-87,
+AES-256 et SHA-384/512 sans SLH-DSA ni jeux 128 bits ; NIST FIPS 203/204/205
+approuve ML-KEM, ML-DSA et SLH-DSA seuls ; BSI TR-02102 recommande l'hybridation
+aux categories 3 et 5). Cote IaC, `TerraformDetector` ne couvrait que AWS KMS
+et `tls_private_key`, et `ConfigDetector` ignorait `cert-manager.io/v1`
+`Certificate` ainsi que `nginx.ingress.kubernetes.io/ssl-protocols` et
+`alb.ingress.kubernetes.io/ssl-policy`.
+
+**Decision.**
+- `Evaluation` porte un champ optionnel `remediation: Option<ProfileRemediation>`
+  (`recommendation` + `reference` datee), rempli par `StaticProfile` uniquement
+  pour les verdicts appelant une action (`non-compliant`, `transitional`,
+  `recommendation-not-met`) et uniquement quand le texte primaire du profil
+  nomme litteralement une cible. Il est omis pour `compliant`,
+  `not-applicable`, `undetermined` ou quand le texte est muet (ex. protocoles
+  TLS/SSH sous CNSA 2.0, SSH sous ANSSI et NIST).
+- Les formats de sortie exposent ce champ de maniere additive sans casser la
+  compatibilite : `verdictRemediation` (objet optionnel omis si absent) en JSON
+  et dans `properties` SARIF, `profile remediation (<profil>)` en texte,
+  annotation par profil dans la colonne Remediation HTML, et colonnes
+  `verdict_remediation` / `verdict_remediation_reference` ajoutees en fin de
+  CSV.
+- `TerraformDetector` ajoute :
+  - `azurerm_key_vault_key` : `key_type` (`RSA`, `RSA-HSM`, `EC`, `EC-HSM`),
+    `key_size`, `curve` (`P-256`, `P-384`, `P-521`, `P-256K`) et `key_opts`
+    (listes HCL sur une ou plusieurs lignes) pour deduire l'usage signature vs
+    transport de cle, en appliquant la regle d'usage non declare (ADR-037) si
+    `key_opts` est absent ou mixte. Aucune taille ni courbe par defaut n'est
+    deduite.
+  - `google_kms_crypto_key` : `purpose` et bloc imbrique
+    `version_template { algorithm = "..." }`. `GOOGLE_SYMMETRIC_ENCRYPTION` est
+    mappe sur `AES-256-GCM` avec une hypothese explicite (`basis=interpretation`).
+    L'absence d'`algorithm` ou `purpose = "MAC"` ne produit aucun constat.
+- `ConfigDetector` ajoute dans `read_yaml` (avec gestion des manifestes
+  multi-documents `---`) :
+  - `cert-manager.io/v1` `Certificate` : `spec.privateKey.algorithm` (`RSA`,
+    `ECDSA`, `Ed25519`) et `spec.privateKey.size`. Aucun defaut si `privateKey`
+    ou `algorithm` est omis.
+  - `networking.k8s.io/v1` `Ingress` : `nginx.ingress.kubernetes.io/ssl-protocols`,
+    `nginx.ingress.kubernetes.io/ssl-ecdh-curve` et
+    `alb.ingress.kubernetes.io/ssl-policy` uniquement lorsque le nom de
+    politique nomme explicitement une version TLS (ex.
+    `ELBSecurityPolicy-TLS13-1-2-2021-06`, `ELBSecurityPolicy-TLS-1-2-2017-01`).
+    Les politiques sans version explicite (ex. `ELBSecurityPolicy-2016-08`) sont
+    ignorees.
+
+**Consequences.** Tous les nouveaux constats passent par `scan()` -> `Scanned`
+-> `input()`, donc le dossier de preuve `pqc-scan evidence` et tous les
+formats de rapport les integrent automatiquement.

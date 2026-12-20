@@ -19,6 +19,22 @@ reste stable ; avant 1.0, une version mineure peut la changer.
 
 ### Ajoute
 
+- **Remediations specifiques au profil** (ADR-049) : chaque verdict appelant
+  une action (`non-compliant`, `transitional`, `recommendation-not-met`) porte
+  desormais une remediation structuree (`ProfileRemediation`: recommandation et
+  citation datee du texte primaire) pour les quatre profils (`anssi-2026`,
+  `nist-fips-203`, `bsi-tr-02102-1`, `cnsa-2.0`), omise pour `compliant`,
+  `not-applicable` et `undetermined`. Exposee en texte, JSON et SARIF
+  (`verdictRemediation`, champ optionnel additif), HTML et CSV
+  (`verdict_remediation`, `verdict_remediation_reference`).
+- **Detecteurs IaC cloud** (ADR-049) : Terraform Azure Key Vault
+  (`azurerm_key_vault_key` : `key_type`, `key_size`, `curve`, `key_opts`),
+  Terraform GCP Cloud KMS (`google_kms_crypto_key` : `purpose` et
+  `version_template.algorithm`), Kubernetes `cert-manager.io/v1` `Certificate`
+  (`spec.privateKey.algorithm` et `size`), et annotations TLS `Ingress`
+  (`nginx.ingress.kubernetes.io/ssl-protocols`, `ssl-ecdh-curve` et
+  `alb.ingress.kubernetes.io/ssl-policy` lorsque la version TLS est nommee
+  explicitement), sans jamais deduire de valeur par defaut.
 - **Rapport HTML interactif et impression PDF** (ADR-046) : `--format html` et
   `report.html` dans `pqc-scan evidence` produisent un tableau de bord autonome
   en un seul fichier sans serveur ni ressource externe (CSP stricte
@@ -207,3 +223,4 @@ reste stable ; avant 1.0, une version mineure peut la changer.
 Premiere version publiee : detecteurs Python, JavaScript, TypeScript, Go et Rust,
 inventaire de certificats X.509, profils `anssi-2026` et `nist-fips-203`,
 formats texte, JSON, SARIF, CSV et HTML, mesure de couverture.
+
