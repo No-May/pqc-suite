@@ -1,0 +1,4 @@
+pqc-scan-public-key v1
+algorithm: slh-dsa-sha2-192s
+key-id: 192401f231b5829d
+public-key: fda802dd9b8f8561bc24a2d29e42863d323d2178dca4fc5a5bdfc5790f6abf973b5eb62db02e39736e80c3c20758a9ff
