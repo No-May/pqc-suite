@@ -86,8 +86,9 @@ d'environnement et n'a aucun fichier de configuration.
 
 ### Controles
 
-Tant que le depot est prive sur un compte Free, ni secret scanning, ni push
-protection, ni CodeQL ne sont disponibles. Les equivalents sont locaux.
+Le depot etant public, GitHub y rend disponibles gratuitement secret scanning,
+push protection et CodeQL. Les equivalents locaux ci-dessous restent en place
+et ne dependent d'aucun reglage du depot.
 
 | Fonction GitHub | Remplacement | Ou |
 |---|---|---|

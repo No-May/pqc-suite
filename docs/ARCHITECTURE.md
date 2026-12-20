@@ -180,7 +180,7 @@ porte a ce jour : `docs/` ne contient pas de `COMPLIANCE.md`.
 ## ADR-009 - La base de connaissances est compilee, pas chargee
 
 **Contexte.** La table des algorithmes decide si un systeme est declare conforme.
-Le cahier des charges evoque un corpus YAML, modifiable sans recompilation, pour
+La specification initiale evoque un corpus YAML, modifiable sans recompilation, pour
 les environnements confines.
 
 **Decision.** La table est une donnee `const` dans `pqc-rules`. Aucun fichier
@@ -225,7 +225,7 @@ charge utile par RSA-OAEP migre vers la meme cible, en construction KEM-DEM.
 
 ### Note de modelisation : SHA-256 n'est pas signale
 
-Le tableau du cahier des charges associe SHA-256 a SHA-3-256. La table ne le
+Le tableau de la specification initiale associe SHA-256 a SHA-3-256. La table ne le
 marque pas comme necessitant une migration.
 
 Grover ramene la resistance a la preimage de SHA-256 de 2^256 a 2^128, hors de
@@ -812,7 +812,7 @@ les numeros de section du profil figurent dans la reference de la table.
 
 ### Contexte
 
-Le cahier des charges decrit `pqc-migrate` comme un « assistant de migration
+La specification initiale decrit `pqc-migrate` comme un « assistant de migration
 code-by-code » : transformation d'AST via Tree-sitter avec preservation du
 formatage, « migration automatique entre librairies crypto », et un mode dry-run
 produisant un diff Git.
@@ -2186,7 +2186,7 @@ constat a part. Huit lignes : `SSL-2.0`, `SSL-3.0`, `TLS-1.0` a `TLS-1.3`, `SSH-
 tire du texte le plus proche ; il ne sert qu'a la notation provisoire. Le verdict
 vient des lignes de chaque profil.
 
-**Verdicts, textes lus le 2026-12-14** (PDF dans `/workspace/pqc-gaps-sources`) :
+**Verdicts, textes primaires lus le 2026-12-14** :
 
 - **ANSSI**, guide « Recommandations de securite relatives a TLS »,
   SDE-NT-35/ANSSI/SDE/NP v1.2 (2020-03-26), section 2.1. R4 : « Les versions

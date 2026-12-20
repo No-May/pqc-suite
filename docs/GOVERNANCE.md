@@ -2,13 +2,12 @@
 
 ## Visibilite
 
-`No-May/pqc-suite` est **prive**. Le passage en public est conditionne a l'etape
-17 du plan d'implementation : audit de securite interne complet, verification
-zero secret sur tout l'historique, verification zero appel reseau. Aucun autre
-declencheur.
+`No-May/pqc-suite` est **public**. Sa publication a ete precedee d'un audit de
+securite complet : verification zero secret sur tout l'historique, verification
+zero appel reseau (voir plus bas, « Ce qui a ete verifie avant la publication »).
 
 Wiki, Projects et Discussions sont desactives : moins de surfaces ou un secret
-peut etre colle par inadvertance, et moins de contenu a auditer avant publication.
+peut etre colle par inadvertance, et moins de contenu a auditer.
 
 ## Acces
 
@@ -20,9 +19,8 @@ peut etre colle par inadvertance, et moins de contenu a auditer avant publicatio
 
 Aucun outside collaborator. 2FA obligatoire sur le compte proprietaire.
 
-`CODEOWNERS` n'est pas applique automatiquement sur un compte Free en repo prive.
-Le fichier est present a titre documentaire et deviendra actif au passage en
-public.
+`CODEOWNERS` est pris en charge sur un depot public ; il n'est applique que si la
+ruleset `protect-main` exige la revue des Code Owners (voir plus bas).
 
 ## Branches
 
@@ -134,7 +132,11 @@ consequence :
 Aucun secret en dur dans les fichiers `.yml`. Si un secret devient necessaire, il
 passe par Settings > Secrets and variables > Actions.
 
-## Limites connues du compte gratuit, en depot prive
+## Historique : limites du compte gratuit avant publication
+
+Le tableau ci-dessous decrit le regime d'avant publication, quand le depot
+etait encore restreint. Il est conserve pour expliquer les equivalents locaux
+qui restent en place.
 
 | Fonction | Statut | Contournement |
 |---|---|---|
@@ -146,15 +148,10 @@ passe par Settings > Secrets and variables > Actions.
 | Signalement prive de vulnerabilite | indisponible | aucun canal ouvert, voir `SECURITY.md` |
 | Runners self-hosted | non utilise | runners GitHub |
 
-## Ce que le passage en public change
+## Reglages ouverts par la visibilite publique
 
-Le tableau ci-dessus decrit un regime qui cesse d'exister le jour de la
-publication : cinq de ces six lignes sont gratuites sur un depot **public**. Le
-danger n'est pas le tableau, c'est l'inertie qu'il produit - un document qui dit
-qu'un controle n'existe pas est la meilleure raison de ne jamais l'activer.
-
-Ces gestes appartiennent au meme lot que le passage en public, pas a un
-« plus tard » :
+Le depot etant public, cinq des six lignes du tableau ci-dessus sont
+disponibles gratuitement. Les reglages a activer et a maintenir sont :
 
 1. **Secret scanning** et **push protection** (Settings > Advanced Security).
    Gratuits et generalement disponibles sur les depots publics. gitleaks reste
@@ -162,7 +159,7 @@ Ces gestes appartiennent au meme lot que le passage en public, pas a un
 2. **Code scanning CodeQL**, configuration par defaut. Il couvre le C compile
    par les `build.rs` des grammaires Tree-sitter, que semgrep ne lit pas.
 3. **Private vulnerability reporting** (meme page). C'est ce qui ouvre le canal
-   que `docs/SECURITY.md` decrit, et il n'existe pas avant.
+   que `docs/SECURITY.md` decrit.
 4. **`CODEOWNERS` devient applique** : ajouter `Require review from Code Owners`
    a la ruleset `protect-main`.
 5. **Settings > Actions > General > Fork pull request workflows** : exiger
@@ -176,7 +173,7 @@ Ces gestes appartiennent au meme lot que le passage en public, pas a un
    gratuites sur un depot public. Le dimensionnement decrit plus haut peut etre
    relache, notamment la cadence de `secret-scan.yml`.
 
-Ce qui reste indisponible apres publication se reduit a deux lignes : les
+Ce qui reste indisponible sur le depot public se reduit a deux lignes : les
 **required reviews** avec approbation d'un tiers, parce que le projet a un seul
 mainteneur et que GitHub interdit d'approuver sa propre pull request, et les
 **runners self-hosted**, dont le projet n'a pas l'usage.
