@@ -23,6 +23,7 @@ mod context;
 mod csv;
 mod evidence;
 mod html;
+mod html_assets;
 #[cfg(feature = "hybrid-signing")]
 mod hybrid;
 mod json;

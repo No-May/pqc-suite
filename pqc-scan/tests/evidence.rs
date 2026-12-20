@@ -232,3 +232,204 @@ fn evidence_carries_terraform_config_findings_and_the_library_inventory() {
     let _ = std::fs::remove_dir_all(&root);
     let _ = std::fs::remove_dir_all(&out);
 }
+
+#[test]
+fn evidence_captures_cloud_iac_and_profile_remediations() {
+    let root = temp("cloud-iac-root");
+    let out = temp("cloud-iac-evidence");
+    std::fs::create_dir_all(&root).expect("create root");
+    std::fs::copy(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/terraform-cloud/main.tf"),
+        root.join("main.tf"),
+    )
+    .expect("copy tf");
+    std::fs::copy(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/config/cert-manager/certificates.yaml"),
+        root.join("certificates.yaml"),
+    )
+    .expect("copy cert-manager");
+    std::fs::copy(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/config/ingress/ingress.yaml"),
+        root.join("ingress.yaml"),
+    )
+    .expect("copy ingress");
+
+    let status = Command::new(env!("CARGO_BIN_EXE_pqc-scan"))
+        .args([
+            "evidence",
+            "--out",
+            out.to_str().expect("out"),
+            "--profile",
+            "cnsa-2.0",
+            "--as-of",
+            "2026-12-20",
+            root.to_str().expect("root"),
+        ])
+        .output()
+        .expect("run evidence");
+    assert!(
+        status.status.code() == Some(0) || status.status.code() == Some(1),
+        "unexpected exit: {:?}",
+        status
+    );
+
+    let json = std::fs::read_to_string(out.join("report.json")).expect("report.json");
+    assert!(
+        json.contains("azurerm_key_vault_key"),
+        "missing azure finding"
+    );
+    assert!(
+        json.contains("google_kms_crypto_key"),
+        "missing gcp finding"
+    );
+    assert!(
+        json.contains("cert-manager Certificate privateKey"),
+        "missing cert-manager finding"
+    );
+    assert!(
+        json.contains("ELBSecurityPolicy-TLS13-1-2-2021-06"),
+        "missing ALB ingress finding"
+    );
+    assert!(
+        json.contains("\"verdictRemediation\""),
+        "missing verdictRemediation in json"
+    );
+    assert!(
+        json.contains("Migrate to ML-DSA-87"),
+        "missing CNSA 2.0 ML-DSA-87 remediation"
+    );
+    assert!(
+        json.contains("Migrate to ML-KEM-1024"),
+        "missing CNSA 2.0 ML-KEM-1024 remediation"
+    );
+
+    let sarif = std::fs::read_to_string(out.join("report.sarif")).expect("report.sarif");
+    assert!(
+        sarif.contains("\"verdictRemediation\""),
+        "missing verdictRemediation in sarif"
+    );
+
+    let html = std::fs::read_to_string(out.join("report.html")).expect("report.html");
+    assert!(
+        html.contains("cnsa-2.0:"),
+        "missing profile remediation in html"
+    );
+    assert!(
+        html.contains("Migrate to ML-DSA-87"),
+        "missing ML-DSA-87 in html"
+    );
+
+    // Also verify text and csv CLI outputs surface profile remediation.
+    let text_out = Command::new(env!("CARGO_BIN_EXE_pqc-scan"))
+        .args([
+            "--profile",
+            "anssi-2026",
+            "--as-of",
+            "2026-12-20",
+            root.to_str().expect("root"),
+        ])
+        .output()
+        .expect("run text");
+    let text_str = String::from_utf8_lossy(&text_out.stdout);
+    assert!(
+        text_str.contains("profile remediation (anssi-2026):"),
+        "{text_str}"
+    );
+    assert!(
+        text_str.contains("remediation source: ANSSI-"),
+        "{text_str}"
+    );
+
+    let csv_out = Command::new(env!("CARGO_BIN_EXE_pqc-scan"))
+        .args([
+            "--format",
+            "csv",
+            "--profile",
+            "cnsa-2.0",
+            "--as-of",
+            "2026-12-20",
+            root.to_str().expect("root"),
+        ])
+        .output()
+        .expect("run csv");
+    let csv_str = String::from_utf8_lossy(&csv_out.stdout);
+    assert!(csv_str.contains("verdict_remediation,verdict_remediation_reference"));
+    assert!(csv_str.contains("Migrate to ML-DSA-87"));
+
+    let _ = std::fs::remove_dir_all(&root);
+    let _ = std::fs::remove_dir_all(&out);
+}
+
+/// Both `--format html` and `evidence` (`report.html`) emit the same
+/// self-contained interactive HTML report with strict CSP, filter attributes,
+/// collapsible library inventory, and print-ready PDF rules (ADR-046).
+#[test]
+fn evidence_html_matches_standalone_format_and_is_interactive_and_printable() {
+    let tests = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
+    let root = temp("interactive-html-root");
+    std::fs::create_dir_all(&root).expect("root");
+    std::fs::copy(tests.join("terraform/main.tf"), root.join("main.tf")).expect("main.tf");
+    std::fs::copy(
+        tests.join("dependencies/Cargo.lock"),
+        root.join("Cargo.lock"),
+    )
+    .expect("Cargo.lock");
+
+    let standalone = Command::new(env!("CARGO_BIN_EXE_pqc-scan"))
+        .args(["--format", "html", "--as-of", "2026-12-20", "--no-context"])
+        .arg(&root)
+        .output()
+        .expect("pqc-scan --format html runs");
+    assert!(
+        matches!(standalone.status.code(), Some(0 | 1)),
+        "status {:?}",
+        standalone.status
+    );
+    let standalone_html = String::from_utf8(standalone.stdout).expect("utf-8 html");
+
+    let out = temp("interactive-html-out");
+    let ev_status = Command::new(env!("CARGO_BIN_EXE_pqc-scan"))
+        .arg("evidence")
+        .arg("--out")
+        .arg(&out)
+        .args([
+            "--as-of",
+            "2026-12-20",
+            "--file-hashes",
+            "none",
+            "--no-context",
+        ])
+        .arg(&root)
+        .status()
+        .expect("pqc-scan evidence runs");
+    assert!(
+        matches!(ev_status.code(), Some(0 | 1)),
+        "status {ev_status:?}"
+    );
+
+    let bundle_html = std::fs::read_to_string(out.join("report.html")).expect("report.html");
+    assert_eq!(
+        standalone_html, bundle_html,
+        "--format html and evidence report.html must be byte-identical"
+    );
+
+    assert!(bundle_html.contains("Content-Security-Policy"));
+    assert!(bundle_html.contains("default-src 'none'"));
+    assert!(bundle_html.contains("id=\"pqc-toolbar\""));
+    assert!(bundle_html.contains("id=\"pqc-print-btn\""));
+    assert!(bundle_html.contains("Imprimer / PDF"));
+    assert!(bundle_html.contains("@media print"));
+    assert!(bundle_html.contains("@page"));
+    assert!(bundle_html.contains("data-verdict=\""));
+    assert!(bundle_html.contains("data-quantum=\""));
+    assert!(bundle_html.contains("id=\"pqc-components\""));
+    assert_eq!(bundle_html.matches("<script>").count(), 1);
+    assert_eq!(bundle_html.matches("</script>").count(), 1);
+    for forbidden in ["<script src=", "<link", "@import", "<img "] {
+        assert!(!bundle_html.contains(forbidden), "unexpected {forbidden}");
+    }
+
+    let _ = std::fs::remove_dir_all(&root);
+    let _ = std::fs::remove_dir_all(&out);
+}

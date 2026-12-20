@@ -336,7 +336,7 @@ pub(crate) fn build_runtime_finding(
             command: None,
             caveat: if fallback_caveat {
                 Some(
-                    "offered alongside a post-quantum hybrid key exchange on this endpoint                      (fallback for classical peers)"
+                    "offered alongside a post-quantum hybrid key exchange on this endpoint (fallback for classical peers)"
                         .to_owned(),
                 )
             } else {
