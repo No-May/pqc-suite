@@ -136,7 +136,7 @@ cette grammaire. Elle s'interface avec `tree-sitter` 0.26 par
 `tree-sitter-language`, le meme point de compatibilite que
 `tree-sitter-typescript` 0.23 utilise deja.
 
-### walkdir 2.5
+### walkdir 3.1
 
 Utilisee par : `pqc-scan`
 Raison       : parcours recursif qui gere les boucles de liens symboliques et
@@ -225,21 +225,21 @@ Note         : la version 1.0.157 est un minimum de securite : les versions
                a la liste de deny.toml : permissive, compatible AGPL-3.0, et
                elle aussi limitee a la phase de build.
 
-### sha2 0.10
+### sha2 0.11
 
 Utilisee par : `pqc-scan` (binaire)
 Raison       : SHA-256 du dossier de preuve (binaire, fichiers scannes, rapports,
                regles ; ADR-040). Reecrire une fonction de hachage pour un outil
                de securite serait le mauvais choix.
-Alternatives : `sha2` 0.11, ecartee : 0.11.1 et suivantes declarent
-               `rust-version` 1.88, au-dessus du plancher 1.85. `ring` et
-               `aws-lc-rs` apportent du C et une chaine de compilation pour un
-               condensat. La branche 0.10 (RustCrypto) reste maintenue et aucun
-               avis RUSTSEC ne la vise (`cargo audit` vert au 2026-12-14).
+Alternatives : `ring` et `aws-lc-rs` apportent du C et une chaine de
+               compilation pour un condensat.
 Licence      : MIT OR Apache-2.0
 Reseau       : non
+Note         : 0.11.0 et non 0.11.1+, qui declarent `rust-version` 1.88,
+               au-dessus du plancher 1.85. `fips205` tire encore `sha2` 0.10
+               pour son propre usage.
 
-### fips204 0.5
+### fips204 0.5.2
 
 Utilisee par : `pqc-scan` (binaire)
 Raison       : ML-DSA (FIPS 204) pour `keygen`, `sign` et `verify` (ADR-041).
@@ -251,7 +251,10 @@ Alternatives : RustCrypto `ml-dsa` : 0.1.2/0.1.3 (correctifs de temps constant)
 Licence      : MIT OR Apache-2.0
 Reseau       : non
 Note         : MSRV 1.85, sans `unsafe`, tire `sha3` 0.10, `keccak`, `zeroize`,
-               `rand_core` 0.6. Aucun audit independant publie connu.
+               `rand_core` 0.6. Aucun audit independant publie connu. 0.5.2
+               minimum : 0.5.1 est touchee par RUSTSEC-2026-0707 (branches
+               introduites par le compilateur sur des coefficients secrets, sur
+               certaines cibles).
 
 ### rand_core 0.6 (feature getrandom)
 

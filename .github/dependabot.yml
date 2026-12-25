@@ -24,6 +24,24 @@ updates:
     exclude-paths:
       - "pqc-scan/tests/**"
 
+    ignore:
+      # Versions incompatibles avec la MSRV 1.85 du workspace : sans ces
+      # exclusions, Dependabot rouvre chaque semaine des PR que le job MSRV de
+      # la CI refuse. A retirer le jour ou la MSRV atteint la version exigee.
+      # sha2 0.11.1 et suivantes declarent rust-version 1.88.
+      - dependency-name: "sha2"
+        versions: [">= 0.11.1"]
+      # x509-cert 0.3.1 et 0.3.2 declarent rust-version 1.87.
+      - dependency-name: "x509-cert"
+        versions: [">= 0.3.1"]
+      # tree-sitter 0.27.0 et suivantes declarent rust-version 1.90.
+      - dependency-name: "tree-sitter"
+        versions: [">= 0.27.0"]
+      # tree-sitter-language 0.1.8 et 0.1.9 declarent rust-version 1.90.
+      - dependency-name: "tree-sitter-language"
+        versions: [">= 0.1.8"]
+      # der n'est pas exclu : 0.8.3 declare rust-version 1.85.
+
   # Crate hors workspace (ADR-044), avec son propre Cargo.lock.
   - package-ecosystem: cargo
     directory: "/pqc-sign-hybrid"
@@ -41,6 +59,13 @@ updates:
       patch-updates:
         update-types:
           - patch
+
+    ignore:
+      # Versions incompatibles avec la MSRV 1.87 de pqc-sign-hybrid : sha2
+      # 0.11.1 et suivantes declarent rust-version 1.88. Cette crate ne depend
+      # ni de x509-cert, ni de tree-sitter, ni de tree-sitter-language.
+      - dependency-name: "sha2"
+        versions: [">= 0.11.1"]
 
   - package-ecosystem: github-actions
     directory: "/"
