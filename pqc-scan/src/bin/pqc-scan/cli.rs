@@ -48,6 +48,8 @@ OPTIONS:
         --no-context              Do not read pqc.toml at the scan root
         --strict-declarations     Exit 1 also for undetermined verdicts that
                                   rest only on a declaration (declared hybrids)
+        --no-banner               Do not print the MAY-PQC banner to stderr
+                                  (also disabled by PQC_NO_BANNER=1)
     -h, --help                    Print this help
     -V, --version                 Print the version
 ";
@@ -121,6 +123,8 @@ pub(crate) struct Options {
     /// `--strict-declarations`: undetermined verdicts that rest only on a
     /// declaration fail the run (ADR-034).
     pub(crate) strict_declarations: bool,
+    /// --no-banner: suppress the interactive startup banner.
+    pub(crate) no_banner: bool,
 }
 
 /// Output format the command line accepts.
@@ -211,6 +215,7 @@ where
     let mut fail_on_new = false;
     let mut fail_on_new_grover = false;
     let mut strict_declarations = false;
+    let mut no_banner = false;
 
     loop {
         let argument = match parser.next() {
@@ -262,6 +267,7 @@ where
                 baseline = Some(PathBuf::from(value_of(&mut parser, "--baseline")?));
             }
             Long("strict-declarations") => strict_declarations = true,
+            Long("no-banner") => no_banner = true,
             Value(path) if root.is_none() => root = Some(PathBuf::from(path)),
             Value(path) => {
                 return Err(UsageError(format!(
@@ -302,6 +308,7 @@ where
         fail_on_new,
         fail_on_new_grover,
         strict_declarations,
+        no_banner,
     })))
 }
 
@@ -435,6 +442,17 @@ mod tests {
     fn an_unknown_flag_is_rejected() {
         let error = parse(["--recursive", "src"]).err().expect("should fail");
         assert!(error.to_string().contains("--recursive"));
+    }
+
+    #[test]
+    fn no_banner_is_a_flag_but_remains_a_literal_path_after_separator() {
+        assert!(!options(&["src"]).no_banner);
+        assert!(options(&["--no-banner", "src"]).no_banner);
+        assert!(options(&["src", "--no-banner"]).no_banner);
+        let literal = options(&["--", "--no-banner"]);
+        assert!(!literal.no_banner);
+        assert_eq!(literal.root, PathBuf::from("--no-banner"));
+        assert!(super::usage().contains("--no-banner"));
     }
 
     #[test]

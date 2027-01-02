@@ -15,6 +15,7 @@
 #![allow(unused_crate_dependencies)]
 
 mod aggregate;
+mod banner;
 mod baseline;
 mod cbom;
 mod cli;
@@ -155,6 +156,14 @@ impl Scanned {
 
 /// Run every detector and evaluate the findings, without rendering.
 pub(crate) fn scan(options: &Options, excluded: Vec<PathBuf>) -> Result<Scanned, ScanFailure> {
+    scan_inner(options, excluded, false)
+}
+
+fn scan_inner(
+    options: &Options,
+    excluded: Vec<PathBuf>,
+    interactive: bool,
+) -> Result<Scanned, ScanFailure> {
     let previous = options
         .baseline
         .as_deref()
@@ -162,6 +171,11 @@ pub(crate) fn scan(options: &Options, excluded: Vec<PathBuf>) -> Result<Scanned,
         .transpose()
         .map_err(ScanFailure::Usage)?;
     let mut declared = load_context(options).map_err(ScanFailure::Usage)?;
+    // All usage errors have been ruled out at this point. Evidence bundles
+    // call scan() and never print the banner.
+    if interactive {
+        banner::print(options.no_banner);
+    }
     let request = ScanRequest {
         root: options.root.clone(),
         profile: options.profile.clone(),
@@ -231,7 +245,7 @@ pub(crate) fn scan(options: &Options, excluded: Vec<PathBuf>) -> Result<Scanned,
 }
 
 fn run(options: &Options, excluded: Vec<PathBuf>) -> Result<ExitCode, CoreError> {
-    let scanned = match scan(options, excluded) {
+    let scanned = match scan_inner(options, excluded, true) {
         Ok(scanned) => scanned,
         Err(ScanFailure::Usage(message)) => {
             report_error(&format!("usage: {message}"));

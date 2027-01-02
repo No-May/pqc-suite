@@ -321,6 +321,16 @@ pqc-scan --profile cnsa-2.0 .
 pqc-scan --profile cnsa-2.0 --as-of 2032-01-01 .
 ```
 
+Au démarrage d'un scan, `pqc-scan` affiche la bannière ASCII `MAY-PQC` et sa
+version sur la sortie d'erreur (`stderr`), uniquement si celle-ci est un terminal
+interactif hors CI. Les rapports restent sur `stdout` et ne changent pas.
+Pour désactiver la bannière, utiliser `--no-banner` ou définir `PQC_NO_BANNER=1`
+(toute valeur non vide la désactive). Elle est en couleur, sauf si `NO_COLOR`
+est défini ou si le terminal ne signale pas la prise en charge des couleurs ANSI.
+Elle n'apparaît pas avec `--help`, `--version`, en cas d'erreur d'invocation
+(code 2), ni pour les sous-commandes (`aggregate`, `evidence`, `keygen`,
+`probe`, `sign`, `verify`).
+
 Codes de sortie : `0` rien au-dessus de `--fail-on` et aucun verdict en échec,
 `1` constats atteignant ce seuil ou verdict `non-compliant` ou `undetermined`,
 `2` erreur d'invocation, `3` erreur de scan. Voir ADR-012 et ADR-016. Un verdict

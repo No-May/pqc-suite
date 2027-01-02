@@ -6,6 +6,13 @@ reste stable ; avant 1.0, une version mineure peut la changer.
 
 ## [Non publie]
 
+### Ajoute
+
+- Banniere ASCII `MAY-PQC` au demarrage d'un scan interactif, affichee sur
+  stderr uniquement si celui-ci est un terminal hors CI. Desactivable avec
+  `--no-banner` ou `PQC_NO_BANNER=1`. Les rapports sur stdout et les
+  sous-commandes restent inchanges.
+
 ## [0.3.0] - 2026-12-20
 
 ### Ajoute
